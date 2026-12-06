@@ -4,6 +4,7 @@ import { roundQty, ymdLocal } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { postStockMove, moveDelta, MOVE_TYPES } from '../services/stock.js';
 import { countSheet, createStockCount, countDetail, recentCounts } from '../services/counts.js';
+import { listCategories, listUnits } from './productsettings.js';
 
 export const inventoryRouter = Router();
 
@@ -40,6 +41,7 @@ function negativeWarning(result) {
     : null;
 }
 
+
 inventoryRouter.get('/api/inventory', (req, res) => {
   const items = db.prepare(`
     SELECT i.*, s.name AS supplier_name
@@ -55,7 +57,12 @@ inventoryRouter.get('/api/inventory', (req, res) => {
   `).all();
   const expenses = db.prepare('SELECT * FROM expenses ORDER BY id DESC LIMIT 50').all();
   const wasteReasons = db.prepare('SELECT id, name FROM waste_reasons WHERE active = 1 ORDER BY id').all();
-  res.json({ items, moves, expenses, moveTypes: MOVE_TYPES, wasteReasons });
+  res.json({
+    items, moves, expenses,
+    moveTypes: MOVE_TYPES, wasteReasons,
+    categories: listCategories(),
+    units: listUnits(),
+  });
 });
 
 inventoryRouter.post('/api/inventory', (req, res) => {
@@ -63,9 +70,11 @@ inventoryRouter.post('/api/inventory', (req, res) => {
   if (!name) return res.status(400).json({ error: 'အမည် ထည့်ပါ' });
   try {
     const id = runTx(() => {
-      const r = db.prepare('INSERT INTO inventory_items (name, unit, qty, reorder_level, cost, supplier_id) VALUES (?, ?, 0, ?, ?, ?)')
+      const r = db.prepare('INSERT INTO inventory_items (name, unit, qty, reorder_level, cost, supplier_id, sku, category) VALUES (?, ?, 0, ?, ?, ?, ?, ?)')
         .run(String(name).trim(), unit || '', Number(reorder_level) || 0, Math.round(Number(cost) || 0),
-          supplierRef(req.body?.supplier_id) ?? null);
+          supplierRef(req.body?.supplier_id) ?? null,
+          String(req.body?.sku || '').trim(),
+          String(req.body?.category || '').trim());
       const itemId = Number(r.lastInsertRowid);
       const opening = roundQty(req.body.qty);
       if (opening) {

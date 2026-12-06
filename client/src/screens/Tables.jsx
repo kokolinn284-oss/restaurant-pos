@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
+import { SummarySection, SummaryChip, useNarrow } from '../components/datapos.jsx';
 import { createDraft } from '../offline.js';
 
 function nextHour() {
@@ -17,6 +18,8 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
   const [billsFor, setBillsFor] = useState(null);
   const [resOpen, setResOpen] = useState(false);
   const [resForm, setResForm] = useState({ customer_name: '', phone: '', party_size: 2, table_id: '', reserved_at: nextHour(), note: '' });
+  const narrow = useNarrow();
+  const [tablesSummary, setTablesSummary] = useState(!narrow);
 
   const zones = [...new Set(data.tables.map(tb => tb.zone || 'အခြား'))];
   const reservations = data.reservations || [];
@@ -158,10 +161,12 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
         <div className="row gap">
           <button className="btn amber" onClick={() => newOrder('takeaway')}><Icon name="cart" size={17} /> {t('ပါဆယ်')}</button>
           <button className="btn" onClick={() => newOrder('delivery')}><Icon name="phone" size={17} /> {t('ပို့ဆောင်')}</button>
+          <SummaryChip open={tablesSummary} onToggle={() => setTablesSummary(v => !v)} title={t('စားပွဲ အနှစ်ချုပ်')} />
         </div>
       </div>
 
-      <div className="glance-row">
+      <SummarySection bare open={tablesSummary} className="tables-summary">
+        <div className="glance-row">
         <div className="glance-card is-amber">
           <span className="glance-ico"><Icon name="receipt" size={18} /></span>
           <div className="glance-txt">
@@ -190,7 +195,8 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
             <strong className="glance-val is-money" title={money(openValue)}>{money(openValue)}</strong>
           </div>
         </div>
-      </div>
+        </div>
+      </SummarySection>
 
       {onlineOrders.length > 0 && (
         <section className="zone online-orders-zone">

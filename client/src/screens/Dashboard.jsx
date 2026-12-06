@@ -3,9 +3,12 @@ import { QRCodeSVG } from 'qrcode.react';
 import { api, money, today, METHOD_KEY, METHOD_COLORS } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, ModalFrame, stationLabel } from '../components/ui.jsx';
+import { SummarySection, SummaryChip, useNarrow } from '../components/datapos.jsx';
 import { AlinnThitPromo } from '../components/AlinnThitPromo.jsx';
 
 export default function Dashboard({ data, go }) {
+  const narrow = useNarrow();
+  const [dashSummary, setDashSummary] = useState(!narrow);
   const { t, isEn } = useI18n();
   const stations = data.stations?.length
     ? data.stations
@@ -156,8 +159,10 @@ export default function Dashboard({ data, go }) {
       <section className="dash-kpi-section">
         <div className="dash-section-title">
           <h3><Icon name="chart" size={17} /> {t('ယနေ့ အရောင်းအကျဉ်း')}</h3>
+          <SummaryChip open={dashSummary} onToggle={() => setDashSummary(v => !v)} title={t('ယနေ့ အရောင်းအကျဉ်း')} />
         </div>
 
+        <SummarySection bare open={dashSummary}>
         <div className="stat-grid-modern">
           {/* Card 1: Today Revenue */}
           <div className="stat-card-modern cyan">
@@ -245,6 +250,7 @@ export default function Dashboard({ data, go }) {
             </div>
           </div>
         </div>
+        </SummarySection>
       </section>
 
       {/* Business Domains Highlight Row (3 Interactive Cards) */}

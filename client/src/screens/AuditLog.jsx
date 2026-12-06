@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty } from '../components/ui.jsx';
+import { Icon, Empty, SearchBox } from '../components/ui.jsx';
+import { Chip3D, QuerySheet, SheetOption } from '../components/datapos.jsx';
 import { Pagination } from '../components/DataTableToolbar.jsx';
 import { downloadCsv } from '../csv.js';
 
@@ -36,6 +37,7 @@ export default function AuditLog({ showToast }) {
   const [to, setTo] = useState(() => ymd(new Date()));
   const [action, setAction] = useState('');
   const [staffId, setStaffId] = useState('');
+  const [staffSheet, setStaffSheet] = useState(false);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -124,17 +126,46 @@ export default function AuditLog({ showToast }) {
 
       <section className="panel">
         <div className="row between gap wrap" style={{ marginBottom: 10 }}>
-          <input
-            className="search"
+          <SearchBox
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={setQ}
             placeholder={t('ဟင်း / ဘောက်ချာ / ဝန်ထမ်း / အကြောင်းပြချက် ရှာ')}
+            className="capsule"
           />
-          <select value={staffId} onChange={(e) => setStaffId(e.target.value)} className="w180">
-            <option value="">{t('ဝန်ထမ်း အားလုံး')}</option>
-            {(data.staff || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <Chip3D
+            tone="filter"
+            icon="users"
+            label={staffId ? ((data.staff || []).find(s => s.id === Number(staffId))?.name || t('ဝန်ထမ်း')) : t('ဝန်ထမ်း အားလုံး')}
+            onClick={() => setStaffSheet(true)}
+            title={t('ဝန်ထမ်း အားလုံး')}
+          />
         </div>
+
+        {staffSheet && (
+          <QuerySheet
+            title={t('ဝန်ထမ်း အားလုံး')}
+            tone="filter"
+            icon="users"
+            onClose={() => setStaffSheet(false)}
+            onReset={() => { setStaffId(''); setStaffSheet(false); }}
+            onApply={() => setStaffSheet(false)}
+            dirty
+          >
+            <SheetOption
+              label={t('ဝန်ထမ်း အားလုံး')}
+              selected={staffId === ''}
+              onClick={() => { setStaffId(''); setStaffSheet(false); }}
+            />
+            {(data.staff || []).map(s => (
+              <SheetOption
+                key={s.id}
+                label={s.name}
+                selected={staffId === String(s.id)}
+                onClick={() => { setStaffId(String(s.id)); setStaffSheet(false); }}
+              />
+            ))}
+          </QuerySheet>
+        )}
 
         {loading ? (
           <div className="empty">{t('ဖတ်နေသည်…')}</div>

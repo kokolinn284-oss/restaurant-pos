@@ -2337,6 +2337,16 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   margin-left: auto;
 }
 
+/* Query bar: primary action rendered as an emerald tactile chip */
+.qbar-add .btn {
+  height: 44px; min-height: 44px; padding: 0 14px;
+  border-radius: 16px; font-weight: 700; color: #fff;
+  background: linear-gradient(180deg, var(--chip-add, #10b981), var(--chip-excel, #059669));
+  border: 1px solid color-mix(in srgb, var(--chip-add, #10b981) 55%, #000);
+  box-shadow: 0 2px 0 var(--chip-excel, #059669), 0 4px 10px -3px color-mix(in srgb, var(--chip-excel, #059669) 55%, transparent);
+}
+.qbar-add .btn:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 var(--chip-excel, #059669); }
+
 /* Phones: controls collapse to one tidy row; search becomes an icon */
 @media (max-width: 720px) {
   .data-toolbar { gap: 8px; }
@@ -3008,16 +3018,6 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.inv-actions-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px dashed var(--line);
 }
 
 /* ============================================================

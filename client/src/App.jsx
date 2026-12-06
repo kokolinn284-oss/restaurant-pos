@@ -19,6 +19,7 @@ import PaymentMethods from './screens/PaymentMethods.jsx';
 import Reports from './screens/Reports.jsx';
 import DailySales from './screens/DailySales.jsx';
 import Settings from './screens/Settings.jsx';
+import ProductSettings from './screens/ProductSettings.jsx';
 import CustomerCatalog from './screens/CustomerCatalog.jsx';
 import CalculatorModal from './components/CalculatorModal.jsx';
 import { Icon, ThemeToggle, LangToggle, Modal, Field, Empty } from './components/ui.jsx';
@@ -49,6 +50,7 @@ const SETTINGS_LINKS = [
   { key: 'settings-tables', label: 'စားပွဲများ', short: 'စားပွဲ', icon: 'table', tone: 'sky' },
   { key: 'settings-staff', label: 'ဝန်ထမ်း', short: 'ဝန်ထမ်း', icon: 'users', tone: 'cyan' },
   { key: 'settings-printer', label: 'ပရင့်တာ', short: 'ပရင့်တာ', icon: 'print', tone: 'indigo' },
+  { key: 'product-settings', label: 'ကုန်ပစ္စည်း သတ်မှတ်ချက်', short: 'ပစ္စည်း သတ်မှတ်', icon: 'box', tone: 'amber' },
   { key: 'expensecats', label: 'အသုံးစရိတ် အမျိုးအစား', short: 'အမျိုးအစား', icon: 'tag', tone: 'amber' },
   { key: 'payments', label: 'ငွေပေးချေမှု အမျိုးအစား', short: 'ငွေချေနည်း', icon: 'receipt2', tone: 'emerald' }
 ];
@@ -373,6 +375,7 @@ export default function App() {
       case 'audit': return <AuditLog staff={staff} showToast={showToast} go={goto} />;
       case 'members': return <Members data={data} staff={staff} reload={reload} showToast={showToast} />;
       case 'expenses': return <Expenses staff={staff} reload={reload} showToast={showToast} />;
+      case 'product-settings': return <ProductSettings showToast={showToast} />;
       case 'expensecats': return <ExpenseCategories staff={staff} showToast={showToast} />;
       case 'payments': return <PaymentMethods staff={staff} showToast={showToast} />;
       case 'sales': return <DailySales data={data} staff={staff} showToast={showToast} />;

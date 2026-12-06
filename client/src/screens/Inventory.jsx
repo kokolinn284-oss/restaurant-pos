@@ -3,10 +3,12 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import CardActionMenu from '../components/CardMenu.jsx';
 import StockCountModal from '../components/StockCountModal.jsx';
 import { downloadCsv } from '../csv.js';
 
 const fmtQty = (value) => String(Math.round((Number(value) || 0) * 1000) / 1000);
+
 
 export default function Inventory({ reload, showToast, go }) {
   const { t } = useI18n();
@@ -40,6 +42,7 @@ export default function Inventory({ reload, showToast, go }) {
   const [pageSize, setPageSize] = useState(25);
   const [bulkMoveModal, setBulkMoveModal] = useState(false);
   const [bulkMoveForm, setBulkMoveForm] = useState({ type: 'in', qty: '', note: '' });
+  const [menuOpenId, setMenuOpenId] = useState(null);
 
   const load = async () => {
     try {
@@ -170,6 +173,15 @@ export default function Inventory({ reload, showToast, go }) {
       if (advancedFilters.status === 'in_stock' && isLow) return false;
     }
 
+    if (advancedFilters.category && advancedFilters.category !== 'all') {
+      const cat = it.category || '';
+      if (advancedFilters.category === '__none') {
+        if (cat) return false;
+      } else if (cat !== advancedFilters.category) {
+        return false;
+      }
+    }
+
     if (advancedFilters.minPrice && it.cost < Number(advancedFilters.minPrice)) return false;
     if (advancedFilters.maxPrice && it.cost > Number(advancedFilters.maxPrice)) return false;
 
@@ -285,14 +297,30 @@ export default function Inventory({ reload, showToast, go }) {
 
   const lowCount = (inv.items || []).filter((it) => it.qty <= it.reorder_level).length;
 
+  // အမျိုးအစား စာရင်း — inventory_categories ဇယားမှ (စီမံရန် id ပါသည်)
+  const catRows = inv.categories || [];
+  const catList = [
+    ...catRows,
+    // ဇယားမရှိသေးဘဲ ပစ္စည်းပေါ်တွင် ရိုက်ထည့်ထားသော စာသားများ (အနည်းဆုံး ပြရန်)
+    ...Array.from(new Set((inv.items || []).map((it) => (it.category || '').trim()).filter(Boolean)))
+      .filter((name) => !catRows.some((c) => c.name.toLowerCase() === name.toLowerCase()))
+      .map((name) => ({ id: `legacy-${name}`, name, count: 0 })),
+  ];
+  const invCategories = catList.map((c) => c.name).sort((a, b) => a.localeCompare(b));
+
+  // ယူနစ် စာရင်း — inventory_units ဇယားမှ (ဖောင် select အတွက်)
+  const unitRows = inv.units || [];
+  const unitList = unitRows.length
+    ? unitRows
+    : Array.from(new Set((inv.items || []).map((it) => (it.unit || '').trim()).filter(Boolean)))
+        .sort((a, b) => a.localeCompare(b))
+        .map((name) => ({ id: `u-${name}`, name, short: '' }));
+
   return (
     <div className="stack">
       <div className="page-head">
         <div>
           <h2>{t('ဂိုဒေါင်း')}</h2>
-          <p className="muted small">
-            {t('ကုန်ကြမ်း လက်ကျန် — ဟင်းရောင်းပြီးတိုင်း recipe အလိုက် အလိုအလျောက် နုတ်သည်')}
-          </p>
         </div>
         <div className="row gap">
           {lowCount > 0 && <span className="badge bad">{lowCount} {t('ပြတ်တော့မည်')}</span>}
@@ -328,6 +356,12 @@ export default function Inventory({ reload, showToast, go }) {
             { value: 'low', label: t('ပြတ်တော့မည် / သတိပေးအဆင့်') },
             { value: 'out', label: t('ကုန်သွားသည် (0)') },
             { value: 'in_stock', label: t('လက်ကျန် လုံလောက်သည်') },
+          ],
+          category: [
+            ...invCategories.map((c) => ({ value: c, label: c })),
+            ...((inv.items || []).some((it) => !it.category)
+              ? [{ value: '__none', label: t('မသတ်မှတ်') }]
+              : []),
           ],
         }}
         sortField={sortField}
@@ -367,7 +401,7 @@ export default function Inventory({ reload, showToast, go }) {
 
                 return (
                   <div
-                    className={`inv-card ${low ? 'low' : ''} ${isSelected ? 'selected' : ''}`}
+                    className={`inv-card ${low ? 'low' : ''} ${isSelected ? 'selected' : ''} ${menuOpenId === it.id ? 'menu-open' : ''}`}
                     key={it.id}
                   >
                     <div className="row between top">
@@ -382,9 +416,50 @@ export default function Inventory({ reload, showToast, go }) {
                           {it.sku && <small className="muted block">{it.sku}</small>}
                         </div>
                       </label>
-                      <span className={`badge ${low ? 'bad' : 'ok'}`}>
-                        {low ? t('ပြတ်တော့မည်') : t('ပုံမှန်')}
-                      </span>
+                      <div className="inv-card-top-right">
+                        <CardActionMenu
+                          open={menuOpenId === it.id}
+                          onOpenChange={(next) => setMenuOpenId(next ? it.id : null)}
+                          label={t('လုပ်ဆောင်ချက်များ')}
+                          actions={[
+                            {
+                              key: 'in',
+                              icon: 'plus',
+                              label: t('ဖြည့်'),
+                              onClick: () => {
+                                setMoveItem(it);
+                                setMove({ type: 'in', qty: '', note: '', reason: '' });
+                              },
+                            },
+                            {
+                              key: 'out',
+                              icon: 'minus',
+                              label: t('ထုတ်'),
+                              onClick: () => {
+                                setMoveItem(it);
+                                setMove({ type: 'out', qty: '', note: '', reason: '' });
+                              },
+                            },
+                            {
+                              key: 'edit',
+                              icon: 'edit',
+                              label: t('ပြင်'),
+                              onClick: () => {
+                                setEditItem(it);
+                                setForm({ ...it });
+                                setAddOpen(true);
+                              },
+                            },
+                            {
+                              key: 'delete',
+                              icon: 'trash',
+                              label: t('ဖျက်'),
+                              danger: true,
+                              onClick: () => deleteItem(it),
+                            },
+                          ]}
+                        />
+                      </div>
                     </div>
 
                     <div className="inv-stock-display">
@@ -392,6 +467,9 @@ export default function Inventory({ reload, showToast, go }) {
                         {fmtQty(it.qty)}
                       </span>
                       <span className="inv-stock-unit">{it.unit}</span>
+                      <span className={`badge ${low ? 'bad' : 'ok'} inv-stock-badge`}>
+                        {low ? t('ပြတ်တော့မည်') : t('ပုံမှန်')}
+                      </span>
                     </div>
 
                     <div className="stock-bar-wrap">
@@ -412,53 +490,6 @@ export default function Inventory({ reload, showToast, go }) {
                       )}
                     </div>
 
-                    <div className="inv-actions-row">
-                      <button
-                        type="button"
-                        className="btn sm ghost icon-text act-add"
-                        onClick={() => {
-                          setMoveItem(it);
-                          setMove({ type: 'in', qty: '', note: '', reason: '' });
-                        }}
-                        title={t('လက်ကျန် ဖြည့်မည်')}
-                      >
-                        <Icon name="plus" size={13} />
-                        <span>{t('ဖြည့်')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn sm ghost icon-text act-remove"
-                        onClick={() => {
-                          setMoveItem(it);
-                          setMove({ type: 'out', qty: '', note: '', reason: '' });
-                        }}
-                        title={t('လက်ကျန် ထုတ်မည်')}
-                      >
-                        <Icon name="minus" size={13} />
-                        <span>{t('ထုတ်')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn sm ghost icon-text act-edit"
-                        onClick={() => {
-                          setEditItem(it);
-                          setForm({ ...it });
-                          setAddOpen(true);
-                        }}
-                        title={t('ပြင်ဆင်ရန်')}
-                      >
-                        <Icon name="edit" size={13} />
-                        <span>{t('ပြင်')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn small act-delete"
-                        onClick={() => deleteItem(it)}
-                        title={t('ဖျက်')}
-                      >
-                        <Icon name="trash" size={14} />
-                      </button>
-                    </div>
                   </div>
                 );
               })}
@@ -703,11 +734,19 @@ export default function Inventory({ reload, showToast, go }) {
           </Field>
           <div className="form-grid">
             <Field label={t('ယူနစ်')}>
-              <input
-                value={form.unit}
+              <select
+                value={form.unit || ''}
                 onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                placeholder="ကီလို"
-              />
+              >
+                {form.unit && !unitList.some((u) => u.name === form.unit) && (
+                  <option value={form.unit}>{form.unit}</option>
+                )}
+                {unitList.map((u) => (
+                  <option key={u.id} value={u.name}>
+                    {u.short && u.short !== u.name ? `${u.name} (${u.short})` : u.name}
+                  </option>
+                ))}
+              </select>
             </Field>
             <Field label={t('လက်ကျန်')}>
               <input
@@ -739,6 +778,17 @@ export default function Inventory({ reload, showToast, go }) {
                 {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </Field>
+            <Field label={t('အမျိုးအစား')}>
+              <select
+                value={form.category || ''}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+              >
+                <option value="">{t('မသတ်မှတ်')}</option>
+                {catList.map((c) => (
+                  <option key={c.id} value={c.name}>{c.name}</option>
+                ))}
+              </select>
+            </Field>
             <Field label={t('SKU / ကုဒ်')}>
               <input
                 value={form.sku || ''}
@@ -746,6 +796,15 @@ export default function Inventory({ reload, showToast, go }) {
                 placeholder="INV-01"
               />
             </Field>
+          </div>
+
+          <div className="form-manage-hint">
+            <Icon name="tag" size={15} />
+            <span>{t('အမျိုးအစားနှင့် ယူနစ် စာရင်းကို "ကုန်ပစ္စည်း သတ်မှတ်ချက်" စာမျက်နှာတွင် စီမံနိုင်ပါသည်')}</span>
+            <button type="button" className="link-btn"
+              onClick={() => { setAddOpen(false); setEditItem(null); go?.('product-settings'); }}>
+              {t('စီမံရန်')} <Icon name="arrow" size={13} />
+            </button>
           </div>
         </Modal>
       )}

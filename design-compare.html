@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restaurant POS — DataPOS_Lite Style Proposal</title>
+<style>
+  :root{
+    --bg:#f8fafc; --surface:#fff; --surface2:#f1f5f9; --line:#e2e8f0;
+    --ink:#0f172a; --muted:#64748b;
+    --brand:#0e9f6e; --brand-deep:#06724f; --brand-soft:#e2f8f0;
+    --sky:#0d94d2; --sky-soft:#e0f3fd;
+    --amber:#f59e0b; --amber-soft:#fef4d6;
+    --violet:#5b5bd6; --violet-soft:#eae9ff;
+    --rose:#ef4444; --rose-soft:#fee7e7;
+  }
+  body{margin:0;font-family:"Noto Sans Myanmar","Padauk",system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:24px 16px 48px;}
+  h1{font-size:20px;margin:0 0 4px;text-align:center;}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:28px;text-align:center;}
+  .row{display:flex;gap:32px;flex-wrap:wrap;justify-content:center;}
+  .col{max-width:330px;}
+  .col-title{font-size:14px;font-weight:700;margin:0 0 10px;text-align:center;}
+  .col-title.bad{color:var(--rose);} .col-title.good{color:var(--brand);}
+  .phone{width:320px;height:620px;background:#fff;border:1px solid var(--line);border-radius:28px;overflow:hidden;box-shadow:0 12px 32px -12px rgba(16,24,40,.18);display:flex;flex-direction:column;position:relative;margin:0 auto;}
+  .screen{flex:1;overflow:hidden;background:#f8fafc;display:flex;flex-direction:column;font-size:12px;}
+  .bar{height:44px;background:#fff;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--line);flex:none;}
+  .chip{background:var(--surface2);border:1px solid var(--line);border-radius:10px;height:28px;display:flex;align-items:center;padding:0 8px;font-size:10px;color:var(--muted);}
+  .bar .title{font-weight:700;font-size:12px;}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--sky);display:inline-block;margin-right:4px;}
+  .content{flex:1;overflow:hidden;padding:10px;display:flex;flex-direction:column;gap:8px;}
+  .section-h{display:flex;align-items:center;justify-content:space-between;}
+  .section-h b{font-size:12px;border-left:3px solid var(--brand);padding-left:6px;}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 6px -2px rgba(16,24,40,.10);}
+  .kpi{display:flex;align-items:center;gap:8px;padding:9px;}
+  .medallion{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:14px;flex:none;}
+  .med.m1{background:var(--amber-soft);} .med.m2{background:var(--brand-soft);} .med.m3{background:var(--violet-soft);} .med.m4{background:var(--sky-soft);}
+  .kpi small{color:var(--muted);display:block;font-size:9px;}
+  .kpi strong{font-size:14px;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .search{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:16px;height:38px;padding:0 10px;color:var(--muted);font-size:11px;box-shadow:0 1px 3px rgba(16,24,40,.06);}
+  .chips{display:flex;gap:6px;overflow:hidden;}
+  .fchip{flex:none;background:#fff;border:1px solid var(--line);border-radius:14px;height:32px;display:flex;align-items:center;padding:0 10px;font-size:10.5px;box-shadow:0 1px 3px rgba(16,24,40,.06);}
+  .fchip.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-deep,#06724f);font-weight:600;}
+  .tcard{display:flex;align-items:center;gap:10px;padding:10px;}
+  .tcard .name{font-weight:700;font-size:12px;}
+  .tcard .meta{color:var(--muted);font-size:10px;}
+  .badge{margin-left:auto;font-size:9px;padding:2px 8px;border-radius:20px;background:var(--brand-soft);color:var(--brand-deep,#06724f);border:1px solid #bdeed8;}
+  .action3d{margin-left:auto;background:var(--brand);color:#fff;border:none;border-radius:12px;height:30px;padding:0 12px;font-size:10.5px;font-weight:600;box-shadow:0 3px 0 rgba(6,114,79,.8),0 4px 8px -2px rgba(6,114,79,.35);}
+  .btn3d{border:none;border-radius:14px;font-weight:700;font-size:11px;padding:8px 12px;color:#fff;}
+  .b-amber{background:var(--amber);box-shadow:0 4px 0 #b45309,0 6px 10px -3px rgba(16,24,40,.25);}
+  .b-brand{background:var(--brand);box-shadow:0 4px 0 rgba(6,114,79,.85),0 6px 10px -3px rgba(16,24,40,.25);}
+  .totalbar{flex:none;background:#fff;border-top:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:8px;}
+  .totalbar .amt{font-weight:800;font-size:15px;}
+  .bnav{flex:none;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:5px 4px 7px;}
+  .bitem{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:8.5px;color:var(--muted);}
+  .bitem .ic{width:34px;height:34px;border-radius:11px;background:var(--surface2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:14px;}
+  .bitem.on .ic{background:var(--sky-soft);border-color:var(--sky);}
+  .bitem.on{color:#08638c;font-weight:700;}
+  .bitem.more .ic{background:#eae9ff;border-color:#b9b8ef;}
+  .note{font-size:11px;background:#fff;border:1px dashed #c7d2df;border-radius:10px;padding:7px 9px;color:#334155;margin-top:10px;}
+  .note b{color:var(--ink);}
+  h2{font-size:15px;margin:36px auto 12px;text-align:center;}
+  .specs{max-width:760px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:12px;}
+  .specs table{width:100%;border-collapse:collapse;}
+  .specs th{background:var(--surface2);text-align:left;padding:7px 10px;font-size:11px;}
+  .specs td{padding:7px 10px;border-top:1px solid var(--line);vertical-align:top;}
+</style>
+</head>
+<body>
+<h1>Restaurant POS → DataPOS_Lite ပုံစံ (ဖုန်းဦးစားပေး) နှိုင်းယှဉ်ချက်</h1>
+<p class="sub">ဘယ်ဘက် = လက်ရှိ http://localhost:3000 · ညာဘက် = DataPOS_Lite Soft-3D Tactile ပုံစံလို ပြင်ထားသည့် မျှော်မှန်းပုံ</p>
+
+<div class="row">
+  <!-- CURRENT -->
+  <div class="col">
+    <div class="col-title bad">လက်ရှိ (စားပွဲ စာမျက်နှာ)</div>
+    <div class="phone"><div class="screen">
+      <div class="bar">
+        <span>☰</span><span class="title">🍽 စားပွဲ &amp; အရောင်း</span>
+        <span class="chip" style="margin-left:auto;">⏰ 17:36</span>
+        <span class="chip">🌐</span><span class="chip">🌙</span><span class="chip">ဆ</span>
+      </div>
+      <div class="content">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div><b style="font-size:14px;">စားပွဲ &amp; အရောင်း</b><br><small style="color:var(--muted);">စားပွဲရွေးချယ်ပြီး အရောင်းစတင်ပါ</small></div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn3d b-amber">🛒 ပါဆယ်</button>
+            <button class="btn3d b-brand">📞 ပို့ဆောင်</button>
+          </div>
+        </div>
+        <div class="grid2" style="gap:8px;">
+          <div class="card kpi" style="padding:12px;"><div class="medallion med m1">📋</div><div><small>လက်ရှိ အော်ဒါ</small><strong style="font-size:17px;">0</strong></div></div>
+          <div class="card kpi" style="padding:12px;"><div class="medallion med m2">🪑</div><div><small>စားပွဲလွတ်</small><strong style="font-size:17px;">16/16</strong></div></div>
+        </div>
+        <div class="grid2" style="gap:8px;">
+          <div class="card kpi" style="padding:12px;"><div class="medallion med m3">📅</div><div><small>နေ့စဉ် အရောင်း</small><strong>0</strong></div></div>
+          <div class="card kpi" style="padding:12px;"><div class="medallion med m4">💳</div><div><small>စားပွဲကတည်</small><strong>0 ကျပ်</strong></div></div>
+        </div>
+        <div class="section-h"><b>စားပွဲအားလုံး</b><span class="chip">+ ထည့်</span></div>
+        <div style="border:1px dashed #cbd5e1;border-radius:10px;text-align:center;padding:14px;color:var(--muted);font-size:10px;">စားပွဲလွတ် ရှားမတည် (နမူနာတွင် VIP သာ)</div>
+        <div class="section-h"><b>VIP တွဲများ</b><span class="chip">0/2</span></div>
+        <div class="grid2">
+          <div class="card" style="border-radius:10px;"><div style="padding:10px;display:flex;flex-direction:column;gap:4px;"><b>VIP-1</b><span class="badge">စားပွဲလွတ်</span><small style="color:var(--muted);">8 ပိုင်းဆိုင် · VIP</small><div class="chip" style="justify-content:center;">+ အော်ဒါ ထည့်</div></div></div>
+          <div class="card" style="border-radius:10px;"><div style="padding:10px;display:flex;flex-direction:column;gap:4px;"><b>VIP-2</b><span class="badge">စားပွဲလွတ်</span><small style="color:var(--muted);">10 ပိုင်းဆိုင် · VIP</small><div class="chip" style="justify-content:center;">+ အော်ဒါ ထည့်</div></div></div>
+        </div>
+      </div>
+      <div class="bnav">
+        <div class="bitem on"><div class="ic">🪑</div>စားပွဲ</div>
+        <div class="bitem"><div class="ic">🏠</div>ဒက်ရှ်</div>
+        <div class="bitem"><div class="ic">🔥</div>မီးဖို</div>
+        <div class="bitem"><div class="ic">💳</div>ငွေစာရင်း</div>
+        <div class="bitem more"><div class="ic">⋯</div>ပိုမို</div>
+      </div>
+    </div></div>
+    <div class="note">⚠ KPI ၄ ကဒ်က ဖုန်းမှာ နေရာ၊ <b>search နေရာမှန်ပါက စလိုက်သည်အထိ ဆွဲငင်နေရသည်</b>။ စားပွဲကဒ်တွင် search/filter-chip မရှိ။</div>
+  </div>
+
+  <!-- PROPOSED -->
+  <div class="col">
+    <div class="col-title good">DataPOS_Lite ပုံစံ အကြံပြုချက်</div>
+    <div class="phone"><div class="screen">
+      <div class="bar">
+        <span>☰</span><span class="title"><span class="dot"></span>စားပွဲ</span>
+        <span class="chip" style="margin-left:auto;">🧮</span>
+        <span class="chip">🌐</span><span class="chip">🌙</span>
+      </div>
+      <div class="content">
+        <div class="fchip on" style="justify-content:center;">📊 အနှစ်ချုပ် ▾</div>
+        <div class="search">🔍 စားပွဲ / အော်ဒါ ရှာရန်…</div>
+        <div class="chips">
+          <div class="fchip on">အားလုံး · 16</div>
+          <div class="fchip">🟢 လွတ် · 16</div>
+          <div class="fchip">🍽 VIP</div>
+          <div class="fchip">↕ စီရန်</div>
+        </div>
+        <div class="grid2" style="gap:6px;">
+          <div class="card kpi"><div class="medallion med m1">📋</div><div><small>အော်ဒါ</small><strong>0</strong></div></div>
+          <div class="card kpi"><div class="medallion med m2">🪑</div><div><small>လွတ်</small><strong>16</strong></div></div>
+        </div>
+        <div class="section-h"><b>VIP တွဲများ</b><span class="chip">0/2 </span></div>
+        <div class="card" style="margin-bottom:6px;">
+          <div class="tcard">
+            <div class="medallion med m2">🪑</div>
+            <div><div class="name">VIP-1</div><div class="meta">8 ပိုင်းဆိုင် · VIP</div></div>
+            <span class="badge">လွတ်</span>
+          </div>
+          <div style="padding:0 10px 10px;"><button class="action3d" style="width:100%;">+ အော်ဒါ ထည့်</button></div>
+        </div>
+        <div class="card">
+          <div class="tcard">
+            <div class="medallion med m2">🪑</div>
+            <div><div class="name">VIP-2</div><div class="meta">10 ပိုင်းဆိုင် · VIP</div></div>
+            <span class="badge">လွတ်</span>
+          </div>
+          <div style="padding:0 10px 10px;"><button class="action3d" style="width:100%;">+ အော်ဒါ ထည့်</button></div>
+        </div>
+      </div>
+      <div class="totalbar">
+        <div>စုစုပေါင်း<br><span class="amt">0 Ks</span></div>
+        <button class="btn3d b-brand" style="margin-left:auto;padding:10px 18px;">🧾 ငွေရှင်း</button>
+      </div>
+      <div class="bnav">
+        <div class="bitem on"><div class="ic">🪑</div>စားပွဲ</div>
+        <div class="bitem"><div class="ic">🏠</div>ဒက်ရှ်</div>
+        <div class="bitem"><div class="ic">🔥</div>မီးဖို</div>
+        <div class="bitem"><div class="ic">💳</div>ငွေစာရင်း</div>
+        <div class="bitem more"><div class="ic">⚙</div>မီနူး → drawer</div>
+      </div>
+    </div></div>
+    <div class="note">✅ အနှစ်ချုပ်ကို <b>"အနှစ်ချုပ်" pill</b> နောက်ကျော ပုံမှန်သိမ်း · ✅ Search + filter-chips မာစတင်ကာစ · ✅ Soft-3D tactile cards (medallion + bevel + soft shadow) · ✅ Sticky ငွေရှင်း bar</div>
+  </div>
+</div>
+
+<h2>ပြင်ဆင်ရမည့် အချက်များ ခြုံငုံသီးခြား စာရင်း</h2>
+<div class="specs"><table>
+<tr><th>အချက်</th><th>DataPOS_Lite စည်းမျဉ်</th><th>လက်ရှိ Restaurant POS အခြေအနေ</th><th>ပြင်ဆင်ရမည့် အချက်များ</th></tr>
+<tr><td><b>Shell / Nav</b></td><td>ဖုန်း &lt;600 = drawer + shortcut 4 ခု (+မီနူး) · 600–1023 = drawer · ≥1024 = 256px sidebar / 80px rail</td><td>&lt;1024 တွင် drawer + bottom-nav 5 ခု ရှိပြီးသား</td><td>ဖုန်း scroll down လုပ်လျှင် bottom-nav အောက်ဆင်၊ အပေါ်တင်လျှင် ပြန်ပေါ်</td></tr>
+<tr><td><b>Summary/KPI</b></td><td>ဖုန်းပေါ် KPI ၂×၂ grid ကို "အနှစ်ချုပ်" toggle pill နောက်ကွယ်တွင် ပုံမှန်သိမ်းထား၍ search/filter က first-class</td><td>KPI card ၄ လုံး တွင် ကြီးကျယ်စွာ နေရာယူထား၍ search/filter ကို အောက်မှာရောက်နစ်စေသည်</td><td>"အနှစ်ချုပ် ▾" pill default သိမ်းထား၍ pill ဖိမှသာ KPI ၂×၂ grid ပေါ်လာမည်</td></tr>
+<tr><td><b>Query bar</b></td><td>Search capsule (44dp, 16dp radius, focus glow) → sort/filter/view chips အစဉ်လိုက်</td><td>search က screen တစ်ခုစီထဲ ထားရှိသော custom layout မျိုးဖြစ်၍ filter chips မရှိ</td><td>list screen အားလုံးတွင် AppQueryBar ပုံစံ: search → sort → filter → view အစဉ်လိုက် ထားမည်</td></tr>
+<tr><td><b>Filter sheets</b></td><td>ဖုန်း (&lt;600) တွင် docked bottom sheet: drag handle, ≤78% အမြင့်, Reset/Apply footer, count badge</td><td>Modal အလယ်ချင်းချင်း ပွင့်နေသည်</td><td>ဖုန်းအမြင့်တည်တွေတွင် bottom-sheet ပုံစံသို့ ပြောင်းရမည်</td></tr>
+<tr><td><b>Soft-3D cards</b></td><td>16dp cards · 38×38 icon medallion · 2px bevel + soft drop shadow · pastel accent · 48×48 touch targets</td><td>စားပွဲ/အော်ဒါ များ flat border rectangle ပုံစံသာ</td><td>Soft-3D tactile card စည်းမျဉ်ကို ကျယ်ပြန့်စွာ အသုံးချရမည်</td></tr>
+<tr><td><b>POS flow</b></td><td>ဖုန်း POS = single-column: search ရှေ့မှာ၊ sticky ကျသင့်/ငွေရှင်း bar → cart sheet · ≥1024 မှ product | cart two-pane</td><td>Order screen က desktop ပုံစံဇာတ်သာ ရှင်းလင်းသည်</td><td>ဖုန်းအတွက် single-column + sticky checkout bar ပုံစံသီးခြား ရေးရမည်</td></tr>
+<tr><td><b>Typography</b></td><td>Myanmar line-height 1.3–1.35 · tabular figures · Noto Sans Myanmar first fallback</td><td>Noto Sans Myanmar ထားပြီးဖြစ်သည် (✅)</td><td>Myanmar-safe spacing/typography အားလုံးတွင် စစ်ဆေး၍ တင်ရမည်</td></tr>
+</table></div>
+
+<style>
+  .tb{background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 auto 10px;max-width:680px;box-shadow:0 2px 6px -2px rgba(16,24,40,.08);}
+  .tbtn{height:38px;border:1px solid var(--line);border-radius:12px;background:#fff;display:inline-flex;align-items:center;gap:6px;padding:0 12px;font-size:11.5px;color:var(--ink-2,#334155);}
+  .tbtn.sel{border-color:var(--brand);color:var(--brand);}
+  .tchip{height:44px;min-width:52px;border:1px solid var(--line);border-radius:16px;background:#fff;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;font-size:12px;font-weight:600;box-shadow:0 2px 0 rgba(16,24,40,.06),0 3px 6px -3px rgba(16,24,40,.15);}
+  .c-sort{color:#b45309;background:var(--amber-soft);}
+  .c-filt{color:#c2410c;background:#ffedd5;}
+  .c-view{color:#2563eb;background:#dbeafe;}
+  .c-page{color:#475569;background:#f1f5f9;}
+  .c-xls{color:#065f46;background:#d1fae5;}
+  .c-add{color:#fff;background:var(--brand);box-shadow:0 3px 0 rgba(6,114,79,.85);}
+  .c-more{color:#4338ca;background:#e0e7ff;}
+</style>
+<h2>Toolbar (Query Bar) နှိုင်းယှဉ်ချက်</h2>
+<div class="tb">
+  <div class="tbtn" style="flex:1;justify-content:flex-start;min-width:180px;">🔍 ရှာဖွေပါ…</div>
+  <div class="tbtn">▽ အသေးစိတ်</div>
+  <div class="tbtn">🏷 အမျိုးအစား အားလုံး (45) ▾</div>
+  <div class="tbtn">⇅ ဈေးနှုန်း အတက် ▾</div>
+  <div class="tbtn sel">▦ ကတ်ကွက်</div><div class="tbtn">☰ ဇယား</div>
+  <div class="tbtn">⬇ Excel</div><div class="tbtn">⬆ တင်သွင်း</div>
+  <div class="tbtn" style="background:var(--brand);color:#fff;">+ အသစ်</div>
+</div>
+<p class="sub">လက်ရှိ DataTableToolbar — native &lt;select&gt; ၃ လုံး + flex-wrap: ဖုန်းပေါ်မှာ ၃-၄ တန်း ထိုးဆင်းသည် · select တွေက form input ပုံစံ · advanced filter က အောက် panel တန်းချသည်</p>
+<div class="tb" style="flex-wrap:nowrap;overflow:hidden;">
+  <div class="tchip" style="flex:1;justify-content:flex-start;max-width:220px;">🔍 ရှာဖွေ…</div>
+  <div class="tchip c-filt">⚙<span class="badge" style="background:#c2410c;color:#fff;margin:0;">2</span></div>
+  <div class="tchip c-sort">⇅ ဈေး</div>
+  <div class="tchip c-view">▦</div>
+  <div class="tchip c-page">1–20/45</div>
+  <div class="tchip c-xls">📄</div>
+  <div class="tchip c-add">+</div>
+</div>
+<div class="tb" style="flex-wrap:nowrap;max-width:330px;">
+  <div class="tchip c-filt">🔍</div>
+  <div class="tchip c-filt">⚙2</div>
+  <div class="tchip c-view">▦</div>
+  <div class="tchip c-add">+</div>
+  <div class="tchip c-more">⋯ ပိုမို</div>
+</div>
+<p class="sub">DataPOS_Lite AppQueryBar — uniform 44dp Soft-3D chips (sort=amber · filter=orange+count badge · view=blue · page=slate · excel=green · add=emerald) · desktop: တစ်တန်းတည်း search flex:20 · ဖုန်း: search chip နောက်ကွယ်၊ ကျန်တာ More sheet · bulk mode ဝင်လျှင် bar တစ်ခုလုံး BulkBar နေရာယူ</p>
+<div class="specs"><table>
+<tr><th>အချက်</th><th>DataPOS_Lite AppQueryBar</th><th>လက်ရှိ DataTableToolbar</th><th>ပြင်ဆင်ရမည်</th></tr>
+<tr><td><b>Control style</b></td><td>App3DChip 44×52dp အားလုံး — hairline border + soft shadow + damped press-down · function အလိုက် semantic အရောင် (sort amber, filter orange, excel green, add emerald)</td><td>native &lt;select&gt; dropdown + .btn ghost — form-control ပုံစံ၊ tactile မဟုတ်</td><td>select တွေကို tactile chip ပြောင်း၊ chip ဖိလျှင် bottom-sheet picker ပွင့်မည်</td></tr>
+<tr><td><b>Row layout</b></td><td>တစ်တန်းတည်း ပဲ့တင်ချ (wide ≥920 / medium 600–922 / phone &lt;600 ဟာ ၃ မျိုး) — wrap မလုပ်၊ ကျန်တာ More sheet ထဲ</td><td>flex-wrap — ဖုန်းပေါ်မှာ search တန်း + options တန်း ဟူ၍ ၂-၃ တန်း ထိုးဆင်</td><td>ဖုန်း &lt;600 တွင် တစ်တန်းတည်း: [🔍][⚙][▦][+][⋯ ပိုမို]</td></tr>
+<tr><td><b>Search</b></td><td>ဖုန်းတွင် search chip ဖြစ်နေပြီး နှိပ်မှ ကွင်းဆက် full-width ဖြစ် (one-handed)</td><td>search အမြဲ full-row</td><td>ဖုန်းတွင် search-chip expand pattern ထည့်ရမည်</td></tr>
+<tr><td><b>Filter count</b></td><td>filter chip ပေါ်မှာ count badge ပြ + selected အရောင်</td><td>activeFilterCount badge ရှိ (✅)</td><td>တူညီမှု ထိန်းထားပြီး chip ပုံစံသို့ ရွှေ့မည်</td></tr>
+<tr><td><b>Advanced filter</b></td><td>docked bottom sheet — tab ၄ ခု + multi-select checkbox + count badge + Reset/Apply pinned footer</td><td>inline panel တန်းချ (select အကွက်များ)</td><td>ဖုန်းတွင် Reset/Apply footer ပါ bottom-sheet ပြောင်း</td></tr>
+<tr><td><b>Selection/Bulk</b></td><td>bar တစ်ခုလုံး _BulkBar ဖြင့် အစားထိုး (count + select-all + action pills)</td><td>bulk-actions-bar သပ်သပ် ထပ်ပေါင်းပြသည်</td><td>ရွေးချယ်လျှင် toolbar ကို BulkBar ဖြင့် အစားထိုးမည်</td></tr>
+<tr><td><b>Pagination</b></td><td>"1–20/45" slate chip — ဖိလျှင် pagination sheet</td><td>အောက်ခြေ pagination-bar သပ်သပ် + page-size select</td><td>chip တစ်လုံးဖြင့် ကိုယ်စားလှယ်ပြီး sheet ဖွင့်မည်</td></tr>
+</table></div>
+
+</body>
+</html>

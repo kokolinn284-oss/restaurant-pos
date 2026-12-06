@@ -3,6 +3,8 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty, Switch, SearchBox, AddableSelect, stationLabel } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import CardActionMenu from '../components/CardMenu.jsx';
+import { SummarySection, Chip3D, useNarrow } from '../components/datapos.jsx';
 import { ImagePickerModal } from '../components/FoodPresetPicker.jsx';
 import { getFoodImage } from '../foodPresets.js';
 import { downloadCsv } from '../csv.js';
@@ -52,6 +54,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
   const [sortOrder, setSortOrder] = useState('asc');
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table' | 'compact'
   const [selectedIds, setSelectedIds] = useState([]);
+  const [menuOpenId, setMenuOpenId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -62,6 +65,8 @@ export default function MenuAdmin({ data, reload, showToast }) {
   const [catEdit, setCatEdit] = useState(null);
   const [catForm, setCatForm] = useState({ name: '', sort: 0 });
   const [catSearch, setCatSearch] = useState('');
+  const narrow = useNarrow();
+  const [catSummary, setCatSummary] = useState(!narrow);
   const [bulkCatModal, setBulkCatModal] = useState(false);
   const [targetCatId, setTargetCatId] = useState('');
   const [promoEdit, setPromoEdit] = useState(null);
@@ -622,7 +627,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
                     return (
                       <div
                         key={it.id}
-                        className={`dish-card ${isSelected ? 'selected' : ''} ${!it.available ? 'off' : ''}`}
+                        className={`dish-card ${isSelected ? 'selected' : ''} ${!it.available ? 'off' : ''} ${menuOpenId === it.id ? 'menu-open' : ''}`}
                       >
                         {/* Top Media Header */}
                         <div
@@ -665,6 +670,36 @@ export default function MenuAdmin({ data, reload, showToast }) {
                             <span className={`status-dot ${it.available ? 'on' : 'off'}`} />
                             {it.available ? t('ရောင်းချနေသည်') : t('ပိတ်ထားသည်')}
                           </button>
+                        </div>
+
+                        {/* ညာဘက်အပေါ်ထောင့် မီနူးခလုပ် — နှိပ်မှ လုပ်ဆောင်ချက်များ ပေါ်မည် */}
+                        <div className="dish-card-menu">
+                          <CardActionMenu
+                            open={menuOpenId === it.id}
+                            onOpenChange={(v) => setMenuOpenId(v ? it.id : null)}
+                            label={t('လုပ်ဆောင်ချက်များ')}
+                            actions={[
+                              {
+                                key: 'recipe',
+                                icon: 'box',
+                                label: t('ပါဝင်ပစ္စည်း'),
+                                onClick: () => setRecipeFor(it),
+                              },
+                              {
+                                key: 'edit',
+                                icon: 'edit',
+                                label: t('ပြင်'),
+                                onClick: () => setEdit({ ...it, categoryId: it.category_id }),
+                              },
+                              {
+                                key: 'delete',
+                                icon: 'trash',
+                                label: t('ဖျက်'),
+                                danger: true,
+                                onClick: () => removeItem(it),
+                              },
+                            ]}
+                          />
                         </div>
 
                         {/* Card Body */}
@@ -711,40 +746,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
                             )}
                           </div>
 
-                          {/* Card Footer Actions */}
-                          <div className="dish-card-foot">
-                            <button
-                              type="button"
-                              className="btn ghost sm icon-text act-recipe"
-                              onClick={() => setRecipeFor(it)}
-                              title={t('ပါဝင်ပစ္စည်းများ သတ်မှတ်မည်')}
-                              aria-label={t('ပါဝင်ပစ္စည်းများ သတ်မှတ်မည်')}
-                            >
-                              <Icon name="box" size={14} />
-                              <span>{t('ပါဝင်ပစ္စည်း')}</span>
-                            </button>
-                            <div className="dish-actions-right">
-                              <button
-                                type="button"
-                                className="btn ghost sm icon-text act-edit"
-                                onClick={() => setEdit({ ...it, categoryId: it.category_id })}
-                                title={t('ပြင်ဆင်ရန်')}
-                                aria-label={t('ပြင်ဆင်ရန်')}
-                              >
-                                <Icon name="edit" size={13} />
-                                <span>{t('ပြင်')}</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="icon-btn small act-delete"
-                                onClick={() => removeItem(it)}
-                                title={t('ဖျက်')}
-                                aria-label={t('ဖျက်')}
-                              >
-                                <Icon name="trash" size={14} />
-                              </button>
-                            </div>
-                          </div>
+
                         </div>
                       </div>
                     );
@@ -877,21 +879,44 @@ export default function MenuAdmin({ data, reload, showToast }) {
                 {t('အစားအသောက် အမျိုးအစားများ စီမံခြင်းနှင့် ပြသမည့် ဦးစားပေး အစီအစဉ်များ သတ်မှတ်ခြင်း')}
               </p>
             </div>
-            <button
-              type="button"
-              className="btn"
-              data-action="add-category"
-              onClick={() => {
-                setCatEdit(null);
-                setCatForm({ name: '', sort: (data.categories.length + 1) * 10 });
-                setCatModal(true);
-              }}
-            >
-              <Icon name="plus" size={16} /> {t('အမျိုးအစား အသစ်')}
-            </button>
+          </div>
+
+          {/* Query bar: search + primary add, one tactile row */}
+          <div className="data-toolbar qbar">
+            <div className="toolbar-search-group qbar-search">
+              <SearchBox
+                value={catSearch}
+                onChange={setCatSearch}
+                placeholder={t('အမျိုးအစား ရှာဖွေပါ...')}
+                className="capsule"
+              />
+            </div>
+            <span className="qbar-add">
+              <button
+                type="button"
+                className="btn"
+                data-action="add-category"
+                onClick={() => {
+                  setCatEdit(null);
+                  setCatForm({ name: '', sort: (data.categories.length + 1) * 10 });
+                  setCatModal(true);
+                }}
+              >
+                <Icon name="plus" size={16} /> <span className="hide-mobile">{t('အမျိုးအစား အသစ်')}</span>
+              </button>
+            </span>
+            <Chip3D
+              tone="summary"
+              iconOnly
+              icon={catSummary ? 'chevronUp' : 'chevronDown'}
+              selected={catSummary}
+              title={t('အမျိုးအစား အနှစ်ချုပ်')}
+              onClick={() => setCatSummary(v => !v)}
+            />
           </div>
 
           {/* Quick Stats Grid */}
+          <SummarySection bare open={catSummary}>
           <div className="stats-grid">
             <div className="stat-card">
               <span className="stat-label">{t('စုစုပေါင်း အမျိုးအစား')}</span>
@@ -911,14 +936,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
               </strong>
             </div>
           </div>
-
-          {/* Category Search Input */}
-          <SearchBox
-            value={catSearch}
-            onChange={setCatSearch}
-            placeholder={t('အမျိုးအစား ရှာဖွေပါ...')}
-            className="narrow"
-          />
+          </SummarySection>
 
           {/* Categories Grid */}
           {data.categories.length === 0 ? (

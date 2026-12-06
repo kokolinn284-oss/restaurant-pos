@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, money, today } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, SearchBox, DateRangeField } from '../components/ui.jsx';
+import { Chip3D, QuerySheet, SheetOption } from '../components/datapos.jsx';
 import { Pagination } from '../components/DataTableToolbar.jsx';
 import Receipt from '../components/Receipt.jsx';
 import { downloadCsv } from '../csv.js';
@@ -13,6 +14,12 @@ export default function DailySales({ data, staff, showToast }) {
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
   const [status, setStatus] = useState('paid');
+  const [statusSheet, setStatusSheet] = useState(false);
+  const statusOptions = [
+    { value: 'paid', label: t('ရှင်းပြီး') },
+    { value: 'void', label: t('ပယ်ဖျက်ပြီး') },
+    { value: 'all', label: t('အားလုံး') },
+  ];
   const [q, setQ] = useState('');
   const [history, setHistory] = useState([]);
   const [histDaily, setHistDaily] = useState([]);
@@ -115,39 +122,55 @@ export default function DailySales({ data, staff, showToast }) {
 
       <div className="data-toolbar-wrapper">
         <div className="data-toolbar single-row">
-          <div className="toolbar-search-group">
+          <div className="toolbar-search-group qbar-search">
             <SearchBox
               value={q}
               onChange={setQ}
               onSubmit={runSearch}
               placeholder={t('Order နံပါတ် / စားပွဲ / ဖောက်သည် ရှာရန်…')}
+              className="capsule"
             />
-            <button className="btn ghost icon-text toolbar-filter-btn toolbar-search-submit" onClick={runSearch}
-              aria-label={t('ရှာမည်')} title={t('ရှာမည်')}>
-              <Icon name="search" size={15} />
-              <span className="hide-mobile">{t('ရှာမည်')}</span>
-            </button>
           </div>
 
           <DateRangeField from={from} to={to} onFrom={setFrom} onTo={setTo} />
 
-          <div className="toolbar-end">
-            <div className="category-select-wrapper toolbar-select">
-              <Icon name="filter" size={15} />
-              <select value={status} onChange={e => setStatus(e.target.value)} aria-label={t('အခြေအနေ')}>
-                <option value="paid">{t('ရှင်းပြီး')}</option>
-                <option value="void">{t('ပယ်ဖျက်ပြီး')}</option>
-                <option value="all">{t('အားလုံး')}</option>
-              </select>
-            </div>
-            <button className="btn ghost icon-text toolbar-icon-btn" onClick={exportHistory}
-              disabled={!history.length} aria-label="CSV" title="CSV">
-              <Icon name="download" size={15} />
-              <span className="hide-mobile">CSV</span>
-            </button>
-          </div>
+          <Chip3D
+            tone="filter"
+            icon="filter"
+            label={statusOptions.find(o => o.value === status)?.label}
+            onClick={() => setStatusSheet(true)}
+            title={t('အခြေအနေ')}
+          />
+          <Chip3D
+            tone="excel"
+            icon="download"
+            label="CSV"
+            onClick={exportHistory}
+            title="CSV"
+            className={history.length ? '' : 'disabled'}
+          />
         </div>
       </div>
+
+      {statusSheet && (
+        <QuerySheet
+          title={t('အခြေအနေ')}
+          tone="filter"
+          icon="filter"
+          onClose={() => setStatusSheet(false)}
+          onApply={() => setStatusSheet(false)}
+          dirty
+        >
+          {statusOptions.map(o => (
+            <SheetOption
+              key={o.value}
+              label={o.label}
+              selected={status === o.value}
+              onClick={() => { setStatus(o.value); setStatusSheet(false); }}
+            />
+          ))}
+        </QuerySheet>
+      )}
 
       <div className="stat-grid compact">
         <div className="stat-card">
