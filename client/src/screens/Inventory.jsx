@@ -574,9 +574,14 @@ export default function Inventory({ reload, showToast, go }) {
                 {' '}· {t('လာမည့်')} {suggestions.coverDays} {t('ရက် အတွက်')} · {money(suggestions.totalCost || 0)}
               </span>
             </h3>
-            <button type="button" className="btn ghost" onClick={load}>
-              <Icon name="arrow" size={14} /> {t('ပြန် တွက်ချက်')}
-            </button>
+            <div className="row gap">
+              <button type="button" className="btn ghost" onClick={load}>
+                <Icon name="arrow" size={14} /> {t('ပြန် တွက်ချက်')}
+              </button>
+              <button type="button" className="btn" onClick={() => go('purchasing')}>
+                <Icon name="cart" size={14} /> {t('မှာယူမည်')}
+              </button>
+            </div>
           </div>
           <div className="list">
             {(suggestions.rows || []).slice(0, 6).map((r) => (
