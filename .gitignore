@@ -9,3 +9,7 @@ scripts/inspection_results.json
 scripts/extracted_keys.json
 AlinnThit_Promo/
 vibe_images/
+
+# Editor / agent local config (this machine only)
+.vscode/
+.qoder/
