@@ -3,6 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import StockCountModal from '../components/StockCountModal.jsx';
 import { downloadCsv } from '../csv.js';
 
 const fmtQty = (value) => String(Math.round((Number(value) || 0) * 1000) / 1000);
@@ -22,7 +23,9 @@ export default function Inventory({ reload, showToast, go }) {
     sku: '',
     category: '',
   });
-  const [move, setMove] = useState({ type: 'in', qty: '', note: '' });
+  const [move, setMove] = useState({ type: 'in', qty: '', note: '', reason: '' });
+  const [countOpen, setCountOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState({ rows: [], totalCost: 0 });
 
   // Toolbar & Data Management States
   const [search, setSearch] = useState('');
@@ -39,6 +42,9 @@ export default function Inventory({ reload, showToast, go }) {
   const load = async () => {
     try {
       setInv(await api('/inventory'));
+    } catch {}
+    try {
+      setSuggestions(await api('/inventory/suggestions'));
     } catch {}
   };
   useEffect(() => {
@@ -94,7 +100,7 @@ export default function Inventory({ reload, showToast, go }) {
     try {
       await api(`/inventory/${moveItem.id}/move`, { method: 'POST', body: JSON.stringify(move) });
       setMoveItem(null);
-      setMove({ type: 'in', qty: '', note: '' });
+      setMove({ type: 'in', qty: '', note: '', reason: '' });
       await load();
       showToast(t('စာရင်း ပြင်ပြီးပါပြီ'));
     } catch (e) {
@@ -287,6 +293,9 @@ export default function Inventory({ reload, showToast, go }) {
           <button type="button" className="btn ghost" onClick={() => go('expenses')}>
             <Icon name="cash" size={16} /> {t('အသုံးစရိတ်')}
           </button>
+          <button type="button" className="btn ghost" onClick={() => setCountOpen(true)}>
+            <Icon name="checkSquare" size={16} /> {t('စာရင်းချိန်ညှိ')}
+          </button>
           <button
             type="button"
             className="btn"
@@ -395,7 +404,7 @@ export default function Inventory({ reload, showToast, go }) {
                         className="btn sm ghost icon-text act-add"
                         onClick={() => {
                           setMoveItem(it);
-                          setMove({ type: 'in', qty: '', note: '' });
+                          setMove({ type: 'in', qty: '', note: '', reason: '' });
                         }}
                         title={t('လက်ကျန် ဖြည့်မည်')}
                       >
@@ -407,7 +416,7 @@ export default function Inventory({ reload, showToast, go }) {
                         className="btn sm ghost icon-text act-remove"
                         onClick={() => {
                           setMoveItem(it);
-                          setMove({ type: 'out', qty: '', note: '' });
+                          setMove({ type: 'out', qty: '', note: '', reason: '' });
                         }}
                         title={t('လက်ကျန် ထုတ်မည်')}
                       >
@@ -502,7 +511,7 @@ export default function Inventory({ reload, showToast, go }) {
                             className="link-btn"
                             onClick={() => {
                               setMoveItem(it);
-                              setMove({ type: 'in', qty: '', note: '' });
+                              setMove({ type: 'in', qty: '', note: '', reason: '' });
                             }}
                           >
                             {t('ဖြည့်')}
@@ -512,7 +521,7 @@ export default function Inventory({ reload, showToast, go }) {
                             className="link-btn"
                             onClick={() => {
                               setMoveItem(it);
-                              setMove({ type: 'out', qty: '', note: '' });
+                              setMove({ type: 'out', qty: '', note: '', reason: '' });
                             }}
                           >
                             {t('ထုတ်')}
@@ -553,6 +562,41 @@ export default function Inventory({ reload, showToast, go }) {
             onPageSizeChange={(sz) => setPageSize(sz)}
           />
         </>
+      )}
+
+      {/* Reorder suggestions (Phase B): pace of real usage vs the shelf */}
+      {(suggestions.rows || []).length > 0 && (
+        <section className="panel mt-12">
+          <div className="panel-head">
+            <h3>
+              <Icon name="cart" size={16} /> {t('မှာယူရန် အကြံပြုချက်')}
+              <span className="muted small">
+                {' '}· {t('လာမည့်')} {suggestions.coverDays} {t('ရက် အတွက်')} · {money(suggestions.totalCost || 0)}
+              </span>
+            </h3>
+            <button type="button" className="btn ghost" onClick={load}>
+              <Icon name="arrow" size={14} /> {t('ပြန် တွက်ချက်')}
+            </button>
+          </div>
+          <div className="list">
+            {(suggestions.rows || []).slice(0, 6).map((r) => (
+              <div className="list-row static" key={r.item_id}>
+                <div className="grow">
+                  <strong>{r.name}</strong>
+                  <small className="muted">
+                    {' '}{t('လက်ကျန်')} {fmtQty(r.qty)} {r.unit}
+                    {' '}· {t('တစ်ရက် သုံး')} {fmtQty(r.avg_daily)} {r.unit}
+                    {r.qty <= r.reorder_level && ` · ${t('သတိပေးအဆင့် ရောက်နေသည်')}`}
+                  </small>
+                </div>
+                <span className="amount">
+                  +{fmtQty(r.suggest_qty)} {r.unit}
+                  <small className="muted"> · {money(r.est_cost)}</small>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Recent Movements Section */}
@@ -598,7 +642,9 @@ export default function Inventory({ reload, showToast, go }) {
                       </span>
                     </strong>
                     <small className="muted">
-                      {m.created_at} {m.note && `· ${m.note}`}
+                      {m.created_at}
+                      {m.reason && `· ${m.reason === 'stock_count' ? t('စာရင်းချိန်ညှိ') : m.reason}`}
+                      {m.note && `· ${m.note}`}
                     </small>
                   </div>
                   <span className="amount">
@@ -706,6 +752,16 @@ export default function Inventory({ reload, showToast, go }) {
               onChange={(e) => setMove({ ...move, qty: e.target.value })}
             />
           </Field>
+          {move.type === 'waste' && (
+            <Field label={t('အကြောင်းရင်း')}>
+              <select value={move.reason} onChange={(e) => setMove({ ...move, reason: e.target.value })}>
+                <option value="">{t('ရွေးပါ')}</option>
+                {(inv.wasteReasons || []).map((r) => (
+                  <option key={r.id} value={r.name}>{r.name}</option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label={t('မှတ်ချက်')}>
             <input
               value={move.note}
@@ -758,6 +814,17 @@ export default function Inventory({ reload, showToast, go }) {
             />
           </Field>
         </Modal>
+      )}
+
+      {countOpen && (
+        <StockCountModal
+          showToast={showToast}
+          onClose={() => setCountOpen(false)}
+          onDone={(res) => {
+            load();
+            showToast(`${res.count_no} · ${t('ချိန်ညှိပြီး')} ${res.diff_lines}`);
+          }}
+        />
       )}
     </div>
   );

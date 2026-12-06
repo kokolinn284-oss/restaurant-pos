@@ -280,8 +280,10 @@ try {
 
   const inMove = await req(`/api/inventory/${invItem.id}/move`, { method: 'POST', token: owner, body: { type: 'in', qty: 5, note: 'smoke in' } });
   assert(inMove.status === 200 && near(inMove.data.balance, q0 + 5), `in move balance wrong: ${JSON.stringify(inMove.data)}`);
-  const wasteMove = await req(`/api/inventory/${invItem.id}/move`, { method: 'POST', token: owner, body: { type: 'waste', qty: 2, note: 'smoke waste' } });
+  const wasteMove = await req(`/api/inventory/${invItem.id}/move`, { method: 'POST', token: owner, body: { type: 'waste', qty: 2, note: 'smoke waste', reason: 'ဖိတ်ကျ/အလေအလွင့်' } });
   assert(wasteMove.status === 200 && near(wasteMove.data.balance, q0 + 3), 'waste must reduce stock, never add');
+  const wasteRow = (await req('/api/inventory', { token: owner })).data.moves.find(m => m.type === 'waste' && m.item_id === invItem.id);
+  assert(wasteRow && wasteRow.reason === 'ဖိတ်ကျ/အလေအလွင့်', 'waste reason must be kept on the ledger');
   assert((await req(`/api/inventory/${invItem.id}/move`, { method: 'POST', token: owner, body: { type: 'teleport', qty: 1 } })).status === 400, 'unknown move type must be rejected');
   const negMove = await req(`/api/inventory/${invItem.id}/move`, { method: 'POST', token: owner, body: { type: 'out', qty: q0 + 50 } });
   assert(negMove.status === 200 && negMove.data.negative === true && !!negMove.data.warning, 'negative stock must be allowed with a warning');
@@ -302,6 +304,28 @@ try {
   assert(imp.status === 200 && imp.data.updated === 1 && imp.data.adjusted === 1, `bulk import failed: ${JSON.stringify(imp.data)}`);
   const impRow = (await req('/api/inventory', { token: owner })).data.items.find(i => i.id === newInv.data.id);
   assert(near(impRow.qty, 9), 'bulk import must reconcile qty through an adjust move');
+  const sheet = await req('/api/stock-counts/new', { token: owner });
+  assert(sheet.status === 200 && sheet.data.items.length > 1, 'count sheet failed');
+  const countedRice = sheet.data.items.find(i => i.item_id === invItem.id);
+  const countedOther = sheet.data.items.find(i => i.item_id !== invItem.id);
+  const postedCount = await req('/api/stock-counts', {
+    method: 'POST', token: owner,
+    body: { note: 'smoke count', items: [
+      { item_id: countedRice.item_id, counted_qty: countedRice.system_qty + 2 },
+      { item_id: countedOther.item_id, counted_qty: countedOther.system_qty - 1 }
+    ] }
+  });
+  assert(postedCount.status === 200 && postedCount.data.diff_lines === 2, `stock count failed: ${JSON.stringify(postedCount.data)}`);
+  const afterCount = await req('/api/inventory', { token: owner });
+  assert(near(afterCount.data.items.find(i => i.id === countedOther.item_id).qty, countedOther.system_qty - 1), 'counted qty not applied');
+  const countMoves = afterCount.data.moves.filter(m => m.ref_type === 'count');
+  assert(countMoves.length === 2 && countMoves.every(m => m.type === 'adjust' && m.ref_type === 'count'), 'count must post adjust moves');
+  const countList = await req('/api/stock-counts', { token: owner });
+  assert(countList.status === 200 && countList.data[0].count_no === postedCount.data.count_no, 'count history missing');
+
+  const suggestions = await req('/api/inventory/suggestions', { token: owner });
+  assert(suggestions.status === 200 && Array.isArray(suggestions.data.rows) && suggestions.data.coverDays === 7, 'reorder suggestions failed');
+
   assert((await req('/api/inventory/bulk-delete', { method: 'POST', token: owner, body: { ids: [newInv.data.id] } })).status === 200, 'bulk delete failed');
 
   assert((await req(`/api/inventory/${invItem.id}`, { method: 'DELETE', token: owner })).status === 200, 'soft delete failed');

@@ -59,6 +59,7 @@ export function postStockMove({
   qty,
   type = 'adjust',
   note = '',
+  reason = '',
   refType = '',
   refId = null,
   unitCost,
@@ -86,9 +87,9 @@ export function postStockMove({
   try {
     db.prepare('UPDATE inventory_items SET qty = ROUND(qty + ?, 3) WHERE id = ?').run(delta, id);
     const r = db.prepare(`INSERT INTO stock_moves
-        (item_id, type, qty, note, staff_id, unit_cost, balance_after, ref_type, ref_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, kind, delta, String(note || '').slice(0, 300), staffId ?? null,
+        (item_id, type, qty, note, reason, staff_id, unit_cost, balance_after, ref_type, ref_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, kind, delta, String(note || '').slice(0, 300), String(reason || '').slice(0, 80), staffId ?? null,
         Math.round(Number(cost) || 0), balance, String(refType || ''), refId ?? null);
     db.exec(`RELEASE ${sp}`);
     return { moveId: Number(r.lastInsertRowid), balance, negative: balance < 0, item };

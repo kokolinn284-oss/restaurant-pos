@@ -1,8 +1,9 @@
 import { Router } from 'express';
-import { db } from '../db.js';
-import { roundQty } from '../utils/helpers.js';
+import { db, getSettings } from '../db.js';
+import { roundQty, ymdLocal } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { postStockMove, moveDelta, MOVE_TYPES } from '../services/stock.js';
+import { countSheet, createStockCount, countDetail, recentCounts } from '../services/counts.js';
 
 export const inventoryRouter = Router();
 
@@ -36,7 +37,8 @@ inventoryRouter.get('/api/inventory', (req, res) => {
     ORDER BY m.id DESC LIMIT 100
   `).all();
   const expenses = db.prepare('SELECT * FROM expenses ORDER BY id DESC LIMIT 50').all();
-  res.json({ items, moves, expenses, moveTypes: MOVE_TYPES });
+  const wasteReasons = db.prepare('SELECT id, name FROM waste_reasons WHERE active = 1 ORDER BY id').all();
+  res.json({ items, moves, expenses, moveTypes: MOVE_TYPES, wasteReasons });
 });
 
 inventoryRouter.post('/api/inventory', (req, res) => {
@@ -60,13 +62,14 @@ inventoryRouter.post('/api/inventory', (req, res) => {
 
 inventoryRouter.post('/api/inventory/:id/move', (req, res) => {
   const id = Number(req.params.id);
-  const { type, note = '' } = req.body || {};
+  const { type, note = '', reason = '' } = req.body || {};
   try {
     const result = runTx(() => postStockMove({
       itemId: id,
       qty: moveDelta(type, req.body?.qty),
       type,
       note,
+      reason,
       refType: 'manual',
       staffId: req.staff?.id
     }));
@@ -205,5 +208,68 @@ inventoryRouter.post('/api/inventory/bulk-import', (req, res) => {
     });
     broadcast('inventory');
     res.json({ ok: true, ...stats, total: stats.inserted + stats.updated });
+  } catch (e) { fail(res, e); }
+});
+
+/* ---------- auto reorder suggestion (Phase B) ---------- */
+/* usage = what actually left the store, so sales, manual outs, waste and
+   transfers all count; an order is suggested to cover `cover_days` of that
+   pace on top of the item's own reorder level. */
+inventoryRouter.get('/api/inventory/suggestions', (req, res) => {
+  const days = Math.min(90, Math.max(3, Number(req.query.days) || 7));
+  const configured = Number(getSettings().reorder_cover_days);
+  const coverDays = Math.min(60, Math.max(1, configured > 0 ? configured : 7));
+  const since = ymdLocal(new Date(Date.now() - (days - 1) * 86400000)) + ' 00:00:00';
+
+  const usage = new Map(db.prepare(`
+    SELECT item_id, SUM(-qty) AS used FROM stock_moves
+    WHERE deleted_at IS NULL AND qty < 0 AND created_at >= ?
+      AND type IN ('sale', 'out', 'waste', 'transfer')
+    GROUP BY item_id
+  `).all(since).map(r => [r.item_id, Number(r.used) || 0]));
+
+  const rows = db.prepare(`
+    SELECT id, name, unit, qty, reorder_level, cost, avg_cost
+    FROM inventory_items WHERE deleted_at IS NULL ORDER BY name
+  `).all().map(it => {
+    const used = usage.get(it.id) || 0;
+    const avgDaily = roundQty(used / days);
+    const target = avgDaily * coverDays + Number(it.reorder_level || 0);
+    const suggest = Math.max(0, Math.ceil(roundQty(target - it.qty) - 1e-9));
+    const unitCost = roundQty(it.avg_cost || it.cost);
+    return {
+      item_id: it.id, name: it.name, unit: it.unit,
+      qty: roundQty(it.qty), reorder_level: Number(it.reorder_level) || 0,
+      used: roundQty(used), avg_daily: avgDaily, cover_days: coverDays,
+      suggest_qty: suggest, unit_cost: unitCost,
+      est_cost: Math.round(suggest * unitCost)
+    };
+  }).filter(r => r.suggest_qty > 0).sort((a, b) => b.est_cost - a.est_cost);
+
+  res.json({ days, coverDays, rows, totalCost: rows.reduce((s, r) => s + r.est_cost, 0) });
+});
+
+/* ---------- stock count (Phase B) ---------- */
+inventoryRouter.get('/api/stock-counts', (req, res) => {
+  res.json(recentCounts(Math.min(100, Number(req.query.limit) || 30)));
+});
+
+inventoryRouter.get('/api/stock-counts/new', (req, res) => {
+  res.json({ items: countSheet() });
+});
+
+inventoryRouter.get('/api/stock-counts/:id', (req, res) => {
+  const detail = countDetail(req.params.id);
+  if (!detail) return res.status(404).json({ error: 'မတွေ့ပါ' });
+  res.json(detail);
+});
+
+inventoryRouter.post('/api/stock-counts', (req, res) => {
+  const { items, note = '', location = '', post = true } = req.body || {};
+  try {
+    /* createStockCount owns its transaction (it posts adjust moves inside it). */
+    const result = createStockCount({ items, note, location, post: post !== false, staffId: req.staff?.id });
+    broadcast('inventory');
+    res.json({ ok: true, ...result });
   } catch (e) { fail(res, e); }
 });
