@@ -20,6 +20,7 @@ import { inventoryRouter } from './routes/inventory.js';
 import { financeRouter } from './routes/finance.js';
 import { settingsRouter } from './routes/settings.js';
 import { purchasingRouter } from './routes/purchasing.js';
+import { analyticsRouter } from './routes/analytics.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -52,6 +53,7 @@ app.use(inventoryRouter);
 app.use(financeRouter);
 app.use(settingsRouter);
 app.use(purchasingRouter);
+app.use(analyticsRouter);
 
 // Static frontend SPA serving
 const dist = path.resolve(process.cwd(), 'dist');

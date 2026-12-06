@@ -402,6 +402,16 @@ try {
   assert(near((await req('/api/inventory', { token: owner })).data.items.find(i => i.id === purchItems[1].id).qty, beforePo[1] + 5), 'direct GRN must add stock');
 
   assert((await req(`/api/purchase-orders/${po.data.id}`, { method: 'PATCH', token: owner, body: { note: 'late edit' } })).status === 409, 'a received PO must reject edits');
+
+  // ---- analytics ----
+  const analytics = await req('/api/analytics/summary?days=30', { token: owner });
+  assert(analytics.status === 200 && analytics.data.days === 30, `analytics failed: ${JSON.stringify(analytics.data).slice(0, 200)}`);
+  const purchasedRow = analytics.data.usage.find(u => u.item_id === purchItems[0].id);
+  assert(purchasedRow && near(purchasedRow.purchase_qty, 10), 'analytics must report received qty per item');
+  assert(analytics.data.totals.purchases === 13250, `analytics purchases must total the GRN invoices, got ${analytics.data.totals.purchases}`);
+  assert(analytics.data.totals.payable === 9750, `analytics payable must match the supplier ledger, got ${analytics.data.totals.payable}`);
+  assert(Array.isArray(analytics.data.suppliers) && analytics.data.suppliers.some(s => s.purchased > 0), 'supplier performance missing');
+  assert((await req('/api/analytics/summary', { token: waiter })).status === 403, 'waiter must not read analytics');
   const logout = await req('/api/auth/logout', { method: 'POST', token: owner });
   assert(logout.status === 200, 'logout failed');
   assert((await req('/api/bootstrap', { token: owner })).status === 401, 'logout must invalidate session');
