@@ -116,6 +116,14 @@ try {
   assert((await req(`/api/order-items/${tamperLine.id}`, { method: 'DELETE', token: owner })).status === 200, 'cleanup tampered line');
   assert((await req(`/api/orders/${orderId}/items`, { method: 'POST', token: owner, body: { itemId: item.id, qty: 5000 } })).status === 400,
     'absurd qty must be rejected');
+  // ---- audit log screen API ----
+  const auditList = await req('/api/audit-logs?from=2000-01-01&to=2100-01-01', { token: owner });
+  assert(auditList.status === 200 && auditList.data.total >= 1, 'audit log must list entries');
+  assert(auditList.data.rows.some(r => r.action === 'price_override' && r.actor_name), 'price_override must appear with its actor');
+  const onlyOverrides = await req('/api/audit-logs?from=2000-01-01&to=2100-01-01&action=price_override', { token: owner });
+  assert(onlyOverrides.status === 200 && onlyOverrides.data.rows.every(r => r.action === 'price_override'), 'action filter must hold');
+  assert((await req('/api/audit-logs', { token: cashier })).status === 403, 'cashier must not read the audit log');
+
   assert((await req(`/api/orders/${orderId}/items`, { method: 'POST', token: owner, body: { name: 'free lunch', price: 1e12 } })).status === 400,
     'absurd manual price must be rejected');
 
@@ -230,6 +238,7 @@ try {
   assert((await req('/api/expenses', { token: waiter })).status === 403, 'waiter must not read expenses');
   assert((await req('/api/expense-categories', { token: waiter })).status === 403, 'waiter must not read expense categories');
   assert((await req('/api/backup', { token: waiter })).status === 403, 'waiter must not download backup');
+  assert((await req('/api/audit-logs', { token: waiter })).status === 403, 'waiter must not read the audit log');
   assert((await req(`/api/customers/${pointCust.id}`, { method: 'PATCH', token: waiter, body: { points: 99999 } })).status === 403, 'waiter must not edit customer points');
   assert((await req('/api/kitchen', { token: waiter })).status === 200, 'waiter should read kitchen');
   assert((await req('/api/orders', { method: 'POST', token: waiter, body: { type: 'takeaway' } })).status === 200, 'waiter should create orders');

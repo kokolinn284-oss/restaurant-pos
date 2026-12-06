@@ -139,7 +139,7 @@ ordersRouter.post('/api/orders/:id/items', (req, res) => {
       itemName: line.name,
       qty: line.qty,
       amount: line.sentPrice,
-      reason: `client ${line.sentPrice} → server ${line.price}`,
+      reason: `ပို့လာသည့် ဈေး ${line.sentPrice} → သိမ်းသည့် ဈေး ${line.price}`,
       staff: req.staff
     });
   }

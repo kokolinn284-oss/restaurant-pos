@@ -26,7 +26,7 @@ export function noteLoginFailure(ip) {
 
 export const WAITER_DENY = [
   ['*', /^\/(shifts|reports|settings|backup|staff|credits|expenses|expense-categories)(\/|$)/],
-  ['*', /^\/(suppliers|purchase-orders|goods-receipts|supplier-ledger|analytics)(\/|$)/],
+  ['*', /^\/(suppliers|purchase-orders|goods-receipts|supplier-ledger|analytics|audit-logs)(\/|$)/],
   ['POST|PATCH|DELETE', /^\/payment-methods(\/|$)/],
   ['POST', /^\/orders\/\d+\/(pay|void)$/],
   ['PATCH', /^\/customers(\/|$)/],

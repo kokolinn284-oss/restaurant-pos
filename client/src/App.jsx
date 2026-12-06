@@ -11,6 +11,7 @@ import Inventory from './screens/Inventory.jsx';
 import Purchasing from './screens/Purchasing.jsx';
 import Suppliers from './screens/Suppliers.jsx';
 import Analytics from './screens/Analytics.jsx';
+import AuditLog from './screens/AuditLog.jsx';
 import Members from './screens/Members.jsx';
 import Expenses from './screens/Expenses.jsx';
 import ExpenseCategories from './screens/ExpenseCategories.jsx';
@@ -39,6 +40,7 @@ const NAV = [
   { key: 'expenses', label: 'အသုံးစရိတ်', short: 'အသုံးစရိတ်', icon: 'cash', tone: 'rose' },
   { key: 'sales', label: 'နေ့စဉ် အရောင်းစာရင်း', short: 'အရောင်း', icon: 'receipt', tone: 'cyan' },
   { key: 'reports', label: 'အစီရင်ခံစာ', short: 'စာရင်း', icon: 'chart', tone: 'violet' },
+  { key: 'audit', label: 'မှတ်တမ်း', short: 'မှတ်တမ်း', icon: 'shield', tone: 'rose' },
   { key: 'settings', label: 'ဆက်တင်', short: 'ဆက်တင်', icon: 'gear', tone: 'slate' }
 ];
 
@@ -54,7 +56,7 @@ const SETTINGS_LINKS = [
 const ROLE_KEY = { owner: 'ပိုင်ရှင်', cashier: 'ကောင်တာ', waiter: 'စားပွဲထိုး' };
 const ROLE_NAV = {
   owner: [...new Set([...NAV.map(n => n.key), ...SETTINGS_LINKS.map(n => n.key)])],
-  cashier: NAV.map(n => n.key).filter(k => k !== 'settings'),
+  cashier: NAV.map(n => n.key).filter(k => k !== 'settings' && k !== 'audit'),
   waiter: ['tables', 'kitchen']
 };
 const MY_DAYS = ['တနင်္ဂနွေ', 'တနင်္လာ', 'အင်္ဂါ', 'ဗုဒ္ဓဟူး', 'ကြာသပတေး', 'သောကြာ', 'စနေ'];
@@ -368,6 +370,7 @@ export default function App() {
       case 'purchasing': return <Purchasing staff={staff} showToast={showToast} go={goto} />;
       case 'suppliers': return <Suppliers staff={staff} showToast={showToast} go={goto} />;
       case 'analytics': return <Analytics showToast={showToast} go={goto} />;
+      case 'audit': return <AuditLog staff={staff} showToast={showToast} go={goto} />;
       case 'members': return <Members data={data} reload={reload} showToast={showToast} />;
       case 'expenses': return <Expenses staff={staff} reload={reload} showToast={showToast} />;
       case 'expensecats': return <ExpenseCategories staff={staff} showToast={showToast} />;
