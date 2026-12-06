@@ -333,6 +333,69 @@ try {
   assert(!afterDeleteItem.data.items.some(i => i.id === invItem.id), 'deleted item must leave the list');
   assert(afterDeleteItem.data.moves.some(m => m.item_id === invItem.id), 'deleted item must keep its ledger');
 
+  // ---- purchasing: supplier -> PO -> GRN -> supplier ledger ----
+  const sup = await req('/api/suppliers', { method: 'POST', token: owner, body: { name: 'smoke supplier', phone: '09-000' } });
+  assert(sup.status === 200 && sup.data.id, 'create supplier failed');
+
+  const purchItems = (await req('/api/inventory', { token: owner })).data.items.slice(0, 2);
+  assert(purchItems.length === 2, 'need two items for the purchasing test');
+  const beforePo = purchItems.map(i => i.qty);
+
+  const po = await req('/api/purchase-orders', { method: 'POST', token: owner, body: {
+    supplier_id: sup.data.id,
+    items: [
+      { item_id: purchItems[0].id, qty: 10, unit_cost: 1000 },
+      { item_id: purchItems[1].id, qty: 4, unit_cost: 500 }
+    ]
+  } });
+  assert(po.status === 200 && po.data.status === 'draft' && po.data.total === 12000, `PO create failed: ${JSON.stringify(po.data).slice(0, 300)}`);
+  assert((await req(`/api/purchase-orders/${po.data.id}/approve`, { method: 'POST', token: cashier })).status === 403, 'cashier must not approve a PO');
+  assert((await req(`/api/purchase-orders/${po.data.id}/approve`, { method: 'POST', token: owner })).data.status === 'approved', 'approve PO failed');
+  assert((await req(`/api/purchase-orders/${po.data.id}/order`, { method: 'POST', token: owner })).data.status === 'ordered', 'order PO failed');
+
+  const poItems = (await req(`/api/purchase-orders/${po.data.id}`, { token: owner })).data.items;
+  const firstGrn = await req('/api/goods-receipts', { method: 'POST', token: owner, body: {
+    po_id: po.data.id, invoice_no: 'INV-1', invoice_total: 7000, paid_amount: 2000, client_ref: 'smoke-grn-1',
+    items: [{ po_item_id: poItems[0].id, qty: 6 }]
+  } });
+  assert(firstGrn.status === 200 && near(firstGrn.data.items[0].qty, 6), `GRN failed: ${JSON.stringify(firstGrn.data).slice(0, 300)}`);
+  const afterGrn1 = await req(`/api/purchase-orders/${po.data.id}`, { token: owner });
+  assert(afterGrn1.data.status === 'partially_received', 'partial receipt must set partially_received');
+  const stockAfter1 = (await req('/api/inventory', { token: owner })).data.items.find(i => i.id === purchItems[0].id);
+  assert(near(stockAfter1.qty, beforePo[0] + 6), 'GRN must add stock');
+  assert(stockAfter1.avg_cost > 0, 'GRN must set a moving average cost');
+  const grnMoves = (await req('/api/inventory', { token: owner })).data.moves.filter(m => m.ref_type === 'grn' && m.item_id === purchItems[0].id);
+  assert(grnMoves.length === 1 && grnMoves[0].type === 'purchase' && near(grnMoves[0].qty, 6), 'GRN must post a purchase move');
+
+  const supplierAfter = await req(`/api/suppliers/${sup.data.id}`, { token: owner });
+  assert(supplierAfter.data.balance === 5000, `supplier balance must be invoice minus paid, got ${supplierAfter.data.balance}`);
+
+  const replay = await req('/api/goods-receipts', { method: 'POST', token: owner, body: {
+    po_id: po.data.id, client_ref: 'smoke-grn-1', items: [{ po_item_id: poItems[0].id, qty: 6 }]
+  } });
+  assert(replay.data.duplicated === true && replay.data.id === firstGrn.data.id, 'GRN client_ref must be idempotent');
+  assert(near((await req('/api/inventory', { token: owner })).data.items.find(i => i.id === purchItems[0].id).qty, beforePo[0] + 6), 'replayed GRN must not add stock');
+
+  const secondGrn = await req('/api/goods-receipts', { method: 'POST', token: owner, body: {
+    po_id: po.data.id,
+    items: [{ po_item_id: poItems[0].id, qty: 4 }, { po_item_id: poItems[1].id, qty: 4 }]
+  } });
+  assert(secondGrn.status === 200, `second GRN failed: ${JSON.stringify(secondGrn.data).slice(0, 300)}`);
+  assert((await req(`/api/purchase-orders/${po.data.id}`, { token: owner })).data.status === 'received', 'full receipt must close the PO');
+
+  const pay = await req(`/api/suppliers/${sup.data.id}/payments`, { method: 'POST', token: owner, body: { amount: 1500, note: 'smoke pay' } });
+  assert(pay.status === 200 && pay.data.balance === 9500, `supplier payment failed: ${JSON.stringify(pay.data)}`);
+  const supLedger = await req(`/api/supplier-ledger?supplier_id=${sup.data.id}`, { token: owner });
+  assert(supLedger.status === 200 && supLedger.data.entries.length >= 3 && supLedger.data.balance === 9500, 'supplier ledger failed');
+
+  const direct = await req('/api/goods-receipts', { method: 'POST', token: owner, body: {
+    supplier_id: sup.data.id, invoice_total: 250,
+    items: [{ item_id: purchItems[1].id, qty: 1, unit_cost: 250 }]
+  } });
+  assert(direct.status === 200, `direct GRN failed: ${JSON.stringify(direct.data).slice(0, 300)}`);
+  assert(near((await req('/api/inventory', { token: owner })).data.items.find(i => i.id === purchItems[1].id).qty, beforePo[1] + 5), 'direct GRN must add stock');
+
+  assert((await req(`/api/purchase-orders/${po.data.id}`, { method: 'PATCH', token: owner, body: { note: 'late edit' } })).status === 409, 'a received PO must reject edits');
   const logout = await req('/api/auth/logout', { method: 'POST', token: owner });
   assert(logout.status === 200, 'logout failed');
   assert((await req('/api/bootstrap', { token: owner })).status === 401, 'logout must invalidate session');
@@ -340,7 +403,7 @@ try {
   for (let i = 0; i < 10; i++) await req('/api/auth/login', { method: 'POST', body: { pin: '0000' } });
   assert((await req('/api/auth/login', { method: 'POST', body: { pin: '0000' } })).status === 429, 'login rate limit not enforced');
 
-  console.log('SMOKE OK — auth, roles, order flow, split payment, history, backup, profit/staff reports, expenses, categories');
+  console.log('SMOKE OK — auth, roles, order flow, split payment, history, backup, reports, expenses, inventory ledger, stock count, suppliers/PO/GRN');
 } catch (e) {
   console.error('SMOKE FAILED:', e.message);
   if (serverLog) console.error(serverLog);
