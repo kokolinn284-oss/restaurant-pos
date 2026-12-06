@@ -9,6 +9,7 @@ import Kitchen from './screens/Kitchen.jsx';
 import MenuAdmin from './screens/MenuAdmin.jsx';
 import Inventory from './screens/Inventory.jsx';
 import Purchasing from './screens/Purchasing.jsx';
+import Suppliers from './screens/Suppliers.jsx';
 import Members from './screens/Members.jsx';
 import Expenses from './screens/Expenses.jsx';
 import ExpenseCategories from './screens/ExpenseCategories.jsx';
@@ -31,6 +32,7 @@ const NAV = [
   { key: 'menu', label: 'မီနူး', short: 'မီနူး', icon: 'menu', tone: 'emerald' },
   { key: 'inventory', label: 'ဂိုဒေါင်း', short: 'ဂိုဒေါင်း', icon: 'box', tone: 'amber' },
   { key: 'purchasing', label: 'အဝယ်', short: 'အဝယ်', icon: 'cart', tone: 'emerald' },
+  { key: 'suppliers', label: 'ကုန်သည်', short: 'ကုန်သည်', icon: 'users', tone: 'cyan' },
   { key: 'members', label: 'အဖွဲ့ဝင်', short: 'အဖွဲ့ဝင်', icon: 'users', tone: 'cyan' },
   { key: 'expenses', label: 'အသုံးစရိတ်', short: 'အသုံးစရိတ်', icon: 'cash', tone: 'rose' },
   { key: 'sales', label: 'နေ့စဉ် အရောင်းစာရင်း', short: 'အရောင်း', icon: 'receipt', tone: 'cyan' },
@@ -362,6 +364,7 @@ export default function App() {
       case 'menu': return <MenuAdmin data={data} reload={reload} showToast={showToast} />;
       case 'inventory': return <Inventory reload={reload} showToast={showToast} go={goto} />;
       case 'purchasing': return <Purchasing staff={staff} showToast={showToast} go={goto} />;
+      case 'suppliers': return <Suppliers staff={staff} showToast={showToast} go={goto} />;
       case 'members': return <Members data={data} reload={reload} showToast={showToast} />;
       case 'expenses': return <Expenses staff={staff} reload={reload} showToast={showToast} />;
       case 'expensecats': return <ExpenseCategories staff={staff} showToast={showToast} />;

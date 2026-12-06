@@ -342,7 +342,7 @@ export default function Purchasing({ staff, showToast, go }) {
               <button type="button" className="btn" onClick={() => changeStatus(detail.id, 'order')}>{t('မှာယူပြီး မှတ်')}</button>
             )}
             {['approved', 'ordered', 'partially_received'].includes(detail.status) && (
-              <button type="button" className="btn primary" onClick={() => openReceive(detail)}>{t('ကုန် လက်ခံ')}</button>
+              <button type="button" className="btn" onClick={() => openReceive(detail)}>{t('ကုန် လက်ခံ')}</button>
             )}
           </>}
         >
@@ -396,7 +396,7 @@ export default function Purchasing({ staff, showToast, go }) {
           footer={<>
             <span className="muted small grow">{t('စုစုပေါင်း')}: {money(Math.round(receiveTotal))}</span>
             <button type="button" className="btn ghost" onClick={() => setReceiveOpen(false)}>{t('မလုပ်တော့')}</button>
-            <button type="button" className="btn primary" disabled={busy} onClick={submitReceive}>{t('လက်ခံမှု သိမ်း')}</button>
+            <button type="button" className="btn" disabled={busy} onClick={submitReceive}>{t('လက်ခံမှု သိမ်း')}</button>
           </>}
         >
           <div className="table-wrap">
