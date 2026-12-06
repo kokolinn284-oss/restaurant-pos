@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, getSettings, nextOrderNo, orderTotals, orderWithItems, tableStatus } from '../db.js';
+import { db, getSettings, nextOrderNo, orderTotals, orderWithItems, tableStatus, verifyPin } from '../db.js';
 import { ymdLocal, normalizeTs, roundQty, HttpError } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { applyRecipe } from '../services/stock.js';
@@ -410,6 +410,46 @@ ordersRouter.post('/api/orders/:id/confirm', (req, res) => {
 
 // HttpError imported from helpers.js
 
+/* A discount is money out of the till, so the store sets a ceiling for ordinary
+   staff. Above it an owner has to approve with their own PIN, and the approval
+   is written to the audit trail. Returns the approving owner's name, or null.
+   Caller must pass the request's ownerPin; it is never stored. */
+function discountCeiling(settings, subtotal) {
+  const pct = Math.min(100, Math.max(0, Number(settings.max_discount_pct ?? 10)));
+  return { pct, cap: Math.round(subtotal * pct / 100) };
+}
+
+function approveDiscount({ orderId, discount, settings, staff, ownerPin }) {
+  const { subtotal } = orderTotals(orderId);
+  const want = Math.max(0, Math.round(Number(discount) || 0));
+  const { pct, cap } = discountCeiling(settings, subtotal);
+  if (want <= cap || staff?.role === 'owner') return { pct, cap, approvedBy: null };
+  const pin = String(ownerPin || '').trim();
+  const owners = db.prepare("SELECT * FROM staff WHERE role = 'owner' AND active = 1").all();
+  const owner = pin ? owners.find(o => verifyPin(pin, o.pin)) : null;
+  if (!owner) {
+    throw new HttpError(403, `လျှော့ငွေ ${pct}% (${cap} ကျပ်) ထက် ကျော်ရင် ဆိုင်ရှင် PIN လိုပါသည်`);
+  }
+  return { pct, cap, approvedBy: owner.name };
+}
+
+/* Any discount leaves a paper trail; one that needed an owner PIN says so. */
+function logDiscount({ order, result, approval, staff }) {
+  if (!result.discount || result.discount <= 0) return;
+  const pct = result.subtotal > 0 ? Math.round(result.discount / result.subtotal * 1000) / 10 : 0;
+  logAudit({
+    action: approval?.approvedBy ? 'discount_override' : 'discount',
+    orderId: order.id,
+    orderNo: order.order_no,
+    tableName: order.table_name || '',
+    itemName: '',
+    qty: 0,
+    amount: result.discount,
+    reason: `${pct}% လျှော့${approval?.approvedBy ? ` · ${approval.approvedBy} (ဆိုင်ရှင်) အတည်ပြု` : ''}`,
+    staff
+  });
+}
+
 /* Caller must wrap this in a transaction. */
 function payOrderTx(order, { discount = 0, customerId = null, promotionId = null, payments = [], pointsUsed = 0, staffId = null, paidAt = null } = {}) {
   if (!order || order.status !== 'open') throw new HttpError(400, 'Order မဖွင့်ထားပါ');
@@ -475,6 +515,15 @@ ordersRouter.post('/api/orders/:id/pay', (req, res) => {
     return res.status(400).json({ error: 'ဆိုင်မဖွင့်ရသေးပါ — ငွေရှင်းမီ ဆိုင်ဖွင့်ပါ' });
   }
   const payments = Array.isArray(req.body.payments) ? req.body.payments : [];
+  const settings = getSettings();
+  let approval;
+  try {
+    approval = approveDiscount({
+      orderId: id, discount: req.body.discount, settings, staff: req.staff, ownerPin: req.body.ownerPin
+    });
+  } catch (e) {
+    return res.status(e.status || 400).json({ error: e.message });
+  }
 
   db.exec('BEGIN');
   try {
@@ -489,6 +538,7 @@ ordersRouter.post('/api/orders/:id/pay', (req, res) => {
     db.exec('COMMIT');
     broadcast('orders', { id });
     broadcast('tables');
+    logDiscount({ order, result, approval, staff: req.staff });
     res.json({ ok: true, total: result.total, subtotal: result.subtotal, discount: result.discount, tax: result.tax, service: result.service, pointsUsed: result.pointsUsed, pointsAmount: result.pointsAmount });
   } catch (e) {
     db.exec('ROLLBACK');
@@ -560,7 +610,11 @@ ordersRouter.post('/api/sync/order', (req, res) => {
     for (const c of cooking) applyRecipe(c.itemId, orderId, c.qty);
 
     let payResult = null;
+    let syncApproval = null;
     if (paidDraft) {
+      syncApproval = approveDiscount({
+        orderId, discount: paidDraft.discount, settings: getSettings(), staff: req.staff, ownerPin: paidDraft.ownerPin
+      });
       payResult = payOrderTx({ id: orderId, status: 'open', customer_id: d.customerId || null }, {
         discount: paidDraft.discount,
         customerId: paidDraft.customerId ?? d.customerId,
@@ -573,6 +627,7 @@ ordersRouter.post('/api/sync/order', (req, res) => {
 
     db.exec('COMMIT');
     const saved = db.prepare('SELECT id, order_no, status, total FROM orders WHERE id = ?').get(orderId);
+    if (payResult) logDiscount({ order: { id: orderId, order_no: saved.order_no, table_name: '' }, result: payResult, approval: syncApproval, staff: req.staff });
     broadcast('orders');
     broadcast('tables');
     if (cooking.length) {

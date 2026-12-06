@@ -358,7 +358,7 @@ export default function App() {
     if (!data) return <AppSkeleton />;
     if (view === 'order' && orderId) {
       return <Order orderId={orderId} data={data} reload={reload} showToast={showToast} openOrder={openOrder}
-        online={online} drafts={drafts} syncNow={runSync}
+        online={online} drafts={drafts} syncNow={runSync} staff={staff}
         onBack={() => { setOrderId(null); setView('tables'); }} />;
     }
     switch (view) {

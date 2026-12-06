@@ -352,6 +352,7 @@ export function seed() {
     tax_rate: '5',
     service_rate: '0',
     reorder_cover_days: '7',
+    max_discount_pct: '10',
     footer: 'ဝယ်ယူအားပေးမှုကို အထူးကျေးဇူးတင်ရှိပါသည်။ ဝန်ဆောင်မှုအပေါ် အကြံပြုလိုပါက ဖုန်း ၀၉-၄၅၀၀၂၂၃၃၄ သို့ ဆက်သွယ်နိုင်ပါသည်။ (ကျေးဇူးပြု၍ ဘောင်ချာအား သိမ်းထားပေးပါ)',
     receipt_printer_width: '80',
     points_per_1000: '1',

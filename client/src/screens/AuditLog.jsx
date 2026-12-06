@@ -14,6 +14,8 @@ const ACTION_TONE = {
   paid_void: 'bad',
   price_override: 'amber',
   qty_reduce: 'indigo',
+  discount: 'indigo',
+  discount_override: 'amber',
 };
 
 const ACTION_LABEL = {
@@ -22,6 +24,8 @@ const ACTION_LABEL = {
   paid_void: 'ငွေရှင်းပြီး ဘောက်ချာ ပယ်ဖျက်',
   price_override: 'ဈေးနှုန်း ပြင်ရန် ကြိုးစား',
   qty_reduce: 'အရေအတွက် လျှော့',
+  discount: 'လျှော့ငွေ ပေး',
+  discount_override: 'ဆိုင်ရှင် PIN ဖြင့် လျှော့ငွေ',
 };
 
 export default function AuditLog({ showToast }) {

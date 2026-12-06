@@ -12,7 +12,7 @@ import {
 const TINTS = ['#0e9f6e', '#f59e0b', '#5b5bd6', '#0d94d2', '#ef4444', '#8b5cf6'];
 const PAY_FALLBACK = PAY_METHODS_FALLBACK;
 
-export default function Order({ orderId, data, reload, showToast, onBack, openOrder, online = true, drafts = [], syncNow }) {
+export default function Order({ orderId, data, reload, showToast, onBack, openOrder, online = true, drafts = [], syncNow, staff }) {
   const { t, isEn } = useI18n();
   const [order, setOrder] = useState(null);
   const [cat, setCat] = useState('all');
@@ -703,7 +703,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
       )}
 
       {payOpen && (
-        <PayModal order={order} subtotal={subtotal} shiftOpen={!!data.shift}
+        <PayModal order={order} subtotal={subtotal} shiftOpen={!!data.shift} staff={staff}
           settings={isLocal ? { ...settings, ...(order.settings || {}) } : settings}
           customers={data.customers} promotions={data.promotions || []}
           offline={isLocal} onOffline={offlinePaid}
@@ -731,12 +731,13 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
   );
 }
 
-function PayModal({ order, subtotal, settings, customers = [], promotions = [], offline = false, shiftOpen = true, onOffline, onClose, onPaid }) {
+function PayModal({ order, subtotal, settings, staff, customers = [], promotions = [], offline = false, shiftOpen = true, onOffline, onClose, onPaid }) {
   const { t } = useI18n();
   const taxRate = Number(settings.tax_rate || 0);
   const serviceRate = Number(settings.service_rate || 0);
   const baseTotal = subtotal + Math.round(subtotal * taxRate / 100) + Math.round(subtotal * serviceRate / 100);
   const [discount, setDiscount] = useState(0);
+  const [ownerPin, setOwnerPin] = useState('');
   const [promotionId, setPromotionId] = useState('');
   const [rows, setRows] = useState([{ method: 'cash', amount: String(baseTotal) }]);
   const [methods, setMethods] = useState(PAY_FALLBACK);
@@ -761,6 +762,9 @@ function PayModal({ order, subtotal, settings, customers = [], promotions = [], 
 
   const amountOf = (r) => Math.round(Number(r.amount) || 0);
   const disc = Math.min(Math.max(0, Number(discount) || 0), subtotal);
+  const limitPct = Math.min(100, Math.max(0, Number(settings.max_discount_pct ?? 10)));
+  const capAmount = Math.round(subtotal * limitPct / 100);
+  const needsApproval = staff?.role !== 'owner' && disc > capAmount;
   const taxable = subtotal - disc;
   const tax = Math.round(taxable * taxRate / 100);
   const service = Math.round(taxable * serviceRate / 100);
@@ -848,6 +852,10 @@ function PayModal({ order, subtotal, settings, customers = [], promotions = [], 
       setErr(t('အကြွေးပမာဏ မမှန်ပါ'));
       return;
     }
+    if (needsApproval && !ownerPin.trim()) {
+      setErr(t('ကန့်သတ်ထက် ကျော်လျှော့ရန် ဆိုင်ရှင် PIN ထည့်ပါ'));
+      return;
+    }
     const payments = rows
       .map(r => ({ method: r.method, amount: amountOf(r) }))
       .filter(p => p.amount > 0);
@@ -856,6 +864,7 @@ function PayModal({ order, subtotal, settings, customers = [], promotions = [], 
         discount: disc,
         promotionId: promotionId || null,
         customerId: customerId || null,
+        ownerPin: needsApproval ? ownerPin.trim() : undefined,
         payments
       });
       return;
@@ -870,6 +879,7 @@ function PayModal({ order, subtotal, settings, customers = [], promotions = [], 
           promotionId: promotionId || null,
           customerId: customerId || null,
           pointsUsed: usedPoints,
+          ownerPin: needsApproval ? ownerPin.trim() : undefined,
           payments
         })
       });
@@ -911,6 +921,28 @@ function PayModal({ order, subtotal, settings, customers = [], promotions = [], 
             ))}
           </div>
         </div>
+        {needsApproval ? (
+          <div className="row between">
+            <span className="small amber-text">
+              <Icon name="shield" size={14} /> {t('ဆိုင်ရှင် PIN ဖြင့် အတည်ပြု')} ({limitPct}% ကျော်)
+            </span>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              value={ownerPin}
+              onChange={e => setOwnerPin(e.target.value)}
+              placeholder="••••"
+              style={{ width: 110 }}
+              aria-label={t('ဆိုင်ရှင် PIN')}
+            />
+          </div>
+        ) : (
+          <div className="row between small muted">
+            <span>{t('လျှော့ငွေ ကန့်သတ်')}</span>
+            <span>{limitPct}% · {money(capAmount)}</span>
+          </div>
+        )}
         {tax > 0 && <div className="row between"><span>{t('အခွန်')} ({taxRate}%)</span><span>{money(tax)}</span></div>}
         {service > 0 && <div className="row between"><span>{t('ဝန်ဆောင်ခ')} ({serviceRate}%)</span><span>{money(service)}</span></div>}
         {pointsAmount > 0 && <div className="row between"><span>{t('အမှတ် အသုံးပြု')} ({usedPoints})</span><span>-{money(pointsAmount)}</span></div>}

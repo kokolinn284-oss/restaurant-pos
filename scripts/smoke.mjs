@@ -248,6 +248,53 @@ try {
   const shiftOpen = await req('/api/shifts/current', { token: cashier });
   assert(shiftOpen.status === 200 && shiftOpen.data?.shift, 'shift should be open');
 
+  // ---- discount ceiling: above the store limit a cashier needs an owner PIN ----
+  const payable = (sub, disc) => {
+    const taxable = sub - disc;
+    return taxable + Math.round(taxable * taxRate / 100) + Math.round(taxable * serviceRate / 100);
+  };
+  const mkDiscOrder = async (qty) => {
+    const id = (await req('/api/orders', { method: 'POST', token: owner, body: { type: 'takeaway' } })).data.id;
+    await req(`/api/orders/${id}/items`, { method: 'POST', token: owner, body: { itemId: item.id, qty } });
+    return id;
+  };
+  const d1 = await mkDiscOrder(2);
+  const sub1 = (await req(`/api/orders/${d1}`, { token: owner })).data.total;
+  const bigDisc = Math.round(sub1 / 2);
+  const noPin = await req(`/api/orders/${d1}/pay`, {
+    method: 'POST', token: cashier,
+    body: { discount: bigDisc, payments: [{ method: 'cash', amount: payable(sub1, bigDisc) }] }
+  });
+  assert(noPin.status === 403, `discount over the ceiling must need an owner PIN (got ${noPin.status})`);
+  const badPin = await req(`/api/orders/${d1}/pay`, {
+    method: 'POST', token: cashier,
+    body: { discount: bigDisc, ownerPin: '9999', payments: [{ method: 'cash', amount: payable(sub1, bigDisc) }] }
+  });
+  assert(badPin.status === 403, 'a wrong owner PIN must not approve a discount');
+  const withPin = await req(`/api/orders/${d1}/pay`, {
+    method: 'POST', token: cashier,
+    body: { discount: bigDisc, ownerPin: '1234', payments: [{ method: 'cash', amount: payable(sub1, bigDisc) }] }
+  });
+  assert(withPin.status === 200 && withPin.data.discount === bigDisc, `owner PIN must approve the discount: ${JSON.stringify(withPin.data)}`);
+  const d2 = await mkDiscOrder(1);
+  const sub2 = (await req(`/api/orders/${d2}`, { token: owner })).data.total;
+  const ownerDisc = Math.round(sub2 / 2);
+  const byOwner = await req(`/api/orders/${d2}/pay`, {
+    method: 'POST', token: owner,
+    body: { discount: ownerDisc, payments: [{ method: 'cash', amount: payable(sub2, ownerDisc) }] }
+  });
+  assert(byOwner.status === 200, 'owner may discount without a PIN');
+  const discAudit = (await req('/api/audit-logs?from=2000-01-01&to=2100-01-01&action=discount_override', { token: owner })).data;
+  assert(discAudit.rows.some(r => r.amount === bigDisc), 'an approved over-limit discount must be audited');
+  const withinLimit = await mkDiscOrder(1);
+  const sub3 = (await req(`/api/orders/${withinLimit}`, { token: owner })).data.total;
+  const small = Math.round(sub3 * 0.05);
+  const smallPay = await req(`/api/orders/${withinLimit}/pay`, {
+    method: 'POST', token: cashier,
+    body: { discount: small, payments: [{ method: 'cash', amount: payable(sub3, small) }] }
+  });
+  assert(smallPay.status === 200, 'a discount inside the ceiling must pass without a PIN');
+
   const shiftBefore = await req('/api/shifts/current', { token: cashier });
   const exp = await req('/api/expenses', {
     method: 'POST', token: cashier,
@@ -449,7 +496,7 @@ try {
   for (let i = 0; i < 10; i++) await req('/api/auth/login', { method: 'POST', body: { pin: '0000' } });
   assert((await req('/api/auth/login', { method: 'POST', body: { pin: '0000' } })).status === 429, 'login rate limit not enforced');
 
-  console.log('SMOKE OK — auth, roles, order flow, split payment, history, backup, reports, expenses, inventory ledger, stock count, suppliers/PO/GRN');
+  console.log('SMOKE OK — auth, roles, order flow, split payment, discount ceiling, history, backup, reports, expenses, inventory ledger, stock count, suppliers/PO/GRN, analytics, audit log');
 } catch (e) {
   console.error('SMOKE FAILED:', e.message);
   if (serverLog) console.error(serverLog);
