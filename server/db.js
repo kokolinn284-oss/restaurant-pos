@@ -535,6 +535,16 @@ export function seed() {
 
 seed();
 
+/* Keep the Phase B two-unit / costing fields populated for every row, whether
+   it came from an upgrade or from the seeder just above. Only empty values are
+   filled, so a real moving average is never overwritten. */
+db.exec(`
+  UPDATE inventory_items SET usage_unit = unit WHERE TRIM(usage_unit) = '';
+  UPDATE inventory_items SET purchase_unit = unit WHERE TRIM(purchase_unit) = '';
+  UPDATE inventory_items SET avg_cost = cost WHERE avg_cost = 0 AND cost > 0;
+  UPDATE inventory_items SET last_cost = cost WHERE last_cost = 0 AND cost > 0;
+`);
+
 /* Alcohol / beer corner — seeded by name so it is safe on existing databases. */
 function seedAlcoholMenu() {
   const catName = 'ဘီယာ & အရက်';
