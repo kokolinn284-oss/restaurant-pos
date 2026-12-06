@@ -21,6 +21,19 @@ function runTx(fn) {
 
 const fail = (res, e) => res.status(e.status || 500).json({ error: e.message });
 
+/* A supplier is optional on an item, but a wrong id must never be stored. */
+function supplierRef(v) {
+  if (v === undefined) return undefined;
+  if (v === null || v === '' || Number(v) === 0) return null;
+  const id = Number(v);
+  if (!db.prepare('SELECT id FROM suppliers WHERE id = ?').get(id)) {
+    const err = new Error('ကုန်သည် မတွေ့ပါ');
+    err.status = 400;
+    throw err;
+  }
+  return id;
+}
+
 function negativeWarning(result) {
   return result.negative
     ? `${result.item.name} လက်ကျန် အနုတ် ဖြစ်နေသည် (${result.balance} ${result.item.unit}) — စာရင်းညှိရန် လိုအပ်ပါသည်`
@@ -28,7 +41,11 @@ function negativeWarning(result) {
 }
 
 inventoryRouter.get('/api/inventory', (req, res) => {
-  const items = db.prepare('SELECT * FROM inventory_items WHERE deleted_at IS NULL ORDER BY name').all();
+  const items = db.prepare(`
+    SELECT i.*, s.name AS supplier_name
+    FROM inventory_items i LEFT JOIN suppliers s ON s.id = i.supplier_id
+    WHERE i.deleted_at IS NULL ORDER BY i.name
+  `).all();
   const moves = db.prepare(`
     SELECT m.*, i.name AS item_name
     FROM stock_moves m
@@ -46,8 +63,9 @@ inventoryRouter.post('/api/inventory', (req, res) => {
   if (!name) return res.status(400).json({ error: 'အမည် ထည့်ပါ' });
   try {
     const id = runTx(() => {
-      const r = db.prepare('INSERT INTO inventory_items (name, unit, qty, reorder_level, cost) VALUES (?, ?, 0, ?, ?)')
-        .run(String(name).trim(), unit || '', Number(reorder_level) || 0, Math.round(Number(cost) || 0));
+      const r = db.prepare('INSERT INTO inventory_items (name, unit, qty, reorder_level, cost, supplier_id) VALUES (?, ?, 0, ?, ?, ?)')
+        .run(String(name).trim(), unit || '', Number(reorder_level) || 0, Math.round(Number(cost) || 0),
+          supplierRef(req.body?.supplier_id) ?? null);
       const itemId = Number(r.lastInsertRowid);
       const opening = roundQty(req.body.qty);
       if (opening) {
@@ -85,7 +103,7 @@ inventoryRouter.patch('/api/inventory/:id', (req, res) => {
   const b = req.body || {};
   try {
     const result = runTx(() => {
-      db.prepare(`UPDATE inventory_items SET name=?, unit=?, reorder_level=?, cost=?, sku=?, category=? WHERE id=?`)
+      db.prepare(`UPDATE inventory_items SET name=?, unit=?, reorder_level=?, cost=?, sku=?, category=?, supplier_id=? WHERE id=?`)
         .run(
           b.name ?? cur.name,
           b.unit ?? cur.unit,
@@ -93,6 +111,7 @@ inventoryRouter.patch('/api/inventory/:id', (req, res) => {
           Math.round(Number(b.cost ?? cur.cost) || 0),
           b.sku ?? cur.sku ?? '',
           b.category ?? cur.category ?? '',
+          supplierRef(b.supplier_id) ?? cur.supplier_id ?? null,
           id
         );
       /* qty is never written directly: an edit becomes a signed adjust move, so
@@ -229,8 +248,10 @@ inventoryRouter.get('/api/inventory/suggestions', (req, res) => {
   `).all(since).map(r => [r.item_id, Number(r.used) || 0]));
 
   const rows = db.prepare(`
-    SELECT id, name, unit, qty, reorder_level, cost, avg_cost
-    FROM inventory_items WHERE deleted_at IS NULL ORDER BY name
+    SELECT i.id, i.name, i.unit, i.qty, i.reorder_level, i.cost, i.avg_cost,
+           i.supplier_id, s.name AS supplier_name
+    FROM inventory_items i LEFT JOIN suppliers s ON s.id = i.supplier_id
+    WHERE i.deleted_at IS NULL ORDER BY i.name
   `).all().map(it => {
     const used = usage.get(it.id) || 0;
     const avgDaily = roundQty(used / days);
@@ -239,6 +260,7 @@ inventoryRouter.get('/api/inventory/suggestions', (req, res) => {
     const unitCost = roundQty(it.avg_cost || it.cost);
     return {
       item_id: it.id, name: it.name, unit: it.unit,
+      supplier_id: it.supplier_id, supplier_name: it.supplier_name,
       qty: roundQty(it.qty), reorder_level: Number(it.reorder_level) || 0,
       used: roundQty(used), avg_daily: avgDaily, cover_days: coverDays,
       suggest_qty: suggest, unit_cost: unitCost,

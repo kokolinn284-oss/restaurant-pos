@@ -55,8 +55,14 @@ export default function Purchasing({ staff, showToast, go }) {
     (s, l) => s + (Number(l.qty) || 0) * (Number(l.unit_cost) || 0), 0
   );
 
-  const setLine = (idx, patch) =>
-    setForm((f) => ({ ...f, lines: f.lines.map((l, i) => (i === idx ? { ...l, ...patch } : l)) }));
+  /* Picking an item that already knows its supplier fills the supplier in, so
+     the usual case is one click per line. */
+  const setLine = (idx, patch) => setForm((f) => {
+    const lines = f.lines.map((l, i) => (i === idx ? { ...l, ...patch } : l));
+    const picked = patch.item_id ? itemById.get(Number(patch.item_id)) : null;
+    const supplier_id = !f.supplier_id && picked?.supplier_id ? String(picked.supplier_id) : f.supplier_id;
+    return { ...f, lines, supplier_id };
+  });
 
   const submitPo = async () => {
     const lines = form.lines

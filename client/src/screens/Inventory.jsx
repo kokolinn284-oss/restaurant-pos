@@ -22,10 +22,12 @@ export default function Inventory({ reload, showToast, go }) {
     cost: 0,
     sku: '',
     category: '',
+    supplier_id: '',
   });
   const [move, setMove] = useState({ type: 'in', qty: '', note: '', reason: '' });
   const [countOpen, setCountOpen] = useState(false);
   const [suggestions, setSuggestions] = useState({ rows: [], totalCost: 0 });
+  const [suppliers, setSuppliers] = useState([]);
 
   // Toolbar & Data Management States
   const [search, setSearch] = useState('');
@@ -45,6 +47,9 @@ export default function Inventory({ reload, showToast, go }) {
     } catch {}
     try {
       setSuggestions(await api('/inventory/suggestions'));
+    } catch {}
+    try {
+      setSuppliers((await api('/suppliers')).suppliers || []);
     } catch {}
   };
   useEffect(() => {
@@ -67,6 +72,7 @@ export default function Inventory({ reload, showToast, go }) {
         cost: Math.round(Number(form.cost) || 0),
         sku: form.sku || '',
         category: form.category || '',
+        supplier_id: form.supplier_id ? Number(form.supplier_id) : null,
       };
       if (editItem) {
         await api(`/inventory/${editItem.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -77,7 +83,7 @@ export default function Inventory({ reload, showToast, go }) {
       }
       setAddOpen(false);
       setEditItem(null);
-      setForm({ name: '', unit: 'ကီလို', qty: 0, reorder_level: 0, cost: 0, sku: '', category: '' });
+      setForm({ name: '', unit: 'ကီလို', qty: 0, reorder_level: 0, cost: 0, sku: '', category: '', supplier_id: '' });
       await load();
     } catch (e) {
       showToast(e.message);
@@ -302,7 +308,7 @@ export default function Inventory({ reload, showToast, go }) {
             data-action="add-inventory"
             onClick={() => {
               setEditItem(null);
-              setForm({ name: '', unit: 'ကီလို', qty: 0, reorder_level: 0, cost: 0, sku: '', category: '' });
+              setForm({ name: '', unit: 'ကီလို', qty: 0, reorder_level: 0, cost: 0, sku: '', category: '', supplier_id: '' });
               setAddOpen(true);
             }}
           >
@@ -396,6 +402,14 @@ export default function Inventory({ reload, showToast, go }) {
                         <span>{t('သတိပေးအဆင့်')} {it.reorder_level} {it.unit}</span>
                         <span>{t('ကုန်ကျ')} {money(it.cost)}</span>
                       </div>
+                      {it.supplier_name && (
+                        <div className="row between small muted mt-4">
+                          <span>{t('ကုန်သည်')} {it.supplier_name}</span>
+                          <button type="button" className="link-btn" onClick={() => go('purchasing')}>
+                            {t('မှာယူမည်')}
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <div className="inv-actions-row">
@@ -466,6 +480,7 @@ export default function Inventory({ reload, showToast, go }) {
                       />
                     </th>
                     <th>{t('ပစ္စည်း အမည်')}</th>
+                    <th>{t('ကုန်သည်')}</th>
                     <th>{t('လက်ကျန်')}</th>
                     <th>{t('ယူနစ်')}</th>
                     <th>{t('သတိပေးအဆင့်')}</th>
@@ -492,6 +507,7 @@ export default function Inventory({ reload, showToast, go }) {
                           <strong>{it.name}</strong>
                           {it.sku && <small className="muted"> ({it.sku})</small>}
                         </td>
+                        <td className="muted">{it.supplier_name || '—'}</td>
                         <td>
                           <strong style={{ color: low ? '#ef4444' : 'inherit' }}>{fmtQty(it.qty)}</strong>
                         </td>
@@ -592,6 +608,7 @@ export default function Inventory({ reload, showToast, go }) {
                     {' '}{t('လက်ကျန်')} {fmtQty(r.qty)} {r.unit}
                     {' '}· {t('တစ်ရက် သုံး')} {fmtQty(r.avg_daily)} {r.unit}
                     {r.qty <= r.reorder_level && ` · ${t('သတိပေးအဆင့် ရောက်နေသည်')}`}
+                    {r.supplier_name ? ` · ${t('ကုန်သည်')} ${r.supplier_name}` : ''}
                   </small>
                 </div>
                 <span className="amount">
@@ -712,6 +729,15 @@ export default function Inventory({ reload, showToast, go }) {
                 value={form.cost}
                 onChange={(e) => setForm({ ...form, cost: e.target.value })}
               />
+            </Field>
+            <Field label={t('ကုန်သည်')}>
+              <select
+                value={form.supplier_id || ''}
+                onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}
+              >
+                <option value="">{t('မသတ်မှတ်')}</option>
+                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
             </Field>
             <Field label={t('SKU / ကုဒ်')}>
               <input

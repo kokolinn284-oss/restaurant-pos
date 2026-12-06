@@ -337,7 +337,13 @@ try {
   const sup = await req('/api/suppliers', { method: 'POST', token: owner, body: { name: 'smoke supplier', phone: '09-000' } });
   assert(sup.status === 200 && sup.data.id, 'create supplier failed');
 
-  const purchItems = (await req('/api/inventory', { token: owner })).data.items.slice(0, 2);
+  const linkItem = (await req('/api/inventory', { token: owner })).data.items.slice(-1)[0];
+  assert((await req(`/api/inventory/${linkItem.id}`, { method: 'PATCH', token: owner, body: { supplier_id: sup.data.id } })).status === 200, 'link item to supplier failed');
+  const linked = (await req('/api/inventory', { token: owner })).data.items.find(i => i.id === linkItem.id);
+  assert(linked.supplier_id === sup.data.id && linked.supplier_name === 'smoke supplier', 'item must expose its supplier');
+  assert((await req(`/api/inventory/${linkItem.id}`, { method: 'PATCH', token: owner, body: { supplier_id: 999999 } })).status === 400, 'unknown supplier must be rejected');
+
+  const purchItems = (await req('/api/inventory', { token: owner })).data.items.filter(i => i.id !== linkItem.id).slice(0, 2);
   assert(purchItems.length === 2, 'need two items for the purchasing test');
   const beforePo = purchItems.map(i => i.qty);
 
