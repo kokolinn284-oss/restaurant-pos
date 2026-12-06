@@ -7,7 +7,7 @@ const TIER_KEY = { normal: 'ပုံမှန်', silver: 'ငွေရော�
 const TIER_ORDER = ['gold', 'silver', 'normal'];
 const CREDIT_METHODS = PAY_METHODS_FALLBACK.filter(m => m.code !== 'credit').map(m => [m.code, m.name]);
 
-export default function Members({ data, reload, showToast }) {
+export default function Members({ data, staff, reload, showToast }) {
   const { t } = useI18n();
   const [tab, setTab] = useState('members');
   const [q, setQ] = useState('');
@@ -17,6 +17,7 @@ export default function Members({ data, reload, showToast }) {
   const [form, setForm] = useState({ name: '', phone: '', note: '' });
   const [credits, setCredits] = useState([]);
   const [settle, setSettle] = useState(null);
+  const [settlePays, setSettlePays] = useState([]);
 
   const customers = data.customers || [];
   const totalPoints = useMemo(() => customers.reduce((s, c) => s + Number(c.points || 0), 0), [customers]);
@@ -78,6 +79,31 @@ export default function Members({ data, reload, showToast }) {
       await loadCredits();
       await reload();
       showToast(t('အကြွေး ဖြတ်ပြီးပါပြီ'));
+    } catch (e) { showToast(e.message); }
+  };
+
+  /* Opening the debt also lists what the customer has already paid off, so a repayment
+     typed into the wrong bill can be found and undone. */
+  const openSettle = (c, remain) => {
+    setSettle({ ...c, pay: remain, method: 'cash' });
+    setSettlePays([]);
+    api(`/credits/${c.id}/payments`).then(setSettlePays).catch(() => {});
+  };
+
+  const undoPay = async (row) => {
+    if (!window.confirm(t('ဆပ်မှုကို ပြန်ညှိမည် — အကြွေး ပြန်တိုးပြီး အဲဒီနေ့ ကောင်တာစာရင်းမှ ငွေ ပြန်လျော့မည်။ ဆက်လုပ်မလား?'))) return;
+    const why = window.prompt(t('ပြန်ညှိရသည့် အကြောင်းပြချက်'), '');
+    if (why == null) return;
+    if (!why.trim()) return showToast(t('ပြန်ညှိရသည့် အကြောင်းပြချက် ထည့်ပါ'));
+    try {
+      await api(`/credit-payments/${row.id}`, { method: 'DELETE', body: JSON.stringify({ reason: why.trim() }) });
+      const all = await api('/credits?all=1');
+      const cur = all.find(c => c.id === settle.id);
+      if (cur) setSettle({ ...cur, pay: Math.max(0, Number(cur.amount || 0) - Number(cur.paid || 0)), method: 'cash' });
+      setSettlePays(await api(`/credits/${settle.id}/payments`));
+      await loadCredits();
+      await reload();
+      showToast(t('အကြွေး ဆပ်မှု ပြန်ညှိပြီးပါပြီ'));
     } catch (e) { showToast(e.message); }
   };
 
@@ -202,7 +228,7 @@ export default function Members({ data, reload, showToast }) {
               {credits.map(c => {
                 const remain = Number(c.amount || 0) - Number(c.paid || 0);
                 return (
-                  <button type="button" className="credit-row" key={c.id} onClick={() => setSettle({ ...c, pay: remain, method: 'cash' })}>
+                  <button type="button" className="credit-row" key={c.id} onClick={() => openSettle(c, remain)}>
                     <span className="credit-avatar">{initialOf(c.customer_name)}</span>
                     <span className="credit-main">
                       <span className="credit-name-row">
@@ -289,7 +315,9 @@ export default function Members({ data, reload, showToast }) {
       {settle && (
         <Modal title={`${settle.customer_name} — ${t('အကြွေး')}`} onClose={() => setSettle(null)} footer={<>
           <button className="btn ghost" onClick={() => setSettle(null)}>{t('မလုပ်တော့')}</button>
-          <button className="btn" onClick={payCredit}>{t('ဖြတ်မည်')}</button>
+          <button className="btn" onClick={payCredit} disabled={!(Number(settle.pay) > 0) || settle.amount - settle.paid <= 0}>
+            {t('ဖြတ်မည်')}
+          </button>
         </>}>
           <div className="pay-summary">
             <div className="row between"><span>{t('အကြွေး စုစုပေါင်း')}</span><strong>{money(settle.amount)}</strong></div>
@@ -304,6 +332,23 @@ export default function Members({ data, reload, showToast }) {
               {CREDIT_METHODS.map(([code, label]) => <option key={code} value={code}>{t(label)}</option>)}
             </select>
           </Field>
+          {settlePays.length > 0 && (
+            <div className="credit-pays">
+              <span className="muted small">{t('ဆပ်မှု မှတ်တမ်း')}</span>
+              {settlePays.map(p => (
+                <div className="credit-pay-row" key={p.id}>
+                  <span className="credit-pay-when">{String(p.paid_at || '').slice(0, 16).replace('T', ' ')}</span>
+                  <span className="credit-pay-amt">{money(p.amount)}</span>
+                  <span className="muted small">{t(p.method_name || p.method)}</span>
+                  {staff?.role === 'owner' && (
+                    <button type="button" className="btn ghost sm" onClick={() => undoPay(p)}>
+                      <Icon name="undo" size={14} /> {t('ပြန်ညှိ')}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </Modal>
       )}
     </div>

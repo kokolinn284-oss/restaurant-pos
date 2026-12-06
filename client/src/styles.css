@@ -1597,6 +1597,26 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 
 .member-credits { padding: 0; overflow: hidden; }
 .member-credits .panel-head { margin: 0; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+.credit-pays {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line-strong);
+}
+.credit-pay-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  padding: 6px 0;
+}
+.credit-pay-when { color: var(--muted-foreground, var(--muted)); font-variant-numeric: tabular-nums; }
+.credit-pay-amt { font-weight: 700; font-variant-numeric: tabular-nums; }
+.credit-pay-row .btn.sm { padding: 4px 10px; font-size: 12px; }
+
 .credit-list { display: flex; flex-direction: column; }
 .credit-row {
   display: flex; align-items: center; gap: 12px; width: 100%;

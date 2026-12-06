@@ -8,7 +8,7 @@ import { downloadCsv } from '../csv.js';
 
 const dayKey = (o) => (o.closed_at || o.opened_at || '').slice(0, 10) || '—';
 
-export default function DailySales({ data, showToast }) {
+export default function DailySales({ data, staff, showToast }) {
   const { t } = useI18n();
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
@@ -53,6 +53,23 @@ export default function DailySales({ data, showToast }) {
       await api(`/print/receipt/${receipt.id}`, { method: 'POST' });
       showToast(t('ပရင့် ပို့ပြီးပါပြီ'));
     } catch (e) { showToast(`${t('ပရင့် မအောင်မြင်ပါ')} — ${e.message}`); }
+  };
+
+  /* A bill already paid can still be wrong (wrong table, guest left, cashier mistyped).
+     Only the owner may take it out, and taking it out also removes its money, credit
+     and points — the reason is kept in the audit log. */
+  const voidPaid = async () => {
+    if (!receipt) return;
+    if (!window.confirm(t('ငွေရှင်းပြီးသား ဘီလ်ပါ — ပယ်ဖျက်လျှင် ရောင်းငွေ၊ အကြွေးနှင့် အမှတ်မှ ပြန်ဖျက်ပါမည်'))) return;
+    const why = window.prompt(t('ပယ်ဖျက်ရသည့် အကြောင်းပြချက်'), '');
+    if (why == null) return;
+    if (!why.trim()) return showToast(t('ဘီလ်ပယ်ဖျက်ရသည့် အကြောင်းပြချက် ထည့်ပါ'));
+    try {
+      await api(`/orders/${receipt.id}/void`, { method: 'POST', body: JSON.stringify({ reason: why.trim() }) });
+      setReceipt(null);
+      await loadHistory();
+      showToast(t('အော်ဒါ ပယ်ဖျက်ပြီးပါပြီ'));
+    } catch (e) { showToast(e.message); }
   };
 
   const exportHistory = () => {
@@ -207,6 +224,11 @@ export default function DailySales({ data, showToast }) {
           footer={<>
             <button className="btn ghost" onClick={() => setReceipt(null)}>{t('ပိတ်')}</button>
             <button className="btn ghost" onClick={() => window.print()}><Icon name="print" size={16} /> {t('ပရင့်ထုတ်')}</button>
+            {staff?.role === 'owner' && receipt.status === 'paid' && (
+              <button className="btn danger" onClick={voidPaid}>
+                <Icon name="trash" size={16} /> {t('ဘီလ်ပယ်ဖျက်')}
+              </button>
+            )}
             {(settings.printer_mode || 'browser') !== 'browser' && (
               <button className="btn" onClick={printReceipt}><Icon name="print" size={16} /> {t('တိုက်ရိုက် ပရင့်')}</button>
             )}

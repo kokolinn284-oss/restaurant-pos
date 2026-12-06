@@ -204,15 +204,24 @@ export function payDraft(key, { discount = 0, promotionId = null, customerId = n
     if (d.status !== 'open') return d;
     const totals = computeTotals(d, discount);
     const stamp = nowLocal();
+    const rows = payments.map(p => ({
+      ...p,
+      amount: Math.max(0, Math.round(Number(p.amount) || 0)),
+      tendered: Math.max(0, Math.round(Number(p.amount) || 0)),
+      id: uid('pay'),
+      paid_at: stamp
+    }));
+    const handed = rows.reduce((s, p) => s + p.tendered, 0);
     return {
       ...d,
       ...totals,
       status: 'paid',
       paid_at: stamp,
       updated_at: stamp,
+      change_amount: Math.max(0, handed - totals.total),
       promotion_id: promotionId || null,
       customer_id: customerId ? Number(customerId) : null,
-      payments: payments.map(p => ({ ...p, id: uid('pay'), paid_at: stamp })),
+      payments: rows,
       receipt_no: d.order_no
     };
   });
@@ -233,6 +242,7 @@ export function draftToOrder(draft) {
     tax: draft.tax ?? totals.tax,
     service: draft.service ?? totals.service,
     total: draft.total ?? totals.total,
+    change_amount: draft.change_amount ?? 0,
     items: draft.items || [],
     payments: draft.payments || [],
     closed_at: draft.paid_at || draft.closed_at || null,

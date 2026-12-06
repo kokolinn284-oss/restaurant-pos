@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS orders (
   tax INTEGER NOT NULL DEFAULT 0,
   service INTEGER NOT NULL DEFAULT 0,
   total INTEGER NOT NULL DEFAULT 0,
+  change_amount INTEGER NOT NULL DEFAULT 0,
   opened_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   closed_at TEXT,
   client_ref TEXT
@@ -107,6 +108,7 @@ CREATE TABLE IF NOT EXISTS payments (
   order_id INTEGER NOT NULL,
   method TEXT NOT NULL,
   amount INTEGER NOT NULL,
+  tendered INTEGER NOT NULL DEFAULT 0,
   ref TEXT NOT NULL DEFAULT '',
   staff_id INTEGER,
   paid_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
@@ -277,6 +279,8 @@ ensureColumn('orders', 'confirmed_at', 'TEXT');
 ensureColumn('orders', 'public_token', "TEXT DEFAULT ''");
 ensureColumn('orders', 'void_reason', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('orders', 'voided_by', 'INTEGER');
+ensureColumn('orders', 'change_amount', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('payments', 'tendered', 'INTEGER NOT NULL DEFAULT 0');
 db.exec(`
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -310,6 +314,51 @@ db.exec("UPDATE expenses SET spent_on = date(created_at) WHERE spent_on = ''");
 /* Versioned migrations (PRAGMA user_version + server/migrations/*.sql).
    Runs before seeding so every later feature can assume the latest schema. */
 runMigrations(db);
+
+/* One-off repair: before change tracking, a cash payment was stored with the money
+   handed over instead of the amount actually due, so every ledger (reports, shift
+   cash, dashboard) held the change as revenue. Split the overpayment back out once:
+   the payment keeps what was owed, tendered keeps what the guest handed over, and the
+   difference moves to orders.change_amount. */
+function repairHistoricChange() {
+  if (db.prepare("SELECT 1 FROM settings WHERE key = 'change_amount_repaired'").get()) return;
+  const rows = db.prepare(`
+    SELECT o.id, o.total, COALESCE(SUM(p.amount), 0) AS paid
+    FROM orders o JOIN payments p ON p.order_id = o.id
+    WHERE o.status = 'paid'
+    GROUP BY o.id HAVING paid > o.total
+  `).all();
+  let bills = 0;
+  let total = 0;
+  if (rows.length) {
+    db.exec('BEGIN');
+    try {
+      for (const row of rows) {
+        let excess = row.paid - row.total;
+        for (const p of db.prepare('SELECT id, amount FROM payments WHERE order_id = ? ORDER BY id DESC').all(row.id)) {
+          if (excess <= 0) break;
+          const cut = Math.min(p.amount, excess);
+          db.prepare('UPDATE payments SET amount = ?, tendered = ? WHERE id = ?').run(p.amount - cut, p.amount, p.id);
+          excess -= cut;
+        }
+        db.prepare('UPDATE orders SET change_amount = ? WHERE id = ?').run(row.paid - row.total, row.id);
+        bills++;
+        total += row.paid - row.total;
+      }
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    db.prepare(`INSERT INTO audit_logs (action, item_name, amount, reason) VALUES ('change_fix', '', ?, ?)`)
+      .run(total, `ဘီလ် ${bills} ခု — ရွာငွေကို ရောင်းငွေထဲမှ ခွဲထုတ်ပြင်ဆင်ခြင်း (ကိုယ်တိုင် မပြင်ရန်)`);
+    console.log(`[fix] ရွာငွေ ပြန်ခွဲ: ဘီလ် ${bills} ခု, ${total.toLocaleString('en-US')} ကျပ်`);
+  }
+  /* Old rows carry no tendered figure; the money handed over equalled what was billed. */
+  db.prepare('UPDATE payments SET tendered = amount WHERE tendered = 0').run();
+  db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('change_amount_repaired', '1')").run();
+}
+repairHistoricChange();
 
 const DEFAULT_EXPENSE_CATEGORIES = [
   'ပစ္စည်းဝယ်ခြင်း', 'လစာ', 'ဆိုင်ငှားခ', 'မီတာ/ရေ', 'ပြင်ဆင်မှု', 'သယ်ယူပို့ဆောင်ခ', 'အခြား'

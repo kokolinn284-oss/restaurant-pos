@@ -371,11 +371,11 @@ export default function App() {
       case 'suppliers': return <Suppliers staff={staff} showToast={showToast} go={goto} />;
       case 'analytics': return <Analytics showToast={showToast} go={goto} />;
       case 'audit': return <AuditLog staff={staff} showToast={showToast} go={goto} />;
-      case 'members': return <Members data={data} reload={reload} showToast={showToast} />;
+      case 'members': return <Members data={data} staff={staff} reload={reload} showToast={showToast} />;
       case 'expenses': return <Expenses staff={staff} reload={reload} showToast={showToast} />;
       case 'expensecats': return <ExpenseCategories staff={staff} showToast={showToast} />;
       case 'payments': return <PaymentMethods staff={staff} showToast={showToast} />;
-      case 'sales': return <DailySales data={data} showToast={showToast} />;
+      case 'sales': return <DailySales data={data} staff={staff} showToast={showToast} />;
       case 'reports': return <Reports data={data} showToast={showToast} />;
       case 'settings': return <Settings section="shop" data={data} reload={reload} showToast={showToast} onLogout={logout} />;
       case 'settings-tables': return <Settings section="tables" data={data} reload={reload} showToast={showToast} onLogout={logout} />;

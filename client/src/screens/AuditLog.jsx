@@ -16,12 +16,14 @@ const ACTION_TONE = {
   qty_reduce: 'indigo',
   discount: 'indigo',
   discount_override: 'amber',
+  credit_unpay: 'amber',
 };
 
 const ACTION_LABEL = {
   item_cancel: 'ဟင်း ပယ်ဖျက်',
   order_void: 'ဘောက်ချာ ပယ်ဖျက်',
   paid_void: 'ငွေရှင်းပြီး ဘောက်ချာ ပယ်ဖျက်',
+  credit_unpay: 'အကြွေး ဆပ်မှု ပြန်ညှိ',
   price_override: 'ဈေးနှုန်း ပြင်ရန် ကြိုးစား',
   qty_reduce: 'အရေအတွက် လျှော့',
   discount: 'လျှော့ငွေ ပေး',

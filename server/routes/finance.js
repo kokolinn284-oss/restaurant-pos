@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db, getSettings } from '../db.js';
 import { ymdLocal, normalizeTs } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
+import { logAudit } from '../services/audit-trail.js';
 
 export const financeRouter = Router();
 
@@ -40,6 +41,61 @@ financeRouter.post('/api/credits/:id/pay', (req, res) => {
   broadcast('credits');
   broadcast('shifts');
   res.json({ ok: true, paid, settled: paid >= cur.amount });
+});
+
+/* Each lump a customer paid on a debt, newest first. */
+financeRouter.get('/api/credits/:id/payments', (req, res) => {
+  const id = Number(req.params.id);
+  if (!db.prepare('SELECT 1 FROM credits WHERE id = ?').get(id)) return res.status(404).json({ error: 'မတွေ့ပါ' });
+  res.json(db.prepare(`
+    SELECT cp.*, COALESCE(m.name, cp.method) AS method_name, s.name AS staff_name
+    FROM credit_payments cp
+    LEFT JOIN payment_methods m ON m.code = cp.method
+    LEFT JOIN staff s ON s.id = cp.staff_id
+    WHERE cp.credit_id = ? ORDER BY cp.paid_at DESC, cp.id DESC
+  `).all(id));
+});
+
+/* A repayment typed into the wrong bill, or cash the shop never really received, has to be
+   undoable. Reversing puts the debt back and takes the money out of that day's drawer, so
+   the reason is written to the audit log and only the owner may do it. */
+financeRouter.delete('/api/credit-payments/:id', (req, res) => {
+  if (req.staff?.role !== 'owner') return res.status(403).json({ error: 'ဆိုင်ရှင်သာ ပြန်ညှိနိုင်ပါသည်' });
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT * FROM credit_payments WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'ဆပ်မှု မှတ်တမ်း မတွေ့ပါ' });
+  const credit = db.prepare('SELECT * FROM credits WHERE id = ?').get(row.credit_id);
+  if (!credit) return res.status(404).json({ error: 'အကြွေး မတွေ့ပါ' });
+  const reason = String(req.body?.reason || '').trim();
+  if (!reason) return res.status(400).json({ error: 'ပြန်ညှိရသည့် အကြောင်းပြချက် ထည့်ပါ' });
+
+  const paid = Math.max(0, Number(credit.paid || 0) - Number(row.amount || 0));
+  const settled = paid >= Number(credit.amount || 0);
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM credit_payments WHERE id = ?').run(id);
+    db.prepare(`UPDATE credits SET paid = ?,
+        settled_at = CASE WHEN ? >= amount THEN COALESCE(settled_at, datetime('now','localtime')) ELSE NULL END
+      WHERE id = ?`).run(paid, paid, credit.id);
+    const order = credit.order_id ? db.prepare('SELECT order_no FROM orders WHERE id = ?').get(credit.order_id) : null;
+    const customer = db.prepare('SELECT name FROM customers WHERE id = ?').get(credit.customer_id);
+    logAudit({
+      action: 'credit_unpay',
+      orderId: credit.order_id ?? null,
+      orderNo: order?.order_no || '',
+      itemName: customer?.name || '',
+      amount: row.amount,
+      reason: `${reason} (ဆပ်ခဲ့သည့် ${String(row.paid_at || '').slice(0, 16).replace('T', ' ')})`,
+      staff: req.staff
+    });
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    return res.status(500).json({ error: 'ပြန်ညှိခြင်း မအောင်မြင်ပါ' });
+  }
+  broadcast('credits');
+  broadcast('shifts');
+  res.json({ ok: true, paid, settled });
 });
 
 
@@ -152,8 +208,10 @@ financeRouter.delete('/api/expenses/:id', (req, res) => {
 financeRouter.get('/api/payment-methods', (req, res) => {
   res.json(db.prepare(`
     SELECT m.id, m.code, m.name, m.sort,
-           (SELECT COUNT(*) FROM payments p WHERE p.method = m.code) AS count,
-           (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.method = m.code) AS amount
+           (SELECT COUNT(*) FROM payments p JOIN orders o ON o.id = p.order_id
+             WHERE p.method = m.code AND o.status = 'paid') AS count,
+           (SELECT COALESCE(SUM(p.amount), 0) FROM payments p JOIN orders o ON o.id = p.order_id
+             WHERE p.method = m.code AND o.status = 'paid') AS amount
     FROM payment_methods m ORDER BY m.sort, m.id
   `).all());
 });
@@ -213,7 +271,8 @@ export function shiftSummary(shift) {
     SELECT p.method, COALESCE(m.name, p.method) AS method_name, SUM(p.amount) AS amount, COUNT(*) AS count
     FROM payments p JOIN orders o ON o.id = p.order_id
     LEFT JOIN payment_methods m ON m.code = p.method
-    WHERE p.paid_at >= ? ${endSql} GROUP BY p.method, m.name ORDER BY amount DESC
+    WHERE p.paid_at >= ? AND o.status = 'paid' ${endSql}
+    GROUP BY p.method, m.name ORDER BY amount DESC
   `).all(...args);
   const cash = byMethod.find(m => m.method === 'cash')?.amount || 0;
   const orders = db.prepare(`

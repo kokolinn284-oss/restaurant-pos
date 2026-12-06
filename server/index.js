@@ -7,6 +7,7 @@ import { DATA_DIR, db } from './db.js';
 // Middleware & Services
 import { authMiddleware } from './middleware/auth.js';
 import { clients, handleEvents } from './services/sse.js';
+import { startHousekeeping } from './services/cleanup.js';
 
 // Modular Routes
 import { authRouter } from './routes/auth.js';
@@ -56,6 +57,9 @@ app.use(settingsRouter);
 app.use(purchasingRouter);
 app.use(analyticsRouter);
 app.use(auditRouter);
+
+/* Empty bills left behind (table tapped, nothing ordered) go back to the floor. */
+startHousekeeping();
 
 // Static frontend SPA serving
 const dist = path.resolve(process.cwd(), 'dist');

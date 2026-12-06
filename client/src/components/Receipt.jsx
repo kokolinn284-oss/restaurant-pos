@@ -52,8 +52,14 @@ export default function Receipt({ order, settings, tableName }) {
       {order.points_amount > 0 && <div className="r-row"><span>{t('အမှတ် အသုံးပြု')} ({order.points_used})</span><span>-{money(order.points_amount)}</span></div>}
       <div className="r-row r-total"><span>{t('ကျသင့်ငွေ')}</span><span>{money(order.total)}</span></div>
       {(order.payments || []).map(p => (
-        <div className="r-row" key={p.id}><span>{t(p.method_name || METHOD_KEY[p.method] || p.method)}</span><span>{money(p.amount)}</span></div>
+        <div className="r-row" key={p.id}>
+          <span>{t(p.method_name || METHOD_KEY[p.method] || p.method)}</span>
+          <span>{money(p.tendered && p.tendered > p.amount ? p.tendered : p.amount)}</span>
+        </div>
       ))}
+      {order.change_amount > 0 && (
+        <div className="r-row"><span>{t('ပြန်အမ်းငွေ')}</span><span>{money(order.change_amount)}</span></div>
+      )}
       <hr />
       <div className="r-center r-small">{settings.footer}</div>
       {items.some(i => i.is_alcohol) && (

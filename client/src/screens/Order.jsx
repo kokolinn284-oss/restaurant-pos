@@ -54,6 +54,19 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     if (d) setOrder(draftToOrder(d));
   }, [drafts, isLocal, orderId]);
   useEffect(() => { setSplitMode(false); setSelected([]); }, [orderId]);
+
+  /* Whatever route the cashier leaves by (header back, sidebar, another table), a bill with
+     no dish must not keep the table occupied. Idempotent — the server ignores non-empty bills. */
+  const leaveRef = useRef(null);
+  leaveRef.current = { orderId, order, online, isLocal };
+  useEffect(() => () => {
+    const s = leaveRef.current;
+    if (!s?.order || s.order.status !== 'open') return;
+    if ((s.order.items || []).some(i => i.status !== 'cancelled')) return;
+    if (s.isLocal) { removeDraft(s.orderId); return; }
+    if (!s.online) return;
+    api(`/orders/${s.orderId}/discard`, { method: 'POST' }).catch(() => {});
+  }, []);
   useEffect(() => {
     if (!cartOpen) return;
     const onKey = (e) => { if (e.key === 'Escape') setCartOpen(false); };
@@ -324,7 +337,8 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     setPayOpen(false);
     setCartOpen(false);
     await reload();
-    showToast(`${t('ငွေရှင်းပြီးပါပြီ')} · ${money(result.total)}`);
+    const change = Number(result.change) || 0;
+    showToast(`${t('ငွေရှင်းပြီးပါပြီ')} · ${money(result.total)}${change > 0 ? ` · ${t('ပြန်အမ်းငွေ')} ${money(change)}` : ''}`);
   };
 
   const offlinePaid = (info) => {
@@ -335,7 +349,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     setReceipt(o);
     setPayOpen(false);
     setCartOpen(false);
-    showToast(`${t('အော့ဖ်လိုင်း ငွေရှင်းပြီး')} · ${money(o.total)}`);
+    showToast(`${t('အော့ဖ်လိုင်း ငွေရှင်းပြီး')} · ${money(o.total)}${o.change_amount > 0 ? ` · ${t('ပြန်အမ်းငွေ')} ${money(o.change_amount)}` : ''}`);
     reload?.();
     syncNow?.(true);
   };
@@ -354,6 +368,17 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
   const closeReceipt = () => {
     setReceipt(null);
     if (order?.status !== 'open') onBack();
+  };
+
+  /* Backing out of a bill nobody ordered anything on should free the table, not park it. */
+  const leaveOrder = () => {
+    const empty = activeItems.length === 0;
+    if (isLocal) {
+      if (empty) removeDraft(orderId);
+    } else if (online && empty && order?.status === 'open') {
+      api(`/orders/${orderId}/discard`, { method: 'POST' }).then(() => reload?.()).catch(() => {});
+    }
+    onBack();
   };
 
   const openCheckBill = () => {
@@ -575,7 +600,8 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
                 <button className="btn ghost sm" onClick={openCheckBill} disabled={!activeItems.length}>
                   <Icon name="receipt" size={15} /> {t('ဘေလ်စစ်မည်')}
                 </button>
-                <button className="btn danger sm" onClick={voidOrder} disabled={!isOpen}>{t('ပယ်ဖျက်')}</button>
+                <button className="btn danger sm" onClick={voidOrder}
+                  disabled={!isOpen && !(order.status === 'paid' && staff?.role === 'owner')}>{t('ပယ်ဖျက်')}</button>
                 <button className="btn ghost sm" onClick={() => setSplitMode(true)} disabled={!isOpen || activeItems.length < 2 || isLocal || !online}>{t('ဘီလ်ခွဲ')}</button>
                 {order.type === 'dine_in' && (
                   <button className="btn ghost sm" onClick={() => setMoveOpen(true)} disabled={!isOpen || isLocal || !online}>
@@ -586,7 +612,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
                   disabled={!isOpen || isLocal || !online || !(data.openOrders || []).some(o => o.id !== order.id)}>
                   <Icon name="plus" size={15} /> {t('ဘီလ်ပေါင်း')}
                 </button>
-                <button className="btn ghost sm" onClick={onBack}>{t('နောက်သို့')}</button>
+                <button className="btn ghost sm" onClick={leaveOrder}>{t('နောက်သို့')}</button>
               </div>
             </>
           )}
@@ -646,6 +672,11 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
           <p className="hint mt-0">
             #{order.order_no} · {title} · <strong>{money(subtotal)}</strong>
           </p>
+          {order.status === 'paid' && (
+            <div className="alert-box error">
+              {t('ငွေရှင်းပြီးသား ဘီလ်ပါ — ပယ်ဖျက်လျှင် ရောင်းငွေ၊ အကြွေးနှင့် အမှတ်မှ ပြန်ဖျက်ပါမည်')}
+            </div>
+          )}
           <Field label={t('ပယ်ဖျက်ရသည့် အကြောင်းပြချက်')} hint={t('စစ်ဆေးရေး မှတ်တမ်းအတွက် မဖြစ်မနေ ဖြည့်ပါ')}>
             <input value={voidReason} onChange={e => setVoidReason(e.target.value)}
               placeholder={t('ဥပမာ — ဧည့်သည် ပြန်ထွက်သွားသည်')} autoFocus />

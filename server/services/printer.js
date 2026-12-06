@@ -50,8 +50,9 @@ export function buildReceiptText(orderId) {
   if (o.points_amount) rows.push(lineText(`Points (${o.points_used})`, '-' + moneyText(o.points_amount)));
   rows.push(lineText(isProforma ? 'TOTAL DUE' : 'TOTAL', moneyText(total)));
   if (!isProforma) {
-    const methods = o.payments.map(p => `${p.method_name || p.method}: ${moneyText(p.amount)}`).join('  ');
+    const methods = o.payments.map(p => `${p.method_name || p.method}: ${moneyText(p.tendered || p.amount)}`).join('  ');
     if (methods) rows.push(methods);
+    if (o.change_amount > 0) rows.push(lineText('Change / ပြန်အမ်း', moneyText(o.change_amount)));
   } else {
     rows.push('** NOT PAID YET - PROFORMA ONLY **');
   }

@@ -3,6 +3,7 @@ import { db, getSettings, nextOrderNo, orderTotals, orderWithItems, tableStatus,
 import { ymdLocal, normalizeTs, roundQty, HttpError } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { applyRecipe } from '../services/stock.js';
+import { logAudit } from '../services/audit-trail.js';
 
 export const ordersRouter = Router();
 
@@ -149,14 +150,6 @@ ordersRouter.post('/api/orders/:id/items', (req, res) => {
   res.json({ id: oiId, price: line.price, qty: line.qty, adjusted });
 });
 
-function logAudit({ action, orderId, orderNo = '', tableName = '', itemName = '', qty = 0, amount = 0, reason = '', staff = null }) {
-  db.prepare(`INSERT INTO audit_logs (action, order_id, order_no, table_name, item_name, qty, amount, reason, staff_id, staff_name)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(action, orderId ?? null, String(orderNo || ''), String(tableName || ''), String(itemName || ''),
-      Number(qty) || 0, Math.round(Number(amount) || 0), String(reason || '').slice(0, 300),
-      staff?.id ?? null, String(staff?.name || ''));
-}
-
 ordersRouter.patch('/api/order-items/:id', (req, res) => {
   const id = Number(req.params.id);
   const cur = db.prepare('SELECT * FROM order_items WHERE id = ?').get(id);
@@ -221,8 +214,12 @@ ordersRouter.patch('/api/order-items/:id', (req, res) => {
     }
     db.prepare('UPDATE order_items SET qty = COALESCE(?, qty), note = COALESCE(?, note), status = COALESCE(?, status) WHERE id = ?')
       .run(qty != null ? newQty : null, note ?? null, status ?? null, id);
-    const { subtotal } = orderTotals(cur.order_id);
-    db.prepare('UPDATE orders SET subtotal = ?, total = ? WHERE id = ?').run(subtotal, subtotal, cur.order_id);
+    /* A paid bill's figure is final: the kitchen marking a ticket done (or any other
+       status-only touch) must not rewrite the day's sales down to the item subtotal. */
+    if (order.status === 'open') {
+      const { subtotal } = orderTotals(cur.order_id);
+      db.prepare('UPDATE orders SET subtotal = ?, total = ? WHERE id = ?').run(subtotal, subtotal, cur.order_id);
+    }
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
@@ -451,7 +448,7 @@ function logDiscount({ order, result, approval, staff }) {
 }
 
 /* Caller must wrap this in a transaction. */
-function payOrderTx(order, { discount = 0, customerId = null, promotionId = null, payments = [], pointsUsed = 0, staffId = null, paidAt = null } = {}) {
+function payOrderTx(order, { discount = 0, customerId = null, promotionId = null, payments = [], pointsUsed = 0, staffId = null, paidAt = null, closeKitchen = true } = {}) {
   if (!order || order.status !== 'open') throw new HttpError(400, 'Order မဖွင့်ထားပါ');
   if (payments.some(p => Math.round(Number(p.amount) || 0) < 0)) throw new HttpError(400, 'ငွေပမာဏ မမှန်ပါ');
 
@@ -483,16 +480,47 @@ function payOrderTx(order, { discount = 0, customerId = null, promotionId = null
 
   const paid = payments.reduce((s, p) => s + Math.round(Number(p.amount) || 0), 0);
   if (paid < total) throw new HttpError(400, `ငွေမလုံလောက်ပါ (လိုသေးသည် ${total - paid} ကျပ်)`);
-  const creditAmount = payments.filter(p => p.method === 'credit').reduce((s, p) => s + Math.round(Number(p.amount) || 0), 0);
+  const change = paid - total;
+
+  /* Separate what the guest handed over from what the bill owes:
+     - cash/card/transfer rows are applied first, credit only covers the remainder;
+     - each row keeps "amount" = applied (real revenue) and "tendered" = handed over.
+       The guest's change used to be stored as payment, which inflated every ledger. */
+  const handedRows = payments.map(p => ({
+    method: String(p.method || 'cash'),
+    ref: String(p.ref || '').slice(0, 100),
+    tendered: Math.max(0, Math.round(Number(p.amount) || 0))
+  }));
+  const applied = [];
+  let remaining = total;
+  for (const row of handedRows.filter(r => r.method !== 'credit')) {
+    const amount = Math.min(row.tendered, remaining);
+    remaining -= amount;
+    if (amount > 0) applied.push({ ...row, amount });
+  }
+  const creditTendered = handedRows.filter(r => r.method === 'credit').reduce((s, r) => s + r.tendered, 0);
+  if (creditTendered > remaining) throw new HttpError(400, `အကြွေးပမာဏ မမှန်ပါ (ကျန်ငွေ ${remaining} ကျပ် သာ ဖွင့်နိုင်သည်)`);
+  for (const row of handedRows.filter(r => r.method === 'credit')) {
+    const amount = Math.min(row.tendered, remaining);
+    remaining -= amount;
+    if (amount > 0) applied.push({ ...row, amount });
+  }
+  const creditAmount = applied.filter(r => r.method === 'credit').reduce((s, r) => s + r.amount, 0);
   if (creditAmount > 0 && !custId) throw new HttpError(400, 'အကြွေးအတွက် အဖွဲ့ဝင် ရွေးချယ်ပါ');
 
-  const insPay = db.prepare(`INSERT INTO payments (order_id, method, amount, ref, staff_id, paid_at)
-    VALUES (?, ?, ?, ?, ?, COALESCE(?, datetime('now','localtime')))`);
-  for (const p of payments) {
-    insPay.run(order.id, p.method || 'cash', Math.round(Number(p.amount) || 0), p.ref || '', staffId, paidAt);
+  const insPay = db.prepare(`INSERT INTO payments (order_id, method, amount, tendered, ref, staff_id, paid_at)
+    VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now','localtime')))`);
+  for (const p of applied) {
+    insPay.run(order.id, p.method, p.amount, p.tendered, p.ref, staffId, paidAt);
   }
-  db.prepare(`UPDATE orders SET status='paid', subtotal=?, discount=?, tax=?, service=?, total=?, customer_id=COALESCE(?, customer_id), promotion_id=?, points_used=?, points_amount=?, closed_at=COALESCE(?, datetime('now','localtime')) WHERE id=?`)
-    .run(subtotal, disc, tax, service, total, customerId ? Number(customerId) : null, promotionId ? Number(promotionId) : null, usedPoints, pointsAmount, paidAt, order.id);
+  db.prepare(`UPDATE orders SET status='paid', subtotal=?, discount=?, tax=?, service=?, total=?, change_amount=?, customer_id=COALESCE(?, customer_id), promotion_id=?, points_used=?, points_amount=?, closed_at=COALESCE(?, datetime('now','localtime')) WHERE id=?`)
+    .run(subtotal, disc, tax, service, total, change, customerId ? Number(customerId) : null, promotionId ? Number(promotionId) : null, usedPoints, pointsAmount, paidAt, order.id);
+  /* A closed dine-in bill means the food is done; leftover "cooking" rows would sit on the
+     kitchen display for ever. Takeaway/delivery can be paid up front, so they stay visible
+     until the kitchen marks them served. */
+  if (closeKitchen && order.type === 'dine_in') {
+    db.prepare("UPDATE order_items SET status = 'served' WHERE order_id = ? AND status = 'cooking'").run(order.id);
+  }
   if (creditAmount > 0) {
     db.prepare('INSERT INTO credits (customer_id, order_id, amount, note) VALUES (?, ?, ?, ?)')
       .run(custId, order.id, creditAmount, `Order ${order.order_no}`);
@@ -504,7 +532,7 @@ function payOrderTx(order, { discount = 0, customerId = null, promotionId = null
       db.prepare('UPDATE customers SET points = points - ? + ? WHERE id = ?').run(usedPoints, earned, custId);
     }
   }
-  return { subtotal, discount: disc, tax, service, total, pointsUsed: usedPoints, pointsAmount };
+  return { subtotal, discount: disc, tax, service, total, change, pointsUsed: usedPoints, pointsAmount };
 }
 
 ordersRouter.post('/api/orders/:id/pay', (req, res) => {
@@ -539,7 +567,7 @@ ordersRouter.post('/api/orders/:id/pay', (req, res) => {
     broadcast('orders', { id });
     broadcast('tables');
     logDiscount({ order, result, approval, staff: req.staff });
-    res.json({ ok: true, total: result.total, subtotal: result.subtotal, discount: result.discount, tax: result.tax, service: result.service, pointsUsed: result.pointsUsed, pointsAmount: result.pointsAmount });
+    res.json({ ok: true, total: result.total, subtotal: result.subtotal, discount: result.discount, tax: result.tax, service: result.service, change: result.change, pointsUsed: result.pointsUsed, pointsAmount: result.pointsAmount });
   } catch (e) {
     db.exec('ROLLBACK');
     res.status(e.status || 500).json({ error: e.status ? e.message : 'ငွေရှင်း မအောင်မြင်ပါ: ' + e.message });
@@ -615,13 +643,15 @@ ordersRouter.post('/api/sync/order', (req, res) => {
       syncApproval = approveDiscount({
         orderId, discount: paidDraft.discount, settings: getSettings(), staff: req.staff, ownerPin: paidDraft.ownerPin
       });
-      payResult = payOrderTx({ id: orderId, status: 'open', customer_id: d.customerId || null }, {
+      payResult = payOrderTx({ id: orderId, status: 'open', type, customer_id: d.customerId || null }, {
         discount: paidDraft.discount,
         customerId: paidDraft.customerId ?? d.customerId,
         promotionId: paidDraft.promotionId,
         payments: paidDraft.payments,
         staffId,
-        paidAt: normalizeTs(paidDraft.paidAt)
+        paidAt: normalizeTs(paidDraft.paidAt),
+        /* An offline bill was paid before the kitchen ever saw it — keep the dishes on the display. */
+        closeKitchen: false
       });
     }
 
@@ -658,12 +688,34 @@ ordersRouter.post('/api/orders/:id/void', (req, res) => {
   }
   const items = db.prepare('SELECT * FROM order_items WHERE order_id = ? AND stock_deducted = 1').all(id);
   const activeTotal = activeItems.reduce((s, it) => s + Math.round(it.price * it.qty), 0);
+
+  /* A paid bill that is voided has to take its money with it. Otherwise the day's takings,
+     the shift drawer and the customer's credit kept counting a bill the shop cancelled. */
+  const refunded = order.status === 'paid'
+    ? db.prepare(`SELECT p.method, COALESCE(m.name, p.method) AS name, p.amount
+        FROM payments p LEFT JOIN payment_methods m ON m.code = p.method
+        WHERE p.order_id = ? ORDER BY p.id`).all(id)
+    : [];
+  if (order.status === 'paid' && db.prepare('SELECT 1 FROM credits WHERE order_id = ? AND paid > 0').get(id)) {
+    return res.status(400).json({ error: 'ဤဘီလ်၏ အကြွေးကို ဖြတ်ပြီးသားမို့ ပျက်မရပါ — အကြွေးစာရင်းကို အရင် ပြန်ညှိပါ' });
+  }
+
   db.exec('BEGIN');
   try {
     for (const it of items) applyRecipe(it.item_id, id, -it.qty);
     db.prepare('UPDATE order_items SET stock_deducted = 0 WHERE order_id = ?').run(id);
     db.prepare("UPDATE orders SET status='void', void_reason=?, voided_by=?, closed_at=datetime('now','localtime') WHERE id=?")
       .run(reason.slice(0, 300), req.staff?.id ?? null, id);
+    if (order.status === 'paid') {
+      db.prepare('DELETE FROM payments WHERE order_id = ?').run(id);
+      db.prepare('DELETE FROM credits WHERE order_id = ? AND paid = 0').run(id);
+      if (order.customer_id) {
+        const ptsPer1000 = Number(getSettings().points_per_1000 || 0);
+        const earned = ptsPer1000 > 0 ? Math.floor((Number(order.total) || 0) / 1000) * ptsPer1000 : 0;
+        db.prepare('UPDATE customers SET points = MAX(0, points + ? - ?) WHERE id = ?')
+          .run(Number(order.points_used) || 0, earned, order.customer_id);
+      }
+    }
     if (activeItems.length > 0 || order.total > 0) {
       logAudit({
         action: order.status === 'paid' ? 'paid_void' : 'order_void',
@@ -673,7 +725,9 @@ ordersRouter.post('/api/orders/:id/void', (req, res) => {
         itemName: `${activeItems.length} မျိုး`,
         qty: activeItems.length,
         amount: order.total || activeTotal,
-        reason: reason || 'ဘီလ်ပယ်ဖျက်ခြင်း',
+        reason: (reason || 'ဘီလ်ပယ်ဖျက်ခြင်း') + (refunded.length
+          ? ` [ငွေပြန်အမ်း: ${refunded.map(r => `${r.name} ${Number(r.amount).toLocaleString('en-US')}`).join(', ')}]`
+          : ''),
         staff: req.staff
       });
     }
@@ -685,6 +739,27 @@ ordersRouter.post('/api/orders/:id/void', (req, res) => {
   broadcast('orders', { id });
   broadcast('tables');
   broadcast('inventory');
+  if (order.status === 'paid') {
+    broadcast('credits');
+    broadcast('shifts');
+  }
+  res.json({ ok: true });
+});
+
+/* A table is taken the moment it is tapped, so backing out of an untouched bill used to
+   leave it "occupied · 0 ကျပ်" for ever. Any staff may drop their own empty bill —
+   anything with a dish still needs the normal void with a reason. */
+ordersRouter.post('/api/orders/:id/discard', (req, res) => {
+  const id = Number(req.params.id);
+  const order = db.prepare('SELECT id, status FROM orders WHERE id = ?').get(id);
+  if (!order) return res.status(404).json({ error: 'မတွေ့ပါ' });
+  if (order.status !== 'open') return res.json({ ok: true, skipped: true });
+  const dishes = db.prepare("SELECT COUNT(*) AS c FROM order_items WHERE order_id = ? AND status != 'cancelled'").get(id).c;
+  if (dishes > 0) return res.status(400).json({ error: 'ဟင်းပါသော ဘီလ်ကို ပယ်ဖျက်ရသည့် အကြောင်းပြချက်ဖြင့် ပယ်ပါ' });
+  db.prepare("UPDATE orders SET status='void', void_reason=?, closed_at=datetime('now','localtime') WHERE id=? AND status='open'")
+    .run('ဗလာ ဘီလ် — စားပွဲ ပြန်လွှတ်ခြင်း', id);
+  broadcast('orders', { id });
+  broadcast('tables');
   res.json({ ok: true });
 });
 
