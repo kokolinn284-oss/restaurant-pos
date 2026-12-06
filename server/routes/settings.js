@@ -55,7 +55,7 @@ settingsRouter.get('/api/bootstrap', (req, res) => {
     creditOutstanding: db.prepare('SELECT COALESCE(SUM(amount - paid), 0) AS amount FROM credits WHERE settled_at IS NULL').get().amount,
     shift: currentShift(),
     promotions: db.prepare('SELECT * FROM promotions ORDER BY active DESC, id').all(),
-    lowStockCount: db.prepare('SELECT COUNT(*) AS c FROM inventory_items WHERE qty <= reorder_level').get().c,
+    lowStockCount: db.prepare('SELECT COUNT(*) AS c FROM inventory_items WHERE deleted_at IS NULL AND qty <= reorder_level').get().c,
     kitchenCount: db.prepare("SELECT COUNT(*) AS c FROM order_items i JOIN orders o ON o.id = i.order_id AND o.status IN ('open','paid') LEFT JOIN menu_items m ON m.id = i.item_id WHERE i.status = 'cooking' AND COALESCE(m.station, 'kitchen') = 'kitchen'").get().c,
     barCount: db.prepare("SELECT COUNT(*) AS c FROM order_items i JOIN orders o ON o.id = i.order_id AND o.status IN ('open','paid') LEFT JOIN menu_items m ON m.id = i.item_id WHERE i.status = 'cooking' AND m.station = 'bar'").get().c,
     stationCounts: db.prepare(`

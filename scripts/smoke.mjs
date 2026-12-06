@@ -87,8 +87,12 @@ try {
   assert(created.status === 200 && created.data.id, 'order create failed');
   const orderId = created.data.id;
 
-  const item = boot.data.items.find(i => i.available);
-  assert(item, 'no available item');
+  /* pick a dish that actually has a recipe so the stock ledger can be asserted */
+  const roRecipe = new DatabaseSync(dbPath, { readOnly: true });
+  const recipeMenuIds = new Set(roRecipe.prepare('SELECT DISTINCT menu_item_id AS id FROM recipe_items').all().map(r => r.id));
+  roRecipe.close();
+  const item = boot.data.items.find(i => i.available && recipeMenuIds.has(i.id));
+  assert(item, 'no available item with a recipe');
   const added = await req(`/api/orders/${orderId}/items`, {
     method: 'POST', token: owner, body: { itemId: item.id, qty: 2 }
   });
@@ -97,9 +101,18 @@ try {
   const sent = await req(`/api/orders/${orderId}/send-kitchen`, { method: 'POST', token: owner });
   assert(sent.status === 200 && Array.isArray(sent.data.warnings), 'send kitchen failed');
 
+  const ledger = new DatabaseSync(dbPath, { readOnly: true });
+  const saleMove = ledger.prepare("SELECT * FROM stock_moves WHERE ref_type = 'order' ORDER BY id DESC LIMIT 1").get();
+  ledger.close();
+  assert(saleMove && saleMove.qty < 0 && saleMove.balance_after !== null, 'sale must post a signed stock move with a balance');
+
   const beforePay = await req(`/api/orders/${orderId}`, { token: owner });
-  const total = beforePay.data.total;
-  assert(total > 0, 'order total should be positive');
+  /* the unpaid total is the subtotal; tax/service are added at payment time, like the PayModal */
+  const taxRate = Number(boot.data.settings.tax_rate || 0);
+  const serviceRate = Number(boot.data.settings.service_rate || 0);
+  const subtotal = beforePay.data.total;
+  assert(subtotal > 0, 'order total should be positive');
+  const total = subtotal + Math.round(subtotal * taxRate / 100) + Math.round(subtotal * serviceRate / 100);
   const cashPart = Math.floor(total / 2);
   const paid = await req(`/api/orders/${orderId}/pay`, {
     method: 'POST', token: owner,
@@ -176,14 +189,16 @@ try {
   const pointOrder = await req('/api/orders', { method: 'POST', token: owner, body: { type: 'takeaway' } });
   await req(`/api/orders/${pointOrder.data.id}/items`, { method: 'POST', token: owner, body: { itemId: item.id, qty: 1 } });
   const pointBefore = await req(`/api/orders/${pointOrder.data.id}`, { token: owner });
+  const pSub = pointBefore.data.total;
+  const pointTotal = pSub + Math.round(pSub * taxRate / 100) + Math.round(pSub * serviceRate / 100);
   const pointPay = await req(`/api/orders/${pointOrder.data.id}/pay`, {
     method: 'POST', token: owner,
-    body: { customerId: pointCust.id, pointsUsed: 200, payments: [{ method: 'cash', amount: pointBefore.data.total - 200 }] }
+    body: { customerId: pointCust.id, pointsUsed: 200, payments: [{ method: 'cash', amount: pointTotal - 200 }] }
   });
   assert(pointPay.status === 200, `points payment failed: ${JSON.stringify(pointPay.data)}`);
   const pointAfter = await req(`/api/orders/${pointOrder.data.id}`, { token: owner });
   assert(pointAfter.data.points_used === 200 && pointAfter.data.points_amount === 200, 'points usage not recorded');
-  assert(pointAfter.data.total === pointBefore.data.total - 200, 'points did not reduce total');
+  assert(pointAfter.data.total === pointTotal - 200, 'points did not reduce total');
   const custAfter = (await req('/api/bootstrap', { token: owner })).data.customers.find(c => c.id === pointCust.id);
   const earned = Math.floor(pointAfter.data.total / 1000) * Number(boot.data.settings.points_per_1000 || 0);
   assert(custAfter.points === 500 - 200 + earned, `points balance wrong: ${custAfter.points}`);
@@ -254,6 +269,45 @@ try {
   const autoExp = (await req(`/api/expenses?from=${date}&to=${date}`, { token: owner })).data.rows.find(r => r.category === 'အလိုအလျောက်');
   await req(`/api/expenses/${autoExp.id}`, { method: 'DELETE', token: owner });
   assert((await req(`/api/expense-categories/${autoRow.id}`, { method: 'DELETE', token: owner })).status === 200, 'auto category cleanup failed');
+
+  // inventory ledger: one write path, signed deltas, soft delete keeps history
+  const near = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-6;
+  const invList = await req('/api/inventory', { token: owner });
+  assert(invList.status === 200 && Array.isArray(invList.data.moveTypes), 'inventory list failed');
+  const invItem = invList.data.items.find(i => i.name.startsWith('ဆန်'));
+  assert(invItem, 'seed inventory item missing');
+  const q0 = invItem.qty;
+
+  const inMove = await req(`/api/inventory/${invItem.id}/move`, { method: 'POST', token: owner, body: { type: 'in', qty: 5, note: 'smoke in' } });
+  assert(inMove.status === 200 && near(inMove.data.balance, q0 + 5), `in move balance wrong: ${JSON.stringify(inMove.data)}`);
+  const wasteMove = await req(`/api/inventory/${invItem.id}/move`, { method: 'POST', token: owner, body: { type: 'waste', qty: 2, note: 'smoke waste' } });
+  assert(wasteMove.status === 200 && near(wasteMove.data.balance, q0 + 3), 'waste must reduce stock, never add');
+  assert((await req(`/api/inventory/${invItem.id}/move`, { method: 'POST', token: owner, body: { type: 'teleport', qty: 1 } })).status === 400, 'unknown move type must be rejected');
+  const negMove = await req(`/api/inventory/${invItem.id}/move`, { method: 'POST', token: owner, body: { type: 'out', qty: q0 + 50 } });
+  assert(negMove.status === 200 && negMove.data.negative === true && !!negMove.data.warning, 'negative stock must be allowed with a warning');
+
+  assert((await req(`/api/inventory/${invItem.id}`, { method: 'PATCH', token: owner, body: { qty: q0 + 1 } })).status === 200, 'patch qty failed');
+  const afterPatch = await req('/api/inventory', { token: owner });
+  assert(near(afterPatch.data.items.find(i => i.id === invItem.id).qty, q0 + 1), 'patch qty not applied');
+  assert(afterPatch.data.moves.some(m => m.item_id === invItem.id && m.type === 'adjust' && m.balance_after !== null), 'qty edit must post an adjust move');
+
+  const newInv = await req('/api/inventory', { method: 'POST', token: owner, body: { name: 'smoke item', unit: 'ကီလို', qty: 7, cost: 100, reorder_level: 1 } });
+  assert(newInv.status === 200 && newInv.data.id, 'create item failed');
+  const createdMoves = (await req('/api/inventory', { token: owner })).data.moves.filter(m => m.item_id === newInv.data.id);
+  assert(createdMoves.length === 1 && createdMoves[0].type === 'in' && near(createdMoves[0].qty, 7), 'opening stock must be a ledger move');
+
+  const bulk = await req('/api/inventory/bulk-move', { method: 'POST', token: owner, body: { ids: [newInv.data.id, invItem.id], type: 'out', qty: 1, note: 'smoke bulk' } });
+  assert(bulk.status === 200 && bulk.data.count === 2, `bulk move failed: ${JSON.stringify(bulk.data)}`);
+  const imp = await req('/api/inventory/bulk-import', { method: 'POST', token: owner, body: { items: [{ name: 'smoke item', qty: 9, unit: 'ကီလို', cost: 120 }] } });
+  assert(imp.status === 200 && imp.data.updated === 1 && imp.data.adjusted === 1, `bulk import failed: ${JSON.stringify(imp.data)}`);
+  const impRow = (await req('/api/inventory', { token: owner })).data.items.find(i => i.id === newInv.data.id);
+  assert(near(impRow.qty, 9), 'bulk import must reconcile qty through an adjust move');
+  assert((await req('/api/inventory/bulk-delete', { method: 'POST', token: owner, body: { ids: [newInv.data.id] } })).status === 200, 'bulk delete failed');
+
+  assert((await req(`/api/inventory/${invItem.id}`, { method: 'DELETE', token: owner })).status === 200, 'soft delete failed');
+  const afterDeleteItem = await req('/api/inventory', { token: owner });
+  assert(!afterDeleteItem.data.items.some(i => i.id === invItem.id), 'deleted item must leave the list');
+  assert(afterDeleteItem.data.moves.some(m => m.item_id === invItem.id), 'deleted item must keep its ledger');
 
   const logout = await req('/api/auth/logout', { method: 'POST', token: owner });
   assert(logout.status === 200, 'logout failed');

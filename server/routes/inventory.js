@@ -2,160 +2,208 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { roundQty } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
+import { postStockMove, moveDelta, MOVE_TYPES } from '../services/stock.js';
 
 export const inventoryRouter = Router();
 
+function runTx(fn) {
+  db.exec('BEGIN');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+const fail = (res, e) => res.status(e.status || 500).json({ error: e.message });
+
+function negativeWarning(result) {
+  return result.negative
+    ? `${result.item.name} လက်ကျန် အနုတ် ဖြစ်နေသည် (${result.balance} ${result.item.unit}) — စာရင်းညှိရန် လိုအပ်ပါသည်`
+    : null;
+}
+
 inventoryRouter.get('/api/inventory', (req, res) => {
-  const items = db.prepare('SELECT * FROM inventory_items ORDER BY name').all();
-  const moves = db.prepare('SELECT * FROM stock_moves ORDER BY id DESC LIMIT 100').all();
+  const items = db.prepare('SELECT * FROM inventory_items WHERE deleted_at IS NULL ORDER BY name').all();
+  const moves = db.prepare(`
+    SELECT m.*, i.name AS item_name
+    FROM stock_moves m
+    LEFT JOIN inventory_items i ON i.id = m.item_id
+    WHERE m.deleted_at IS NULL
+    ORDER BY m.id DESC LIMIT 100
+  `).all();
   const expenses = db.prepare('SELECT * FROM expenses ORDER BY id DESC LIMIT 50').all();
-  res.json({ items, moves, expenses });
+  res.json({ items, moves, expenses, moveTypes: MOVE_TYPES });
 });
 
 inventoryRouter.post('/api/inventory', (req, res) => {
-  const { name, unit, qty, reorder_level, cost } = req.body;
+  const { name, unit, reorder_level, cost } = req.body;
   if (!name) return res.status(400).json({ error: 'အမည် ထည့်ပါ' });
-  const r = db.prepare('INSERT INTO inventory_items (name, unit, qty, reorder_level, cost) VALUES (?, ?, ?, ?, ?)')
-    .run(name, unit || '', roundQty(qty), Number(reorder_level) || 0, Math.round(Number(cost) || 0));
-  broadcast('inventory');
-  res.json({ id: r.lastInsertRowid });
+  try {
+    const id = runTx(() => {
+      const r = db.prepare('INSERT INTO inventory_items (name, unit, qty, reorder_level, cost) VALUES (?, ?, 0, ?, ?)')
+        .run(String(name).trim(), unit || '', Number(reorder_level) || 0, Math.round(Number(cost) || 0));
+      const itemId = Number(r.lastInsertRowid);
+      const opening = roundQty(req.body.qty);
+      if (opening) {
+        postStockMove({ itemId, qty: opening, type: 'in', note: 'ကနဦး လက်ကျန်', refType: 'item_create', refId: itemId, staffId: req.staff?.id });
+      }
+      return itemId;
+    });
+    broadcast('inventory');
+    res.json({ id });
+  } catch (e) { fail(res, e); }
 });
 
 inventoryRouter.post('/api/inventory/:id/move', (req, res) => {
   const id = Number(req.params.id);
-  const { type, qty, note = '' } = req.body;
-  const item = db.prepare('SELECT * FROM inventory_items WHERE id = ?').get(id);
-  if (!item) return res.status(404).json({ error: 'မတွေ့ပါ' });
-  const q = roundQty(qty);
-  const delta = type === 'in' ? q : type === 'out' ? -q : q;
-  db.exec('BEGIN');
+  const { type, note = '' } = req.body || {};
   try {
-    db.prepare('UPDATE inventory_items SET qty = ROUND(qty + ?, 3) WHERE id = ?').run(delta, id);
-    db.prepare('INSERT INTO stock_moves (item_id, type, qty, note, staff_id) VALUES (?, ?, ?, ?, ?)')
-      .run(id, type || 'adjust', q, note, req.staff.id);
-    db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); return res.status(500).json({ error: e.message }); }
-  broadcast('inventory');
-  res.json({ ok: true });
+    const result = runTx(() => postStockMove({
+      itemId: id,
+      qty: moveDelta(type, req.body?.qty),
+      type,
+      note,
+      refType: 'manual',
+      staffId: req.staff?.id
+    }));
+    broadcast('inventory');
+    res.json({ ok: true, balance: result.balance, negative: result.negative, warning: negativeWarning(result) });
+  } catch (e) { fail(res, e); }
 });
 
 inventoryRouter.patch('/api/inventory/:id', (req, res) => {
   const id = Number(req.params.id);
-  const cur = db.prepare('SELECT * FROM inventory_items WHERE id = ?').get(id);
+  const cur = db.prepare('SELECT * FROM inventory_items WHERE id = ? AND deleted_at IS NULL').get(id);
   if (!cur) return res.status(404).json({ error: 'မတွေ့ပါ' });
-  const b = req.body;
-  db.prepare(`UPDATE inventory_items SET name=?, unit=?, qty=?, reorder_level=?, cost=?, sku=?, category=? WHERE id=?`)
-    .run(
-      b.name ?? cur.name,
-      b.unit ?? cur.unit,
-      roundQty(b.qty ?? cur.qty),
-      Number(b.reorder_level ?? cur.reorder_level) || 0,
-      Math.round(Number(b.cost ?? cur.cost) || 0),
-      b.sku ?? cur.sku ?? '',
-      b.category ?? cur.category ?? '',
-      id
-    );
-  broadcast('inventory');
-  res.json({ ok: true });
+  const b = req.body || {};
+  try {
+    const result = runTx(() => {
+      db.prepare(`UPDATE inventory_items SET name=?, unit=?, reorder_level=?, cost=?, sku=?, category=? WHERE id=?`)
+        .run(
+          b.name ?? cur.name,
+          b.unit ?? cur.unit,
+          Number(b.reorder_level ?? cur.reorder_level) || 0,
+          Math.round(Number(b.cost ?? cur.cost) || 0),
+          b.sku ?? cur.sku ?? '',
+          b.category ?? cur.category ?? '',
+          id
+        );
+      /* qty is never written directly: an edit becomes a signed adjust move, so
+         the ledger explains every balance change. */
+      if (b.qty === undefined) return null;
+      const delta = roundQty(roundQty(b.qty) - roundQty(cur.qty));
+      if (!delta) return null;
+      return postStockMove({
+        itemId: id,
+        qty: delta,
+        type: 'adjust',
+        note: 'ပစ္စည်း အချက်အလက် ပြင်ဆင်ခြင်း',
+        refType: 'inventory_edit',
+        refId: id,
+        staffId: req.staff?.id
+      });
+    });
+    broadcast('inventory');
+    res.json({ ok: true, balance: result?.balance ?? cur.qty, warning: result ? negativeWarning(result) : null });
+  } catch (e) { fail(res, e); }
 });
 
+/* Soft delete: the item leaves every list but its history stays intact. */
+function softDelete(ids) {
+  return runTx(() => {
+    const stmt = db.prepare("UPDATE inventory_items SET deleted_at = datetime('now','localtime') WHERE id = ? AND deleted_at IS NULL");
+    let count = 0;
+    for (const id of ids) count += Number(stmt.run(Number(id)).changes || 0);
+    return count;
+  });
+}
+
 inventoryRouter.delete('/api/inventory/:id', (req, res) => {
-  const id = Number(req.params.id);
-  db.exec('BEGIN');
   try {
-    db.prepare('DELETE FROM recipe_items WHERE inventory_item_id = ?').run(id);
-    db.prepare('DELETE FROM stock_moves WHERE item_id = ?').run(id);
-    db.prepare('DELETE FROM inventory_items WHERE id = ?').run(id);
-    db.exec('COMMIT');
-  } catch (e) {
-    db.exec('ROLLBACK');
-    return res.status(500).json({ error: e.message });
-  }
-  broadcast('inventory');
-  res.json({ ok: true });
+    softDelete([Number(req.params.id)]);
+    broadcast('inventory');
+    res.json({ ok: true });
+  } catch (e) { fail(res, e); }
 });
 
 inventoryRouter.post('/api/inventory/bulk-delete', (req, res) => {
   const { ids } = req.body || {};
   if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ error: 'ပစ္စည်းများ ရွေးပါ' });
-  db.exec('BEGIN');
   try {
-    const delRecipe = db.prepare('DELETE FROM recipe_items WHERE inventory_item_id = ?');
-    const delMove = db.prepare('DELETE FROM stock_moves WHERE item_id = ?');
-    const delItem = db.prepare('DELETE FROM inventory_items WHERE id = ?');
-    for (const id of ids) {
-      delRecipe.run(Number(id));
-      delMove.run(Number(id));
-      delItem.run(Number(id));
-    }
-    db.exec('COMMIT');
-  } catch (e) {
-    db.exec('ROLLBACK');
-    return res.status(500).json({ error: e.message });
-  }
-  broadcast('inventory');
-  res.json({ ok: true, count: ids.length });
+    softDelete(ids);
+    broadcast('inventory');
+    res.json({ ok: true, count: ids.length });
+  } catch (e) { fail(res, e); }
 });
 
 inventoryRouter.post('/api/inventory/bulk-move', (req, res) => {
   const { ids, type, qty, note = '' } = req.body || {};
   if (!Array.isArray(ids) || !ids.length || !qty) return res.status(400).json({ error: 'အချက်အလက် မပြည့်စုံပါ' });
-  const q = roundQty(qty);
-  const delta = type === 'in' ? q : type === 'out' ? -q : q;
-  db.exec('BEGIN');
   try {
-    const updateQty = db.prepare('UPDATE inventory_items SET qty = MAX(0, ROUND(qty + ?, 3)) WHERE id = ?');
-    const recordMove = db.prepare('INSERT INTO stock_moves (item_id, type, qty, note, staff_id) VALUES (?, ?, ?, ?, ?)');
-    for (const id of ids) {
-      updateQty.run(delta, Number(id));
-      recordMove.run(Number(id), type || 'adjust', q, note, req.staff?.id || 1);
-    }
-    db.exec('COMMIT');
-  } catch (e) {
-    db.exec('ROLLBACK');
-    return res.status(500).json({ error: e.message });
-  }
-  broadcast('inventory');
-  res.json({ ok: true, count: ids.length });
+    const delta = moveDelta(type, qty);
+    const warnings = runTx(() => {
+      const out = [];
+      for (const id of ids) {
+        const r = postStockMove({ itemId: Number(id), qty: delta, type, note, refType: 'bulk_move', staffId: req.staff?.id || 1 });
+        if (r.negative) out.push(negativeWarning(r));
+      }
+      return out;
+    });
+    broadcast('inventory');
+    res.json({ ok: true, count: ids.length, warnings });
+  } catch (e) { fail(res, e); }
 });
 
 inventoryRouter.post('/api/inventory/bulk-import', (req, res) => {
   const { items } = req.body || {};
   if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: 'တင်သွင်းမည့် ပစ္စည်း မရှိပါ' });
-  db.exec('BEGIN');
   try {
-    const findInv = db.prepare('SELECT id FROM inventory_items WHERE name = ? COLLATE NOCASE');
-    const insInv = db.prepare(`INSERT INTO inventory_items (name, unit, qty, reorder_level, cost, sku, category)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`);
-    const updateInv = db.prepare(`UPDATE inventory_items SET unit=?, qty=?, reorder_level=?, cost=?, sku=?, category=? WHERE id=?`);
+    const stats = runTx(() => {
+      const findInv = db.prepare('SELECT id, qty FROM inventory_items WHERE name = ? COLLATE NOCASE AND deleted_at IS NULL');
+      const insInv = db.prepare(`INSERT INTO inventory_items (name, unit, qty, reorder_level, cost, sku, category)
+        VALUES (?, ?, 0, ?, ?, ?, ?)`);
+      const updateInv = db.prepare(`UPDATE inventory_items SET unit=?, reorder_level=?, cost=?, sku=?, category=? WHERE id=?`);
+      let inserted = 0;
+      let updated = 0;
+      let adjusted = 0;
 
-    let inserted = 0;
-    let updated = 0;
+      for (const it of items) {
+        if (!it.name) continue;
+        const name = String(it.name).trim();
+        const unit = it.unit || 'ကီလို';
+        const qty = roundQty(it.qty);
+        const reorder_level = Number(it.reorder_level) || 0;
+        const cost = Math.round(Number(it.cost) || 0);
+        const sku = it.sku || '';
+        const category = it.category || '';
+        const existing = findInv.get(name);
 
-    for (const it of items) {
-      if (!it.name) continue;
-      const existing = findInv.get(String(it.name).trim());
-      const unit = it.unit || 'ကီလို';
-      const qty = roundQty(it.qty);
-      const reorder_level = Number(it.reorder_level) || 0;
-      const cost = Math.round(Number(it.cost) || 0);
-      const sku = it.sku || '';
-      const category = it.category || '';
-
-      if (existing) {
-        updateInv.run(unit, qty, reorder_level, cost, sku, category, existing.id);
-        updated++;
-      } else {
-        insInv.run(String(it.name).trim(), unit, qty, reorder_level, cost, sku, category);
-        inserted++;
+        if (existing) {
+          updateInv.run(unit, reorder_level, cost, sku, category, existing.id);
+          const delta = roundQty(qty - roundQty(existing.qty));
+          if (delta) {
+            postStockMove({ itemId: existing.id, qty: delta, type: 'adjust',
+              note: 'ဖိုင် တင်သွင်းမှ ကွာဟချက်', refType: 'import', refId: existing.id, staffId: req.staff?.id });
+            adjusted++;
+          }
+          updated++;
+        } else {
+          const r = insInv.run(name, unit, reorder_level, cost, sku, category);
+          const itemId = Number(r.lastInsertRowid);
+          if (qty) {
+            postStockMove({ itemId, qty, type: 'in', note: 'ဖိုင် တင်သွင်းမှု', refType: 'import', refId: itemId, staffId: req.staff?.id });
+            adjusted++;
+          }
+          inserted++;
+        }
       }
-    }
-    db.exec('COMMIT');
+      return { inserted, updated, adjusted };
+    });
     broadcast('inventory');
-    res.json({ ok: true, inserted, updated, total: inserted + updated });
-  } catch (e) {
-    db.exec('ROLLBACK');
-    return res.status(500).json({ error: e.message });
-  }
+    res.json({ ok: true, ...stats, total: stats.inserted + stats.updated });
+  } catch (e) { fail(res, e); }
 });
-

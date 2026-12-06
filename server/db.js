@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { runMigrations } from './migrations/index.js';
 
 export const DATA_DIR = process.env.POS_DATA_DIR
   ? path.resolve(process.env.POS_DATA_DIR)
@@ -305,6 +306,10 @@ ensureColumn('expenses', 'spent_on', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('expenses', 'method', "TEXT NOT NULL DEFAULT 'cash'");
 ensureColumn('expenses', 'vendor', "TEXT NOT NULL DEFAULT ''");
 db.exec("UPDATE expenses SET spent_on = date(created_at) WHERE spent_on = ''");
+
+/* Versioned migrations (PRAGMA user_version + server/migrations/*.sql).
+   Runs before seeding so every later feature can assume the latest schema. */
+runMigrations(db);
 
 const DEFAULT_EXPENSE_CATEGORIES = [
   'ပစ္စည်းဝယ်ခြင်း', 'လစာ', 'ဆိုင်ငှားခ', 'မီတာ/ရေ', 'ပြင်ဆင်မှု', 'သယ်ယူပို့ဆောင်ခ', 'အခြား'

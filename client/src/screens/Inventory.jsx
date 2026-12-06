@@ -568,15 +568,23 @@ export default function Inventory({ reload, showToast, go }) {
           <div className="list">
             {inv.moves.slice(0, 15).map((m) => {
               const item = (inv.items || []).find((i) => i.id === m.item_id);
+              /* sign comes from the stored (signed) delta, never from the type */
+              const signed = Number(m.qty) || 0;
               const label =
                 m.type === 'in'
                   ? t('ဝင်')
+                  : m.type === 'purchase'
+                  ? t('အဝယ်မှ ဝင်')
                   : m.type === 'out'
                   ? t('ထွက်')
                   : m.type === 'sale'
                   ? t('အရောင်း အတွက် နုတ်')
-                  : m.type === 'void_return'
+                  : m.type === 'sale_cancel'
                   ? t('ပြန်သွင်း')
+                  : m.type === 'waste'
+                  ? t('ပျက်စီး / အလေအလွင့်')
+                  : m.type === 'transfer'
+                  ? t('လွှဲပြောင်း')
                   : t('ညှိ');
               return (
                 <div className="list-row static" key={m.id}>
@@ -584,9 +592,7 @@ export default function Inventory({ reload, showToast, go }) {
                     <strong>
                       {item?.name || '—'}{' '}
                       <span
-                        className={`badge ${
-                          m.type === 'out' || m.type === 'sale' ? 'bad' : 'ok'
-                        }`}
+                        className={`badge ${signed < 0 ? 'bad' : 'ok'}`}
                       >
                         {label}
                       </span>
@@ -596,8 +602,8 @@ export default function Inventory({ reload, showToast, go }) {
                     </small>
                   </div>
                   <span className="amount">
-                    {m.type === 'out' || m.type === 'sale' ? '-' : '+'}
-                    {fmtQty(m.qty)}
+                    {signed < 0 ? '-' : '+'}
+                    {fmtQty(Math.abs(signed))}
                   </span>
                 </div>
               );
@@ -688,6 +694,7 @@ export default function Inventory({ reload, showToast, go }) {
             >
               <option value="in">{t('ဖြည့်သွင်း (ဝင်)')}</option>
               <option value="out">{t('ထုတ်ယူ (ထွက်)')}</option>
+              <option value="waste">{t('ပျက်စီး / အလေအလွင့်')}</option>
               <option value="adjust">{t('စာရင်းညှိ')}</option>
             </select>
           </Field>
