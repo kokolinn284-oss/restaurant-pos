@@ -81,25 +81,72 @@ ordersRouter.patch('/api/orders/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+const MAX_LINE_QTY = 999;
+const MAX_LINE_PRICE = 10000000; // 10 million MMK per unit is already absurd for a dish
+
+/* A line's price belongs to the menu row, not to whoever called the API.
+   Callers may still send a price (older tablet builds did); it is ignored,
+   the menu price is stored, and the mismatch is written to the audit log.
+   The one legitimate exception is a line with no itemId: a manual entry,
+   which is bounded instead of trusted. */
+function orderLine(body) {
+  const b = body || {};
+  const qty = Math.round(Number(b.qty));
+  if (!Number.isFinite(qty) || qty < 1 || qty > MAX_LINE_QTY) {
+    throw new HttpError(400, `အရေအတွက် ၁ မှ ${MAX_LINE_QTY} အတွင်း ဖြစ်ရမည်`);
+  }
+  const note = String(b.note || '').slice(0, 300);
+  const modifiers = (Array.isArray(b.modifiers) ? b.modifiers : []).slice(0, 20)
+    .map(m => ({ name: String(m?.name || '').trim().slice(0, 100), price: Math.round(Number(m?.price) || 0) }))
+    .filter(m => m.name && Number.isFinite(m.price) && m.price >= 0 && m.price <= MAX_LINE_PRICE);
+
+  if (b.itemId != null && b.itemId !== '') {
+    const item = db.prepare('SELECT * FROM menu_items WHERE id = ?').get(Number(b.itemId));
+    if (!item) throw new HttpError(400, 'ဟင်းပွဲ မတွေ့ပါ');
+    if (!item.available) throw new HttpError(400, 'ဒီဟင်းပွဲကို ပိတ်ထားပါသည်');
+    const sent = b.price == null ? null : Math.round(Number(b.price));
+    return { item, name: item.name, price: item.price, qty, note, modifiers, sentPrice: Number.isFinite(sent) ? sent : null };
+  }
+
+  const name = String(b.name || '').trim().slice(0, 120);
+  if (!name) throw new HttpError(400, 'ဟင်း အမည် ထည့်ပါ');
+  const price = Math.round(Number(b.price));
+  if (!Number.isFinite(price) || price < 0 || price > MAX_LINE_PRICE) throw new HttpError(400, 'ဈေးနှုန်း မမှန်ပါ');
+  return { item: null, name, price, qty, note, modifiers, sentPrice: price };
+}
+
 ordersRouter.post('/api/orders/:id/items', (req, res) => {
   const orderId = Number(req.params.id);
   const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
   if (!order || order.status !== 'open') return res.status(400).json({ error: 'Order မဖွင့်ထားပါ' });
-  const { itemId, name, price, qty, note = '', modifiers = [] } = req.body;
-  let item = null;
-  if (itemId) item = db.prepare('SELECT * FROM menu_items WHERE id = ?').get(Number(itemId));
-  const itemName = name || item?.name;
-  const itemPrice = price != null ? Math.round(Number(price)) : item?.price;
-  if (!itemName || itemPrice == null) return res.status(400).json({ error: 'ဟင်း အချက်အလက် မမှန်ပါ' });
+  let line;
+  try {
+    line = orderLine(req.body);
+  } catch (e) {
+    return res.status(e.status || 400).json({ error: e.message });
+  }
   const r = db.prepare('INSERT INTO order_items (order_id, item_id, name, price, qty, note) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(orderId, item?.id ?? null, itemName, itemPrice, Number(qty) || 1, note);
+    .run(orderId, line.item?.id ?? null, line.name, line.price, line.qty, line.note);
   const oiId = r.lastInsertRowid;
   const insMod = db.prepare('INSERT INTO order_item_modifiers (order_item_id, name, price) VALUES (?, ?, ?)');
-  for (const m of modifiers) insMod.run(oiId, m.name, Math.round(Number(m.price) || 0));
+  for (const m of line.modifiers) insMod.run(oiId, m.name, m.price);
+  const adjusted = line.item != null && line.sentPrice != null && line.sentPrice !== line.price;
+  if (adjusted) {
+    logAudit({
+      action: 'price_override',
+      orderId,
+      orderNo: order.order_no,
+      itemName: line.name,
+      qty: line.qty,
+      amount: line.sentPrice,
+      reason: `client ${line.sentPrice} → server ${line.price}`,
+      staff: req.staff
+    });
+  }
   const { subtotal } = orderTotals(orderId);
   db.prepare('UPDATE orders SET subtotal = ?, total = ? WHERE id = ?').run(subtotal, subtotal, orderId);
   broadcast('orders', { id: orderId });
-  res.json({ id: oiId });
+  res.json({ id: oiId, price: line.price, qty: line.qty, adjusted });
 });
 
 function logAudit({ action, orderId, orderNo = '', tableName = '', itemName = '', qty = 0, amount = 0, reason = '', staff = null }) {
@@ -153,8 +200,8 @@ ordersRouter.patch('/api/order-items/:id', (req, res) => {
     broadcast('inventory');
     return res.json({ ok: true });
   }
-  const newQty = qty != null ? Number(qty) : cur.qty;
-  if (!(newQty > 0)) return res.status(400).json({ error: 'အရေအတွက် မမှန်ပါ' });
+  const newQty = qty != null ? Math.round(Number(qty)) : cur.qty;
+  if (!(newQty > 0) || newQty > MAX_LINE_QTY) return res.status(400).json({ error: 'အရေအတွက် မမှန်ပါ' });
   db.exec('BEGIN');
   try {
     if (cur.stock_deducted && newQty !== cur.qty) applyRecipe(cur.item_id, cur.order_id, newQty - cur.qty);
@@ -493,8 +540,9 @@ ordersRouter.post('/api/sync/order', (req, res) => {
       const menu = it.itemId ? db.prepare('SELECT id, name, price FROM menu_items WHERE id = ?').get(Number(it.itemId)) : null;
       const name = menu?.name || String(it.name || '').trim();
       const price = Math.round(Number(menu ? menu.price : it.price));
-      const qty = Number(it.qty);
-      if (!name || !Number.isFinite(price) || !Number.isFinite(qty) || qty <= 0) {
+      const qty = Math.round(Number(it.qty));
+      if (!name || !Number.isFinite(price) || price < 0 || price > MAX_LINE_PRICE
+          || !Number.isFinite(qty) || qty < 1 || qty > MAX_LINE_QTY) {
         throw new HttpError(400, 'ဟင်း အချက်အလက် မမှန်ပါ');
       }
       const status = ['cooking', 'served'].includes(it.status) ? it.status : 'new';
@@ -502,7 +550,7 @@ ordersRouter.post('/api/sync/order', (req, res) => {
       const oiId = insItem.run(orderId, menu ? menu.id : null, name, price, qty,
         String(it.note || '').slice(0, 300), status, sentAt, status === 'new' ? 0 : 1, normalizeTs(it.createdAt)).lastInsertRowid;
       for (const m of (Array.isArray(it.modifiers) ? it.modifiers : []).slice(0, 20)) {
-        insMod.run(oiId, String(m.name || '').slice(0, 100), Math.round(Number(m.price) || 0));
+        insMod.run(oiId, String(m.name || '').slice(0, 100), Math.min(MAX_LINE_PRICE, Math.max(0, Math.round(Number(m.price) || 0))));
       }
       if (status !== 'new' && menu) cooking.push({ itemId: menu.id, qty });
     }

@@ -46,6 +46,7 @@ catalogRouter.post('/api/catalog/order', (req, res) => {
     return res.status(400).json({ error: 'ဖောက်သည် အမည် သို့မဟုတ် ဖုန်းနံပါတ် ဖြည့်သွင်းပါ' });
   }
 
+  if (items.length > 50) return res.status(400).json({ error: 'ဟင်းပွဲ အရေအတွက် များလွန်းပါ' });
   const itemIds = items.map(it => Number(it.id)).filter(Boolean);
   const menuRows = itemIds.length ? db.prepare(`SELECT * FROM menu_items WHERE id IN (${itemIds.map(() => '?').join(',')})`).all(...itemIds) : [];
   const menuMap = new Map(menuRows.map(m => [m.id, m]));
@@ -70,7 +71,7 @@ catalogRouter.post('/api/catalog/order', (req, res) => {
     let subtotal = 0;
     for (const it of items) {
       const mi = menuMap.get(Number(it.id));
-      const qty = Math.max(1, Number(it.qty) || 1);
+      const qty = Math.min(999, Math.max(1, Math.round(Number(it.qty) || 1)));
       const price = mi ? mi.price : Math.round(Number(it.price) || 0);
       const name = mi ? mi.name : (it.name || 'ဟင်းပွဲ');
       const itemNote = it.note || '';

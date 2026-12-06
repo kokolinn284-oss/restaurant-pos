@@ -98,6 +98,27 @@ try {
   });
   assert(added.status === 200, 'add item failed');
 
+  // ---- a caller-supplied price must never beat the menu price ----
+  const tampered = await req(`/api/orders/${orderId}/items`, {
+    method: 'POST', token: owner, body: { itemId: item.id, qty: 1, price: 1 }
+  });
+  assert(tampered.status === 200 && tampered.data.price === item.price && tampered.data.adjusted === true,
+    'client price must be replaced by the menu price');
+  const tamperDetail = await req(`/api/orders/${orderId}`, { token: owner });
+  const tamperLine = tamperDetail.data.items.find(i => i.qty === 1 && i.price === item.price);
+  assert(tamperLine, 'stored line must carry the menu price');
+  const auditDb = new DatabaseSync(dbPath, { readOnly: true });
+  const audited = auditDb.prepare("SELECT * FROM audit_logs WHERE action = 'price_override' ORDER BY id DESC LIMIT 1").get();
+  auditDb.close();
+  assert(audited && audited.amount === 1, 'an ignored client price must be written to the audit log');
+  assert((await req(`/api/order-items/${tamperLine.id}`, { method: 'PATCH', token: owner, body: { qty: 5000 } })).status === 400,
+    'line qty must be bounded on patch');
+  assert((await req(`/api/order-items/${tamperLine.id}`, { method: 'DELETE', token: owner })).status === 200, 'cleanup tampered line');
+  assert((await req(`/api/orders/${orderId}/items`, { method: 'POST', token: owner, body: { itemId: item.id, qty: 5000 } })).status === 400,
+    'absurd qty must be rejected');
+  assert((await req(`/api/orders/${orderId}/items`, { method: 'POST', token: owner, body: { name: 'free lunch', price: 1e12 } })).status === 400,
+    'absurd manual price must be rejected');
+
   const sent = await req(`/api/orders/${orderId}/send-kitchen`, { method: 'POST', token: owner });
   assert(sent.status === 200 && Array.isArray(sent.data.warnings), 'send kitchen failed');
 
