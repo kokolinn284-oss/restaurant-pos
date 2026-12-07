@@ -8029,3 +8029,49 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 .app.side-collapsed .nav-btn .ni svg { width: 15px; height: 15px; }
 .app.side-collapsed .nav-group.system { padding: 3px; }
 .app.side-collapsed .nav-btn.active { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 2px 0 -1px rgba(2, 132, 199, .25); }
+/* ============================================================
+   NARROWER RAIL — 262 → 236 (desktop), 84 → 76 (collapsed)
+   ============================================================ */
+.sidebar { width: 236px; flex: 0 0 236px; padding: 0 9px 10px; }
+.app.side-collapsed .sidebar { width: 76px; flex-basis: 76px; padding-left: 8px; padding-right: 8px; }
+@media (max-width: 980px) { .sidebar { width: min(278px, 84vw); } }
+.nav-btn { padding-right: 7px; gap: 8px; }
+.brand { padding: 0 8px 0 6px; gap: 9px; }
+.brand-mark { width: 34px; height: 34px; flex: 0 0 34px; }
+.brand-name { font-size: 12.5px; }
+.brand-sub { font-size: 9.5px; }
+.nav-sub { padding-left: 30px; }
+.sidebar-tools, .sidebar-foot { padding-left: 1px; padding-right: 1px; }
+/* second trim: 236 → 228 */
+.sidebar { width: 228px; flex: 0 0 228px; }
+@media (max-width: 980px) { .sidebar { width: min(272px, 83vw); } }
+.nav-btn { font-size: 13.5px; }
+.nav-btn .nav-label { font-size: 13.5px !important; }
+.nav-btn .ni { width: 22px; height: 22px; flex: 0 0 22px; }
+.nav-btn .ni svg { width: 13px; height: 13px; }
+.nav-group { padding: 3px; }
+/* short-laptop budget for the narrower rail */
+@media (max-height: 780px) and (min-width: 981px) {
+  .nav-btn { min-height: 25px; }
+  .nav-cap { margin-bottom: 1px; }
+  .nav-group + .nav-group { margin-top: 2px; padding-top: 1px; }
+  .sidebar-foot { padding-top: 3px; }
+}
+/* collapsed rail: 76px keeps the icon plates centered */
+.app.side-collapsed .nav-group { padding: 2px; }
+.app.side-collapsed .nav-btn { min-height: 32px; }
+.app.side-collapsed .nav-btn .ni { width: 26px; height: 26px; flex-basis: 26px; }
+.app.side-collapsed .brand-mark { width: 34px; height: 34px; flex-basis: 34px; }
+@media (max-width: 980px) { .nav-btn { min-height: 37px; } }
+@media (max-height: 780px) and (min-width: 981px) {
+  .nav-btn { min-height: 23px; }
+  .nav-group + .nav-group { margin-top: 1px; padding-top: 1px; }
+  .sidebar-tools { padding: 3px 2px 2px; }
+  .sidebar-foot { padding-top: 3px; }
+}
+@media (max-height: 780px) and (min-width: 981px) {
+  .nav-btn { min-height: 22px; padding-top: 1px; padding-bottom: 1px; }
+  .sidebar-tools { padding: 2px 2px 1px; }
+  .nav-cap { margin-bottom: 1px; }
+  .brand { height: 32px; flex: 0 0 32px; }
+}
