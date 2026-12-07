@@ -245,11 +245,14 @@
   width: 26px; height: 26px;
   border-radius: 999px;
   background: transparent;
-  color: var(--muted);
+  color: var(--rose);
+  background: color-mix(in srgb, var(--rose) 13%, transparent);
   box-shadow: none;
-  transition: color .12s ease, background .12s ease;
+  transition: color .12s ease, background .12s ease, transform .12s ease;
 }
-.search-box .clear-btn:hover { color: var(--ink); background: var(--surface-2); }
+.search-box .clear-btn:hover { color: #fff; background: var(--rose); }
+.search-box .clear-btn:active { transform: scale(.94); }
+.search-box .clear-btn svg { stroke-width: 2.4; }
 
 /* Collapsed mobile toggle — same flat shape */
 .search-toggle {

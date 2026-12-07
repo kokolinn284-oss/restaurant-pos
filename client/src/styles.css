@@ -2217,6 +2217,18 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 }
 .search-box .clear-btn:hover { color: var(--ink); }
 
+/* clear "X": red ring, always readable on light + dark */
+.search-box .clear-btn {
+  width: 24px; height: 24px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rose) 13%, transparent);
+  color: var(--rose);
+  transition: background .12s ease, color .12s ease, transform .12s ease;
+}
+.search-box .clear-btn:hover { background: var(--rose); color: #fff; }
+.search-box .clear-btn:active { transform: scale(.94); }
+.search-box .clear-btn svg { stroke-width: 2.4; }
+
 .filter-badge {
   background: var(--brand);
   color: #fff;
@@ -8122,3 +8134,19 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
     box-shadow: 0 2px 10px -3px rgba(16, 24, 40, .22), 0 1px 2px rgba(16, 24, 40, .06);
   }
 }
+
+/* ---------------- Clear button — red, always visible, easy to hit ---------------- */
+.search-box .clear-btn {
+  width: 24px; height: 24px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rose) 13%, transparent);
+  color: var(--rose);
+  box-shadow: none;
+  transition: background .12s ease, color .12s ease, transform .12s ease;
+}
+.search-box .clear-btn:hover { background: var(--rose); color: #fff; }
+.search-box .clear-btn:active { transform: scale(.94); }
+.search-box .clear-btn svg { stroke-width: 2.4; }
+/* plain class repeat so the red ring wins over the flat skin loaded later */
+:is(.search-box .clear-btn) { width: 24px; height: 24px; background: color-mix(in srgb, var(--rose) 13%, transparent); color: var(--rose); border-color: transparent; }
+:is(.search-box .clear-btn):hover { background: var(--rose); color: #fff; }

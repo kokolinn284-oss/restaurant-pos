@@ -351,6 +351,7 @@ export function SearchBox({ value, onChange, placeholder, onSubmit, className = 
           className="clear-btn"
           onClick={() => onChange('')}
           aria-label="clear"
+          title="ရှင်းမည်"
         >
           <Icon name="close" size={14} />
         </button>
