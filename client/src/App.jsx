@@ -23,25 +23,38 @@ import ProductSettings from './screens/ProductSettings.jsx';
 import CustomerCatalog from './screens/CustomerCatalog.jsx';
 import CalculatorModal from './components/CalculatorModal.jsx';
 import { Icon, ThemeToggle, LangToggle, Modal, Field, Empty } from './components/ui.jsx';
+import { MenuSheet } from './components/MenuSheet.jsx';
 import {
   getDrafts, subscribeDrafts, pendingCount, syncDrafts, cacheBootstrap, getCachedBootstrap, removeDraft
 } from './offline.js';
 
+// grouped so the rail reads as a data-pos-lite menu rather than one long list
+const NAV_GROUPS = [
+  { key: 'work', title: 'အလုပ်ခွင်', items: ['tables', 'dashboard', 'kitchen', 'catalog'] },
+  { key: 'manage', title: 'စီမံခန့်ခွဲမှု', items: ['menu', 'inventory', 'purchasing', 'suppliers', 'members'] },
+  { key: 'books', title: 'စာရင်းများ', items: ['sales', 'reports', 'analytics', 'expenses', 'audit'] },
+  { key: 'system', title: 'ဆက်တင်', items: ['settings'] }
+];
+
 const NAV = [
+  // business workspace
   { key: 'tables', label: 'စားပွဲ & အရောင်း', short: 'စားပွဲ', icon: 'table', tone: 'sky' },
   { key: 'dashboard', label: 'ဒက်ရှ်ဘုတ်', short: 'ဒက်ရှ်', icon: 'home', tone: 'indigo' },
   { key: 'catalog', label: 'အွန်လိုင်း ကတ်တလောက်', short: 'ကတ်တလောက်', icon: 'menu', tone: 'emerald' },
   { key: 'kitchen', label: 'မီးဖိုချောင်', short: 'မီးဖို', icon: 'fire', tone: 'orange' },
-  { key: 'menu', label: 'မီနူး', short: 'မီနူး', icon: 'menu', tone: 'emerald' },
+  // management
+  { key: 'menu', label: 'မီနူးစာရင်း', short: 'စာရင်း', icon: 'tag', tone: 'emerald' },
   { key: 'inventory', label: 'ဂိုဒေါင်း', short: 'ဂိုဒေါင်း', icon: 'box', tone: 'amber' },
   { key: 'purchasing', label: 'အဝယ်', short: 'အဝယ်', icon: 'cart', tone: 'emerald' },
   { key: 'suppliers', label: 'ကုန်သည်', short: 'ကုန်သည်', icon: 'users', tone: 'cyan' },
-  { key: 'analytics', label: 'ခွဲခြမ်းစိတ်ဖြာ', short: 'ခွဲခြမ်း', icon: 'chart', tone: 'violet' },
   { key: 'members', label: 'အဖွဲ့ဝင်', short: 'အဖွဲ့ဝင်', icon: 'users', tone: 'cyan' },
-  { key: 'expenses', label: 'အသုံးစရိတ်', short: 'အသုံးစရိတ်', icon: 'cash', tone: 'rose' },
+  // reports & bookkeeping
   { key: 'sales', label: 'နေ့စဉ် အရောင်းစာရင်း', short: 'အရောင်း', icon: 'receipt', tone: 'cyan' },
   { key: 'reports', label: 'အစီရင်ခံစာ', short: 'စာရင်း', icon: 'chart', tone: 'violet' },
+  { key: 'analytics', label: 'ခွဲခြမ်းစိတ်ဖြာ', short: 'ခွဲခြမ်း', icon: 'chart', tone: 'violet' },
+  { key: 'expenses', label: 'အသုံးစရိတ်', short: 'အသုံးစရိတ်', icon: 'cash', tone: 'rose' },
   { key: 'audit', label: 'မှတ်တမ်း', short: 'မှတ်တမ်း', icon: 'shield', tone: 'rose' },
+  // settings
   { key: 'settings', label: 'ဆက်တင်', short: 'ဆက်တင်', icon: 'gear', tone: 'slate' }
 ];
 
@@ -76,6 +89,7 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine !== false);
   const [navOpen, setNavOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sideCollapsed, setSideCollapsed] = useState(() => localStorage.getItem('pos_side_collapsed') === '1');
   const [userOpen, setUserOpen] = useState(false);
@@ -88,11 +102,13 @@ export default function App() {
   const [shiftBusy, setShiftBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [navHidden, setNavHidden] = useState(false);
+  const [navEdges, setNavEdges] = useState({ above: false, more: false });
   const toastTimer = useRef(null);
   const syncBusy = useRef(false);
   const lastAutoSync = useRef(0);
   const shiftPrompted = useRef(false);
   const navHideTimer = useRef(null);
+  const navRef = useRef(null);
   const tRef = useRef(t);
 
   const showToast = useCallback((msg) => {
@@ -161,6 +177,39 @@ export default function App() {
     clearTimeout(navHideTimer.current);
     setNavHidden(false);
   }, [view, orderId]);
+
+  // keep the active sidebar item in view and flag items hidden below the fold
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const box = nav.getBoundingClientRect();
+    const reveal = (el, pad = 6) => {
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.top < box.top) nav.scrollTop -= box.top - r.top + pad;
+      else if (r.bottom > box.bottom) nav.scrollTop += r.bottom - box.bottom + pad;
+    };
+    if (sideCollapsed) {
+      // the icon rail always starts at the top: every group fits without scrolling
+      nav.scrollTop = 0;
+    } else {
+      // an open settings group should show its whole sub-menu, not just the first link
+      const openGroup = settingsOpen ? nav.querySelector('.nav-group-last') : null;
+      const active = nav.querySelector('.nav-btn.active, .nav-sub-btn.active');
+      if (openGroup) reveal(openGroup);
+      else reveal(active);
+    }
+    const sync = () => setNavEdges(prev => {
+      const above = nav.scrollTop > 4;
+      const more = nav.scrollHeight - nav.clientHeight - nav.scrollTop > 6;
+      return prev.above === above && prev.more === more ? prev : { above, more };
+    });
+    sync();
+    nav.addEventListener('scroll', sync, { passive: true });
+    const ro = new ResizeObserver(sync);
+    ro.observe(nav);
+    return () => { nav.removeEventListener('scroll', sync); ro.disconnect(); };
+  }, [view, settingsOpen, sideCollapsed, staff?.id]);
 
   const reload = useCallback(async () => {
     try {
@@ -312,6 +361,7 @@ export default function App() {
     setView(key);
     if (key !== 'order') setOrderId(null);
     setNavOpen(false);
+    setMenuOpen(false);
     setUserOpen(false);
   };
   const toggleSide = () => setSideCollapsed(v => {
@@ -322,6 +372,9 @@ export default function App() {
 
   const settings = data?.settings || {};
   const navItems = NAV.filter(n => (ROLE_NAV[staff.role] || ROLE_NAV.cashier).includes(n.key));
+  const navGroups = NAV_GROUPS
+    .map(g => ({ ...g, items: g.items.map(k => navItems.find(n => n.key === k)).filter(Boolean) }))
+    .filter(g => g.items.length);
   const shopName = isEn ? (settings.shop_name_en || 'Si Daw Gyi Restaurant') : (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်');
   const shopSub = isEn ? (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်') : (settings.shop_name_en || 'Si Daw Gyi Restaurant');
   const pageNav = view === 'order' ? NAV[0] : ([...NAV, ...SETTINGS_LINKS].find(n => n.key === view) || NAV[0]);
@@ -394,12 +447,12 @@ export default function App() {
     <div className={`app ${view === 'order' ? 'in-order' : ''} ${navOpen ? 'nav-open' : ''} ${sideCollapsed ? 'side-collapsed' : ''}`}>
       {navOpen && <div className="nav-scrim" onClick={() => setNavOpen(false)} />}
 
-      <aside className={`sidebar ${navOpen ? 'open' : ''}`}>
+      <aside className={`sidebar ${navOpen ? 'open' : ''} ${navEdges.above ? 'nav-above' : ''} ${navEdges.more ? 'nav-more' : ''}`}>
         <div className="brand">
           <img className="brand-mark" src="/icon.svg" alt="" width="40" height="40" />
           <div className="brand-text">
             <div className="brand-name">{shopName}</div>
-            <div className="brand-sub">{shopSub}</div>
+            <div className="brand-sub"><span className="brand-dot" aria-hidden="true" />{shopSub}</div>
           </div>
           <button className="sidebar-close" onClick={() => setNavOpen(false)} aria-label={t('ပိတ်')}>
             <Icon name="close" size={18} />
@@ -408,47 +461,54 @@ export default function App() {
         <button className="side-collapse" onClick={toggleSide}
           title={sideCollapsed ? t('ဘေးဘား ဖွင့်') : t('ဘေးဘား ပိတ်')}
           aria-label={sideCollapsed ? t('ဘေးဘား ဖွင့်') : t('ဘေးဘား ပိတ်')}>
-          <Icon name="back" size={14} />
+          {sideCollapsed ? <Icon name="chevronRight" size={13} /> : <Icon name="chevronLeft" size={13} />}
         </button>
 
-        <div className="nav-cap">{t('စီမံခန့်ခွဲမှု')}</div>
-        <nav>
-          {navItems.map(n => (
-            <React.Fragment key={n.key}>
-              <button data-nav={n.key}
-                className={`nav-btn ${view === n.key || (n.key === 'tables' && view === 'order') || (n.key === 'settings' && inSettings) ? 'active' : ''}`}
-                onClick={() => {
-                  if (n.key === 'settings') {
-                    setSettingsOpen(v => !v);
-                    setView('settings');
-                    setOrderId(null);
-                    setUserOpen(false);
-                    return;
-                  }
-                  goto(n.key);
-                }} title={t(n.label)}>
-                <span className={`ni t-${n.tone}`}><Icon name={n.icon} size={17} /></span>
-                <span className="nav-label">{t(n.label)}</span>
-                {badge(n.key) > 0 && <span className="nav-count">{badge(n.key)}</span>}
-                <span className={`nav-chev ${n.key === 'settings' && settingsOpen ? 'chev-open' : ''}`} aria-hidden="true">›</span>
-              </button>
-              {n.key === 'settings' && settingsOpen && (
-                <div className="nav-sub">
-                  {SETTINGS_LINKS.map(s => (
-                    <button key={s.key} data-nav={s.key}
-                      className={`nav-sub-btn ${view === s.key ? 'active' : ''}`}
-                      onClick={() => goto(s.key)} title={t(s.label)}>
-                      <span className="nav-sub-dot" aria-hidden="true" />
-                      <span className="nav-sub-label">{t(s.label)}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </React.Fragment>
+        <nav ref={navRef}>
+          {navGroups.map((g, i) => (
+            <div className={`nav-group ${g.key} ${i === navGroups.length - 1 ? 'nav-group-last' : ''} ${g.key === 'system' && settingsOpen ? 'is-open' : ''}`} key={g.key}>
+              <div className="nav-cap">{t(g.title)}</div>
+              {g.items.map(n => (
+                <React.Fragment key={n.key}>
+                  <button data-nav={n.key}
+                    className={`nav-btn ${view === n.key || (n.key === 'tables' && view === 'order') || (n.key === 'settings' && inSettings) ? 'active' : ''}`}
+                    onClick={() => {
+                      if (n.key === 'settings') {
+                        if (view === 'settings' || inSettings) { setSettingsOpen(v => !v); return; }
+                        setSettingsOpen(true);
+                        goto('settings');
+                        return;
+                      }
+                      goto(n.key);
+                    }} title={t(n.label)}>
+                    <span className={`ni t-${n.tone}`}><Icon name={n.icon} size={17} /></span>
+                    <span className="nav-label">{t(n.label)}</span>
+                    {badge(n.key) > 0 && <span className="nav-count">{badge(n.key)}</span>}
+                    {n.key === 'settings' && <span className={`nav-chev ${settingsOpen ? 'chev-open' : ''}`} aria-hidden="true">›</span>}
+                  </button>
+                  {n.key === 'settings' && settingsOpen && (
+                    <div className="nav-sub">
+                      {SETTINGS_LINKS.map(s => (
+                        <button key={s.key} data-nav={s.key}
+                          className={`nav-sub-btn ${view === s.key ? 'active' : ''}`}
+                          onClick={() => goto(s.key)} title={t(s.label)}>
+                          <span className="nav-sub-dot" aria-hidden="true" />
+                          <span className="nav-sub-label">{t(s.label)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
           ))}
         </nav>
 
         <div className="sidebar-tools">
+          <button className="icon-btn side-toggle" onClick={() => setCalcOpen(true)}
+            title={t('ဂဏန်းတွက်စက်')} aria-label={t('ဂဏန်းတွက်စက်')}>
+            <Icon name="calculator" />
+          </button>
           <ThemeToggle className="side-toggle" />
           <LangToggle />
         </div>
@@ -598,11 +658,23 @@ export default function App() {
             {badge(n.key) > 0 && <span className="nav-count">{badge(n.key)}</span>}
           </button>
         ))}
-        <button data-bn="more" className={`bn-item t-slate ${navOpen || !(staff.role === 'owner' ? ['tables', 'dashboard', 'kitchen', 'expenses', 'order'] : staff.role === 'waiter' ? ['tables', 'kitchen', 'order'] : ['tables', 'dashboard', 'kitchen', 'menu', 'order']).includes(view) ? 'active' : ''}`} onClick={() => setNavOpen(true)}>
-          <span className="bi"><Icon name="more" size={20} /></span>
-          <span>{t('ပိုမို')}</span>
+        <button data-bn="menu" className={`bn-item t-slate ${menuOpen ? 'active' : ''}`}
+          onClick={() => setMenuOpen(true)} aria-label={t('Menu')} aria-haspopup="dialog" aria-expanded={menuOpen}>
+          <span className="bi"><Icon name="menu" size={20} /></span>
+          <span>{t('Menu')}</span>
         </button>
       </nav>
+
+      {menuOpen && (
+        <MenuSheet
+          items={[...NAV, ...SETTINGS_LINKS].filter(n => (ROLE_NAV[staff.role] || ROLE_NAV.cashier).includes(n.key))}
+          view={view}
+          inSettings={inSettings}
+          badge={badge}
+          onPick={goto}
+          onClose={() => setMenuOpen(false)}
+        />
+      )}
 
       {calcOpen && <CalculatorModal isOpen={calcOpen} onClose={() => setCalcOpen(false)} />}
       {shiftOpen && (

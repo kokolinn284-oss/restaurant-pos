@@ -682,3 +682,19 @@
   .qbar { gap: 6px; }
   .qbar .dchip { min-width: 48px; padding: 0 10px; font-size: 12px; }
 }
+/* ---------------- Scrolling pill rails — fade the edge that still hides pills ---------------- */
+:is(.tabs, .pos-cats, .member-tier-chips) {
+  --rail-fade: 22px;
+  padding-right: var(--rail-fade);
+  scroll-padding-inline: 4px calc(var(--rail-fade) + 4px);
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - var(--rail-fade)), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - var(--rail-fade)), transparent 100%);
+}
+@media (max-width: 768px) {
+  .toolbar .chips {
+    --rail-fade: 22px;
+    padding-right: var(--rail-fade);
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - var(--rail-fade)), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - var(--rail-fade)), transparent 100%);
+  }
+}

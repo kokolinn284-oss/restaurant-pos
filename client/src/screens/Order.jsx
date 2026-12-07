@@ -465,7 +465,20 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
                 onClick={() => addItem(i)} disabled={!isOpen} title={i.name}
                 aria-label={`${i.name} · ${money(i.price)}`}>
                 <div className="item-card-media">
-                  <img src={imgUrl} alt="" className="item-card-img" loading="lazy" />
+                  <img
+                    src={imgUrl}
+                    alt=""
+                    className="item-card-img"
+                    loading="lazy"
+                    onError={(e) => {
+                      // a dead image URL in the catalogue would leave an empty
+                      // grey square — fall back to the illustrated preset
+                      const el = e.currentTarget;
+                      if (el.dataset.fallback) return;
+                      el.dataset.fallback = '1';
+                      el.src = getFoodImage({ name: i.name, is_alcohol: i.is_alcohol }, catObj?.name);
+                    }}
+                  />
                   {i.is_alcohol ? <span className="alc-flag">18+</span> : null}
                   {i.code ? <span className="item-code-badge">{i.code}</span> : null}
                 </div>

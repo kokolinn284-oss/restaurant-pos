@@ -3,12 +3,13 @@ import { QRCodeSVG } from 'qrcode.react';
 import { api, money, today, METHOD_KEY, METHOD_COLORS } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, ModalFrame, stationLabel } from '../components/ui.jsx';
-import { SummarySection, SummaryChip, useNarrow } from '../components/datapos.jsx';
+import { SummarySection, SummaryChip } from '../components/datapos.jsx';
 import { AlinnThitPromo } from '../components/AlinnThitPromo.jsx';
 
 export default function Dashboard({ data, go }) {
-  const narrow = useNarrow();
-  const [dashSummary, setDashSummary] = useState(!narrow);
+  // the compact KPI strip is the point of the dashboard on a phone, so it
+  // starts open everywhere and the chevron lets the user fold it away
+  const [dashSummary, setDashSummary] = useState(true);
   const { t, isEn } = useI18n();
   const stations = data.stations?.length
     ? data.stations
@@ -99,19 +100,6 @@ export default function Dashboard({ data, go }) {
     }));
   }, [sum]);
 
-  const quickActions = [
-    { key: 'tables', label: 'ကောင်တာ', icon: 'receipt', color: 'cyan', action: () => go('tables') },
-    { key: 'catalog', label: 'အွန်လိုင်းမီနူး', icon: 'menu', color: 'emerald', action: () => setCatalogModalOpen(true) },
-    { key: 'tables_view', label: 'စားပွဲများ', icon: 'table', color: 'indigo', action: () => go('tables') },
-    { key: 'kitchen', label: 'မီးဖိုချောင်', icon: 'fire', color: 'orange', action: () => go('kitchen') },
-    { key: 'menu', label: 'မီနူးစာရင်း', icon: 'tag', color: 'violet', action: () => go('menu') },
-    { key: 'inventory', label: 'ကုန်ကြမ်းစတော့', icon: 'box', color: 'amber', action: () => go('inventory') },
-    { key: 'members', label: 'အသင်းဝင်များ', icon: 'users', color: 'blue', action: () => go('members') },
-    { key: 'expenses', label: 'အသုံးစရိတ်', icon: 'cash', color: 'rose', action: () => go('expenses') },
-    { key: 'reports', label: 'အစီရင်ခံစာ', icon: 'chart', color: 'sky', action: () => go('reports') },
-    { key: 'settings', label: 'ဆက်တင်', icon: 'gear', color: 'slate', action: () => go('settings') }
-  ];
-
   return (
     <div className="dashboard-container stack">
       {/* Page Header */}
@@ -134,26 +122,6 @@ export default function Dashboard({ data, go }) {
           </button>
         </div>
       </div>
-
-      {/* Quick Action Shortcuts Bar */}
-      <section className="dash-quick-shortcuts-panel">
-        <div className="dqsp-header">
-          <span className="dqsp-title"><Icon name="more" size={15} /> {t('အမြန်လုပ်ဆောင်ချက်')}</span>
-        </div>
-        <div className="dash-shortcuts-scroller">
-          {quickActions.map(qa => (
-            <button
-              key={qa.key}
-              className={`shortcut-chip tone-${qa.color}`}
-              onClick={qa.action}
-              title={t(qa.label)}
-            >
-              <span className="sc-icon"><Icon name={qa.icon} size={15} /></span>
-              <span className="sc-label">{t(qa.label)}</span>
-            </button>
-          ))}
-        </div>
-      </section>
 
       {/* 6 Primary Metric KPI Cards */}
       <section className="dash-kpi-section">
@@ -251,102 +219,6 @@ export default function Dashboard({ data, go }) {
           </div>
         </div>
         </SummarySection>
-      </section>
-
-      {/* Business Domains Highlight Row (3 Interactive Cards) */}
-      <section className="dash-domains-row">
-        {/* Domain 1: Online Store & Catalog */}
-        <div className="domain-card catalog-domain">
-          <div className="dc-header">
-            <div className="dc-icon-wrap cyan"><Icon name="menu" size={20} /></div>
-            <div>
-              <h4>{t('အွန်လိုင်း မီနူးစနစ်')}</h4>
-              <p className="muted small">{t('ဖုန်းမှ တိုက်ရိုက်မှာယူနိုင်သည်')}</p>
-            </div>
-          </div>
-          <div className="dc-stats">
-            <div className="dcs-item">
-              <span className="dcs-label">{t('ဟင်းပွဲများ')}</span>
-              <strong className="dcs-val">{data.items?.length || 0} {t('ပွဲ')}</strong>
-            </div>
-            <div className="dcs-item">
-              <span className="dcs-label">{t('အမျိုးအစား')}</span>
-              <strong className="dcs-val">{data.categories?.length || 0} {t('ခု')}</strong>
-            </div>
-            <div className="dcs-item">
-              <span className="dcs-label">{t('အခြေအနေ')}</span>
-              <span className="dcs-status active">✓ {t('ဖွင့်ထား')}</span>
-            </div>
-          </div>
-          <div className="dc-actions">
-            <button className="btn outline sm" onClick={() => setCatalogModalOpen(true)}>
-              <Icon name="share" size={14} /> {t('QR မျှဝေရန်')}
-            </button>
-            <button className="btn sm" onClick={openCustomerCatalog}>
-              <Icon name="forward" size={14} /> {t('မီနူးကြည့်မည်')}
-            </button>
-          </div>
-        </div>
-
-        {/* Domain 2: Kitchen & Bar Workload */}
-        <div className="domain-card kitchen-domain">
-          <div className="dc-header">
-            <div className="dc-icon-wrap orange"><Icon name="fire" size={20} /></div>
-            <div>
-              <h4>{t('မီးဖို & ဘား အလုပ်')}</h4>
-              <p className="muted small">{t('ချက်ပြုတ်ပြင်ဆင်ဆဲ အမှာစာများ')}</p>
-            </div>
-          </div>
-          <div className="dc-stats">
-            {stations.map((st) => (
-              <div className="dcs-item" key={st.value}>
-                <span className="dcs-label">{stationLabel(stations, st.value, isEn)}</span>
-                <strong className={`dcs-val ${st.value === 'kitchen' ? 'text-orange' : st.value === 'bar' ? 'text-cyan' : ''}`}>
-                  {countOf(st.value)} {t('ပွဲ')}
-                </strong>
-              </div>
-            ))}
-            <div className="dcs-item">
-              <span className="dcs-label">{t('အော်ဒါ')}</span>
-              <span className="dcs-status">{data.openOrders?.length || 0} {t('စားပွဲများ')}</span>
-            </div>
-          </div>
-          <div className="dc-actions">
-            <button className="btn outline sm" onClick={() => go('kitchen')}>
-              <Icon name="fire" size={14} /> {t('မီးဖိုချောင်ဖွင့်မည်')}
-            </button>
-          </div>
-        </div>
-
-        {/* Domain 3: Stock Health */}
-        <div className="domain-card inventory-domain">
-          <div className="dc-header">
-            <div className="dc-icon-wrap amber"><Icon name="box" size={20} /></div>
-            <div>
-              <h4>{t('စတော့ အခြေအနေ')}</h4>
-              <p className="muted small">{t('ကုန်ကြမ်းလက်ကျန်နှင့် အသုံးစရိတ်')}</p>
-            </div>
-          </div>
-          <div className="dc-stats">
-            <div className="dcs-item">
-              <span className="dcs-label">{t('အသုံးစရိတ်')}</span>
-              <strong className="dcs-val text-rose">{money(sum?.expenses || 0)}</strong>
-            </div>
-            <div className="dcs-item">
-              <span className="dcs-label">{t('စတော့နည်း')}</span>
-              <strong className="dcs-val text-amber">{data.lowStockCount || 0} {t('မျိုး')}</strong>
-            </div>
-            <div className="dcs-item">
-              <span className="dcs-label">{t('အကြွေးကျန်')}</span>
-              <span className="dcs-val">{money(sum?.creditOutstanding || 0)}</span>
-            </div>
-          </div>
-          <div className="dc-actions">
-            <button className="btn outline sm" onClick={() => go('inventory')}>
-              <Icon name="box" size={14} /> {t('စတော့စစ်မည်')}
-            </button>
-          </div>
-        </div>
       </section>
 
       {/* Analytics Charts & Visual Distribution (2-Column Grid) */}
