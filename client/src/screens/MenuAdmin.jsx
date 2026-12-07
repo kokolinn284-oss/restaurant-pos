@@ -35,7 +35,7 @@ const emptyPromo = {
 };
 
 export default function MenuAdmin({ data, reload, showToast }) {
-  const { t, isEn } = useI18n();
+  const { t, isEn, isMy } = useI18n();
   const [tab, setTab] = useState('items'); // 'items' | 'promotions'
   const [catId, setCatId] = useState('all');
 
@@ -45,7 +45,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
         { value: 'kitchen', label: t('မီးဖိုချောင်'), label_en: 'Kitchen' },
         { value: 'bar', label: t('ဘား'), label_en: 'Bar' },
       ];
-  const stationName = (value) => stationLabel(stations, value, isEn);
+  const stationName = (value) => stationLabel(stations, value, !isMy);
 
   // Toolbar & Data Management States
   const [search, setSearch] = useState('');
@@ -570,7 +570,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
               ],
               station: stations.map((st) => ({
                 value: st.value,
-                label: stationLabel(stations, st.value, isEn),
+                label: stationLabel(stations, st.value, !isMy),
               })),
               hasImage: true,
             }}
@@ -1270,7 +1270,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
               >
                 {stations.map((st) => (
                   <option key={st.value} value={st.value}>
-                    {stationLabel(stations, st.value, isEn)}
+                    {stationLabel(stations, st.value, !isMy)}
                   </option>
                 ))}
               </AddableSelect>

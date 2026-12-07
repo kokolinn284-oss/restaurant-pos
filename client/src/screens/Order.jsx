@@ -13,7 +13,7 @@ const TINTS = ['#0e9f6e', '#f59e0b', '#5b5bd6', '#0d94d2', '#ef4444', '#8b5cf6']
 const PAY_FALLBACK = PAY_METHODS_FALLBACK;
 
 export default function Order({ orderId, data, reload, showToast, onBack, openOrder, online = true, drafts = [], syncNow, staff }) {
-  const { t, isEn } = useI18n();
+  const { t, isEn, isMy } = useI18n();
   const [order, setOrder] = useState(null);
   const [cat, setCat] = useState('all');
   const [q, setQ] = useState('');
@@ -552,7 +552,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
                 {(it.is_alcohol || it.status === 'cooking' || it.status === 'served') && (
                   <div className="ci-tags">
                     {it.is_alcohol ? <span className="tag alc">18+</span> : null}
-                    {it.status === 'cooking' ? <span className="tag">{stationLabel(data?.stations, it.station, isEn)}</span> : null}
+                    {it.status === 'cooking' ? <span className="tag">{stationLabel(data?.stations, it.station, !isMy)}</span> : null}
                     {it.status === 'served' ? <span className="tag ok">{t('ကျွေးပြီး')}</span> : null}
                   </div>
                 )}

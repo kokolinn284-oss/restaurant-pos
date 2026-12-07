@@ -360,17 +360,45 @@ export function SearchBox({ value, onChange, placeholder, onSubmit, className = 
   );
 }
 
+/* ============================================================
+   PageToolbar — the single toolbar used by every list screen.
+
+   Layout contract (shared CSS in datapos.css):
+     .toolbar-row  one row: search field · filters · actions
+     .toolbar-meta filter chips / selects, wrap to a second row
+     .toolbar-end  right-aligned actions (exports, primary add)
+
+   On phones the search box collapses into a 44px toggle that sits
+   inline with the filter chips, so the bar never becomes two
+   stacked full-width blocks.
+   ============================================================ */
+export function PageToolbar({ search, onSearch, onSubmit, placeholder, className = '', children, end }) {
+  return (
+    <div className={`toolbar-row page-toolbar ${className}`.trim()}>
+      {onSearch && (
+        <div className="toolbar-search-field">
+          <SearchBox value={search} onChange={onSearch} onSubmit={onSubmit} placeholder={placeholder} />
+        </div>
+      )}
+      {children && <div className="toolbar-meta">{children}</div>}
+      {end && <div className="toolbar-end">{end}</div>}
+    </div>
+  );
+}
+
 const FALLBACK_STATIONS = {
   kitchen: { label: 'မီးဖိုချောင်', label_en: 'Kitchen' },
   bar: { label: 'ဘား', label_en: 'Bar' },
 };
 
-export function stationLabel(stations, value, isEn = false) {
+export function stationLabel(stations, value, lib = false) {
   const v = value || 'kitchen';
   const st = (stations || []).find(s => s.value === v);
-  if (st) return (isEn && st.label_en) ? st.label_en : (st.label || st.value);
+  // `lib` mirrors isEn: any non-Burmese UI language should use the English label,
+  // otherwise custom station names leak Burmese into Chinese/English screens.
+  if (st) return (lib && st.label_en) ? st.label_en : (st.label || st.value);
   const fb = FALLBACK_STATIONS[v];
-  if (fb) return isEn ? fb.label_en : fb.label;
+  if (fb) return lib ? fb.label_en : fb.label;
   return v;
 }
 

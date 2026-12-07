@@ -4,7 +4,7 @@ import { useI18n } from '../i18n.jsx';
 import { Icon, stationLabel } from '../components/ui.jsx';
 
 export default function Kitchen({ data, reload, showToast }) {
-  const { t, isEn } = useI18n();
+  const { t, isEn, isMy } = useI18n();
   const stations = data.stations?.length
     ? data.stations
     : [
@@ -16,7 +16,7 @@ export default function Kitchen({ data, reload, showToast }) {
   const settings = data.settings;
   const direct = settings.printer_mode && settings.printer_mode !== 'browser';
   const bar = station === 'bar';
-  const stationName = stationLabel(stations, station, isEn);
+  const stationName = stationLabel(stations, station, !isMy);
   const printTitle = String(
     stations.find((st) => st.value === station)?.label_en || stationName
   ).toUpperCase();
@@ -104,7 +104,7 @@ export default function Kitchen({ data, reload, showToast }) {
             onClick={() => setStation(st.value)}
           >
             <Icon name={st.value === 'bar' ? 'beer' : st.value === 'kitchen' ? 'fire' : 'grid'} size={15} />
-            {' '}{stationLabel(stations, st.value, isEn)} <span className="tab-count">{countOf(st.value)}</span>
+            {' '}{stationLabel(stations, st.value, !isMy)} <span className="tab-count">{countOf(st.value)}</span>
           </button>
         ))}
       </div>

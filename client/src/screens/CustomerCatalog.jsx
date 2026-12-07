@@ -27,7 +27,7 @@ const readSavedOrders = () => {
 };
 
 export default function CustomerCatalog({ onBackToPos = null }) {
-  const { t, isEn, isZh } = useI18n();
+  const { t, isEn, isZh, isMy } = useI18n();
   const [loading, setLoading] = useState(true);
   const [shop, setShop] = useState({});
   const [categories, setCategories] = useState([]);
@@ -109,7 +109,7 @@ export default function CustomerCatalog({ onBackToPos = null }) {
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(''), 2500);
   };
-  const L = (my, en, zh) => (isZh ? (zh || t(my)) : isEn ? (en || t(my)) : (my || en));
+  const L = (my, en, zh) => (isZh ? (zh || en || t(my)) : isEn ? (en || t(my)) : (my || en));
 
   const orderStateLabel = (state) => ({
     pending: L('အတည်ပြုရန် စောင့်နေသည်', 'Awaiting confirmation'),
@@ -640,11 +640,11 @@ export default function CustomerCatalog({ onBackToPos = null }) {
                     <div className="cfc-badges-top">
                       {item.code && <span className="cfc-code-badge">{item.code}</span>}
                       {item.station === 'bar' ? (
-                        <span className="cfc-station-badge bar-station">🍹 {stationLabel(stations, item.station, isEn)}</span>
+                        <span className="cfc-station-badge bar-station">🍹 {stationLabel(stations, item.station, !isMy)}</span>
                       ) : item.station === 'kitchen' ? (
-                        <span className="cfc-station-badge kitchen">🍳 {stationLabel(stations, item.station, isEn)}</span>
+                        <span className="cfc-station-badge kitchen">🍳 {stationLabel(stations, item.station, !isMy)}</span>
                       ) : (
-                        <span className="cfc-station-badge custom">🏷 {stationLabel(stations, item.station, isEn)}</span>
+                        <span className="cfc-station-badge custom">🏷 {stationLabel(stations, item.station, !isMy)}</span>
                       )}
                       {item.is_alcohol ? <span className="cfc-alc-badge">18+</span> : null}
                     </div>
@@ -746,11 +746,11 @@ export default function CustomerCatalog({ onBackToPos = null }) {
                   <span className="cdm-cat">{t(catMap.get(detailItem.category_id) || '')}</span>
                   {detailItem.code && <span className="cfc-code-badge">{detailItem.code}</span>}
                   {detailItem.station === 'bar' ? (
-                    <span className="cfc-station-badge bar-station">🍹 {stationLabel(stations, detailItem.station, isEn)}</span>
+                    <span className="cfc-station-badge bar-station">🍹 {stationLabel(stations, detailItem.station, !isMy)}</span>
                   ) : detailItem.station === 'kitchen' ? (
-                    <span className="cfc-station-badge kitchen">🍳 {stationLabel(stations, detailItem.station, isEn)}</span>
+                    <span className="cfc-station-badge kitchen">🍳 {stationLabel(stations, detailItem.station, !isMy)}</span>
                   ) : (
-                    <span className="cfc-station-badge custom">🏷 {stationLabel(stations, detailItem.station, isEn)}</span>
+                    <span className="cfc-station-badge custom">🏷 {stationLabel(stations, detailItem.station, !isMy)}</span>
                   )}
                 </div>
                 <div className="cdm-price">

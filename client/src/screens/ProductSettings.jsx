@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, PageToolbar } from '../components/ui.jsx';
 
 /* Products setting — master data for products (ဂိုဒေါင်း ပစ္စည်း):
    the category list and the unit list. Every add / edit / delete here is
@@ -143,18 +143,17 @@ export default function ProductSettings({ showToast }) {
         ))}
       </div>
 
-      <div className="ps-toolbar">
-        <div className="search ps-search">
-          <Icon name="search" size={16} />
-          <input value={q} onChange={(e) => setQ(e.target.value)}
-            placeholder={isCat ? t('အမျိုးအစား ရှာရန်') : t('ယူနစ် ရှာရန်')} />
-          {q && <button type="button" className="link-btn" onClick={() => setQ('')}>{t('ရှင်းမည်')}</button>}
-        </div>
-        <button type="button" className="btn primary ps-add" onClick={openNew}>
-          <Icon name="plus" size={16} />
-          <span>{isCat ? t('အမျိုးအစား အသစ်') : t('ယူနစ် အသစ်')}</span>
-        </button>
-      </div>
+      <PageToolbar
+        search={q}
+        onSearch={setQ}
+        placeholder={isCat ? t('အမျိုးအစား ရှာရန်') : t('ယူနစ် ရှာရန်')}
+        end={
+          <button type="button" className="btn" onClick={openNew}>
+            <Icon name="plus" size={16} />
+            <span className="hide-mobile">{isCat ? t('အမျိုးအစား အသစ်') : t('ယူနစ် အသစ်')}</span>
+          </button>
+        }
+      />
 
       {filtered.length === 0 ? (
         <Empty text={q

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty, SearchBox } from '../components/ui.jsx';
+import { Icon, Empty, PageToolbar } from '../components/ui.jsx';
 import { Chip3D, QuerySheet, SheetOption } from '../components/datapos.jsx';
 import { Pagination } from '../components/DataTableToolbar.jsx';
 import { downloadCsv } from '../csv.js';
@@ -82,15 +82,23 @@ export default function AuditLog({ showToast }) {
           <h2>{t('မှတ်တမ်း (Audit Log)')}</h2>
         </div>
         <div className="row gap wrap">
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w180" aria-label={t('မှ')} />
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w180" aria-label={t('အထိ')} />
-          <button type="button" className="btn ghost sm" onClick={exportCsv}>
-            <Icon name="receipt" size={14} /> CSV
+          <button type="button" className="btn ghost" onClick={exportCsv}>
+            <Icon name="download" size={16} /> <span className="hide-mobile">CSV</span>
           </button>
         </div>
       </div>
 
-      <div className="chips">
+      <PageToolbar
+        search={q}
+        onSearch={setQ}
+        placeholder={t('ဟင်း / ဘောက်ချာ / ဝန်ထမ်း / အကြောင်းပြချက် ရှာ')}
+        end={
+          <>
+            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label={t('မှ')} />
+            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label={t('အထိ')} />
+          </>
+        }
+      >
         {[['today', t('ယနေ့'), 0], ['7', t('၇ ရက်'), 6], ['30', t('၃၀ ရက်'), 29]].map(([key, label, back]) => {
           const activeRange = key === 'today' ? from === ymd(new Date()) && to === ymd(new Date()) : from === daysAgo(back) && to === ymd(new Date());
           return (
@@ -104,8 +112,14 @@ export default function AuditLog({ showToast }) {
             </button>
           );
         })}
-        <span className="muted small">{data.total || 0} {t('မှတ်တမ်း')}</span>
-      </div>
+        <Chip3D
+          tone="filter"
+          icon="users"
+          label={staffId ? ((data.staff || []).find(s => s.id === Number(staffId))?.name || t('ဝန်ထမ်း')) : t('ဝန်ထမ်း အားလုံး')}
+          onClick={() => setStaffSheet(true)}
+          title={t('ဝန်ထမ်း အားလုံး')}
+        />
+      </PageToolbar>
 
       <div className="chips">
         <button type="button" className={`chip ${action === '' ? 'on' : ''}`} onClick={() => setAction('')}>
@@ -121,24 +135,10 @@ export default function AuditLog({ showToast }) {
             {actionLabel(a.action)} ({a.n})
           </button>
         ))}
+        <span className="muted small">{data.total || 0} {t('မှတ်တမ်း')}</span>
       </div>
 
       <section className="panel">
-        <div className="row between gap wrap" style={{ marginBottom: 10 }}>
-          <SearchBox
-            value={q}
-            onChange={setQ}
-            placeholder={t('ဟင်း / ဘောက်ချာ / ဝန်ထမ်း / အကြောင်းပြချက် ရှာ')}
-            className="capsule"
-          />
-          <Chip3D
-            tone="filter"
-            icon="users"
-            label={staffId ? ((data.staff || []).find(s => s.id === Number(staffId))?.name || t('ဝန်ထမ်း')) : t('ဝန်ထမ်း အားလုံး')}
-            onClick={() => setStaffSheet(true)}
-            title={t('ဝန်ထမ်း အားလုံး')}
-          />
-        </div>
 
         {staffSheet && (
           <QuerySheet

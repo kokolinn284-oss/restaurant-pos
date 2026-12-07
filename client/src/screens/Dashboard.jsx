@@ -10,7 +10,7 @@ export default function Dashboard({ data, go }) {
   // the compact KPI strip is the point of the dashboard on a phone, so it
   // starts open everywhere and the chevron lets the user fold it away
   const [dashSummary, setDashSummary] = useState(true);
-  const { t, isEn } = useI18n();
+  const { t, isEn, isMy } = useI18n();
   const stations = data.stations?.length
     ? data.stations
     : [
@@ -185,7 +185,7 @@ export default function Dashboard({ data, go }) {
                   className={`scm-pill ${st.value === 'kitchen' ? 'orange' : st.value === 'bar' ? 'cyan' : 'indigo'}`}
                 >
                   {st.value === 'kitchen' ? '🍳' : st.value === 'bar' ? '🍹' : '🏷'}{' '}
-                  {stationLabel(stations, st.value, isEn)} {countOf(st.value)}
+                  {stationLabel(stations, st.value, !isMy)} {countOf(st.value)}
                 </span>
               ))}
             </div>

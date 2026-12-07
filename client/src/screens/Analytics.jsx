@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty } from '../components/ui.jsx';
+import { Icon, Empty, Seg } from '../components/ui.jsx';
 
 const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
 const RANGES = [7, 30, 90];
@@ -28,16 +28,16 @@ export default function Analytics({ showToast, go }) {
 
   return (
     <div className="stack">
-      <div className="row between gap wrap page-head">
+      <div className="page-head">
         <div>
           <h2>{t('ခွဲခြမ်းစိတ်ဖြာ')}</h2>
         </div>
-        <div className="chips">
-          {RANGES.map((d) => (
-            <button key={d} type="button" className={`chip ${days === d ? 'on' : ''}`} onClick={() => setDays(d)}>
-              {d} {t('ရက်')}
-            </button>
-          ))}
+        <div className="page-head-actions">
+          <Seg
+            value={days}
+            onChange={(v) => setDays(Number(v))}
+            options={RANGES.map((d) => ({ value: d, label: `${d} ${t('ရက်')}` }))}
+          />
         </div>
       </div>
 
@@ -84,7 +84,25 @@ export default function Analytics({ showToast, go }) {
         ) : usage.length === 0 ? (
           <Empty text={t('ဒီကာလအတွင်း လှုပ်ရှားမှု မရှိပါ')} />
         ) : (
-          <div className="table-wrap">
+          <>
+          <div className="usage-cards only-narrow">
+            {usage.map((r) => (
+              <div className="usage-card" key={r.item_id}>
+                <div className="usage-card-head">
+                  <strong>{r.name}</strong>
+                  <span className={`badge ${r.loss_pct >= 10 ? 'bad' : r.loss_pct > 0 ? 'amber' : 'ok'}`}>{r.loss_pct}%</span>
+                </div>
+                <div className="usage-card-grid">
+                  <span><small>{t('အရောင်းမှ သုံး')}</small><b>{fmtQty(r.sale_qty)} {r.unit}</b></span>
+                  <span><small>{t('ပျက်စီး')}</small><b>{fmtQty(r.waste_qty)}</b></span>
+                  <span><small>{t('ကွာဟ (အနုတ်)')}</small><b>{fmtQty(r.shortage_qty)}</b></span>
+                  <span><small>{t('ပိုလျှံ')}</small><b>{fmtQty(r.surplus_qty)}</b></span>
+                  <span className="wide"><small>{t('ကုန်ကျ')}</small><b>{money(r.loss_cost)}</b></span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="table-wrap only-wide">
             <table className="table">
               <thead>
                 <tr>
@@ -116,6 +134,7 @@ export default function Analytics({ showToast, go }) {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 

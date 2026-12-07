@@ -703,10 +703,25 @@
 }
 
 
-/* ---------------- Simple list pages (Suppliers, Inventory) ---------------- */
-.toolbar-row { align-items: center; row-gap: 10px; }
+/* ============================================================
+   Shared page toolbar — every list screen renders PageToolbar
+   (ui.jsx) with these classes: one row of search · filters ·
+   actions; overflow wraps to a second row instead of squashing.
+   ============================================================ */
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.toolbar-search-field { flex: 1 1 260px; min-width: 0; max-width: 420px; }
+.toolbar-search-field > .search-box { height: 40px; }
 .toolbar-row > .search-box { flex: 1 1 260px; min-width: 0; max-width: 420px; }
-.toolbar-meta { flex: 0 0 auto; margin-left: auto; align-items: center; row-gap: 8px; }
+.toolbar-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
+.toolbar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.toolbar-row > .date-range,
+.toolbar-row > .seg,
+.toolbar-row > .chips { flex: 0 1 auto; min-width: 0; }
 .check-line {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 7px 12px 7px 10px;
@@ -723,16 +738,12 @@
 .check-line input { width: 18px; height: 18px; margin: 0; accent-color: #06b6d4; }
 .check-line:has(input:checked) { border-color: color-mix(in srgb, #06b6d4 55%, var(--line)); background: color-mix(in srgb, #06b6d4 8%, var(--surface)); }
 @media (max-width: 720px) {
-  .toolbar-row > .search-box, .toolbar-row > .search-toggle { flex: 1 1 auto; }
-  .toolbar-meta { width: 100%; margin-left: 0; justify-content: flex-start; }
-  .check-line { padding: 8px 12px 8px 10px; }
-}
-
-.toolbar-row > .toolbar-search-field { flex: 1 1 260px; min-width: 0; max-width: 420px; }
-.toolbar-search-field > .search-box { height: 40px; }
-@media (max-width: 720px) {
-  .toolbar-row > .toolbar-search-field { flex: 1 1 100%; max-width: none; }
-  .toolbar-search-field > .search-toggle { width: 100%; }
+  .toolbar-row { gap: 8px; row-gap: 8px; }
+  .toolbar-search-field { flex: 0 0 auto; }
+  .toolbar-search-field > .search-toggle { width: 44px; height: 44px; }
+  .toolbar-meta { flex: 1 1 auto; width: auto; }
+  .toolbar-end { margin-left: auto; }
+  .check-line { padding: 0 12px; height: 44px; }
 }
 /* ---------------- Purchase order / receipt cards (phone-first) ---------------- */
 .po-cards { display: grid; gap: 10px; }
@@ -867,15 +878,7 @@
 .po-note { font-family: inherit; font-size: 12.5px; margin-top: 6px; }
 .line-name .muted.small { display: block; margin-top: 3px; font-size: 12px; }
 .line-inputs .field > span { text-transform: none; }
-/* ---------------- Phone: search toggle sits inline with filter chips ---------------- */
-@media (max-width: 720px) {
-  .toolbar-row > .toolbar-search-field { flex: 0 0 auto; }
-  .toolbar-search-field > .search-toggle { width: 44px; height: 44px; }
-  .toolbar-meta { width: auto; flex: 1 1 auto; margin-left: 0; justify-content: flex-start; }
-  .toolbar-row { row-gap: 8px; column-gap: 8px; }
-  .check-line { padding: 0 12px; height: 44px; }
-  .toolbar-meta .badge { min-height: 32px; display: inline-flex; align-items: center; }
-}
+.toolbar-meta .badge { min-height: 32px; display: inline-flex; align-items: center; }
 /* ---------------- Tables: keep headers on one line, allow comfortable scroll ---------------- */
 .table th { white-space: nowrap; }
 .table td .link-btn { white-space: nowrap; }
@@ -886,4 +889,39 @@
 @media (max-width: 620px) {
   .modal-foot .btn { white-space: nowrap; flex: 0 1 auto; min-height: 44px; }
   .modal-foot .foot-total { flex: 1 1 100%; }
+}
+
+/* ---------------- Analytics: usage cards on phones ---------------- */
+.only-narrow { display: none; }
+@media (max-width: 760px) {
+  .only-narrow { display: grid; }
+}
+.usage-cards { gap: 10px; }
+.usage-card {
+  display: grid; gap: 8px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 2px 0 var(--line);
+}
+.usage-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.usage-card-head strong { font-size: 14px; }
+.usage-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+.usage-card-grid span { display: grid; gap: 1px; min-width: 0; }
+.usage-card-grid span.wide { grid-column: 1 / -1; }
+.usage-card-grid small { font-size: 11.5px; color: var(--muted-ink, var(--ink-3)); }
+.usage-card-grid b { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+
+/* ---------------- Panels: never overflow on narrow screens ---------------- */
+.stack { min-width: 0; }
+.stack > .panel { min-width: 0; }
+.two-col { min-width: 0; }
+.two-col > .panel { min-width: 0; }
+.stats-grid { min-width: 0; }
+@media (max-width: 760px) {
+  .two-col { grid-template-columns: minmax(0, 1fr); }
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .panel { padding: 14px; }
+  .panel-head { flex-wrap: wrap; gap: 6px 10px; }
 }

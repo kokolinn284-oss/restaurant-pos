@@ -8,8 +8,9 @@ const WEBSITE = 'https://www.alinnthit.com';
 const EMAIL = 'alinnthitservice@gmail.com';
 
 export function AlinnThitPromo({ onClose }) {
-  const { isEn } = useI18n();
-  const L = (my, en) => (isEn ? en : my);
+  const { isEn, isZh } = useI18n();
+  // zh falls back to English so Chinese readers never see raw Burmese.
+  const L = (my, en) => (isEn || isZh ? en : my);
   // the poster is dense, so on a phone it is shown complete but small — tapping
   // it opens the same artwork large enough to actually read
   const [posterOpen, setPosterOpen] = useState(false);

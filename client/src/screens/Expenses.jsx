@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, money, today } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, SearchBox, AddableSelect, DateRangeField } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, PageToolbar, AddableSelect, DateRangeField } from '../components/ui.jsx';
 import { downloadCsv } from '../csv.js';
 
 const CATS = ['ပစ္စည်းဝယ်ခြင်း', 'လစာ', 'ဆိုင်ငှားခ', 'မီတာ/ရေ', 'ပြင်ဆင်မှု', 'သယ်ယူပို့ဆောင်ခ', 'အခြား'];
@@ -95,33 +95,23 @@ export default function Expenses({ staff, reload, showToast }) {
         </div>
       </div>
 
-      <div className="data-toolbar-wrapper">
-        <div className="data-toolbar single-row">
-          <div className="toolbar-search-group">
-            <SearchBox
-              value={q}
-              onChange={setQ}
-              onSubmit={load}
-              placeholder={t('ပေးချေသူ / မှတ်ချက် ရှာရန်…')}
-            />
-            <button className="btn ghost icon-text toolbar-filter-btn toolbar-search-submit" onClick={load}
-              aria-label={t('ရှာမည်')} title={t('ရှာမည်')}>
-              <Icon name="search" size={15} />
-              <span className="hide-mobile">{t('ရှာမည်')}</span>
-            </button>
+      <PageToolbar
+        search={q}
+        onSearch={setQ}
+        onSubmit={load}
+        placeholder={t('ပေးချေသူ / မှတ်ချက် ရှာရန်…')}
+        end={
+          <div className="category-select-wrapper toolbar-select">
+            <Icon name="tag" size={15} />
+            <select value={category} onChange={e => setCategory(e.target.value)} aria-label={t('အမျိုးအစား')}>
+              <option value="">{t('အားလုံး')}</option>
+              {catOptions.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
           </div>
-          <DateRangeField from={from} to={to} onFrom={setFrom} onTo={setTo} />
-          <div className="toolbar-end">
-            <div className="category-select-wrapper toolbar-select">
-              <Icon name="tag" size={15} />
-              <select value={category} onChange={e => setCategory(e.target.value)} aria-label={t('အမျိုးအစား')}>
-                <option value="">{t('အားလုံး')}</option>
-                {catOptions.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-          </div>
-        </div>
-      </div>
+        }
+      >
+        <DateRangeField from={from} to={to} onFrom={setFrom} onTo={setTo} />
+      </PageToolbar>
 
       <div className="stat-grid compact">
         <div className="stat-card rose">

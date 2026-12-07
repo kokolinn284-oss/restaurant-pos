@@ -39,7 +39,7 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
   };
 
   const delTable = async (tb) => {
-    if (!window.confirm(`${tb.name} ${t('ဖျက်မှာ သေချာပါသလဲ?')}`)) return;
+    if (!window.confirm(`${t('ဖျက်မှာ သေချာပါသလား?')} ${tb.name}`)) return;
     try {
       await api(`/tables/${tb.id}`, { method: 'DELETE' });
       await reload();

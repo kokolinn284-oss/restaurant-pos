@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, money, today } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, SearchBox, DateRangeField } from '../components/ui.jsx';
+import { Icon, Modal, PageToolbar, DateRangeField } from '../components/ui.jsx';
 import { Chip3D, QuerySheet, SheetOption } from '../components/datapos.jsx';
 import { Pagination } from '../components/DataTableToolbar.jsx';
 import Receipt from '../components/Receipt.jsx';
@@ -119,27 +119,12 @@ export default function DailySales({ data, staff, showToast }) {
         </div>
       </div>
 
-      <div className="data-toolbar-wrapper">
-        <div className="data-toolbar single-row">
-          <div className="toolbar-search-group qbar-search">
-            <SearchBox
-              value={q}
-              onChange={setQ}
-              onSubmit={runSearch}
-              placeholder={t('Order နံပါတ် / စားပွဲ / ဖောက်သည် ရှာရန်…')}
-              className="capsule"
-            />
-          </div>
-
-          <DateRangeField from={from} to={to} onFrom={setFrom} onTo={setTo} />
-
-          <Chip3D
-            tone="filter"
-            icon="filter"
-            label={statusOptions.find(o => o.value === status)?.label}
-            onClick={() => setStatusSheet(true)}
-            title={t('အခြေအနေ')}
-          />
+      <PageToolbar
+        search={q}
+        onSearch={setQ}
+        onSubmit={runSearch}
+        placeholder={t('Order နံပါတ် / စားပွဲ / ဖောက်သည် ရှာရန်…')}
+        end={
           <Chip3D
             tone="excel"
             icon="download"
@@ -148,8 +133,17 @@ export default function DailySales({ data, staff, showToast }) {
             title="CSV"
             className={history.length ? '' : 'disabled'}
           />
-        </div>
-      </div>
+        }
+      >
+        <DateRangeField from={from} to={to} onFrom={setFrom} onTo={setTo} />
+        <Chip3D
+          tone="filter"
+          icon="filter"
+          label={statusOptions.find(o => o.value === status)?.label}
+          onClick={() => setStatusSheet(true)}
+          title={t('အခြေအနေ')}
+        />
+      </PageToolbar>
 
       {statusSheet && (
         <QuerySheet

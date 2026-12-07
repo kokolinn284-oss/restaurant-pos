@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money, PAY_METHODS_FALLBACK } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, SearchBox } from '../components/ui.jsx';
+import { Icon, Modal, Field, PageToolbar } from '../components/ui.jsx';
 
 const TIER_KEY = { normal: 'ပုံမှန်', silver: 'ငွေရောင်', gold: 'ရွှေရောင်' };
 const TIER_ORDER = ['gold', 'silver', 'normal'];
@@ -149,12 +149,7 @@ export default function Members({ data, staff, reload, showToast }) {
 
       {tab === 'members' && (
         <>
-          <div className="toolbar member-toolbar">
-            <SearchBox
-              value={q}
-              onChange={setQ}
-              placeholder={t('အမည် / ဖုန်း ရှာရန်…')}
-            />
+          <PageToolbar search={q} onSearch={setQ} placeholder={t('အမည် / ဖုန်း ရှာရန်…')}>
             <div className="chips member-tier-chips" role="group" aria-label={t('အဆင့်')}>
               <button className={`chip ${tier === 'all' ? 'on' : ''}`} onClick={() => setTier('all')}>
                 {t('အားလုံး')}
@@ -165,7 +160,7 @@ export default function Members({ data, staff, reload, showToast }) {
                 </button>
               ))}
             </div>
-          </div>
+          </PageToolbar>
 
           {list.length === 0 ? (
             <div className="empty member-empty">
