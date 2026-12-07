@@ -43,7 +43,7 @@ export function DataTableToolbar({
   activeFilterCount = 0,
 }) {
   const { t } = useI18n();
-  const narrow = useMediaQuery('(max-width: 979px)');
+  const narrow = useMediaQuery('(max-width: 1180px)');
   const [sheet, setSheet] = useState(null); // 'category' | 'sort' | 'advanced' | 'more'
   const [importModal, setImportModal] = useState(false);
 
@@ -370,6 +370,7 @@ export function DataTableToolbar({
       <div className="data-toolbar qbar">
         <div className="toolbar-search-group qbar-search">
           <SearchBox value={search} onChange={setSearch} placeholder={t('အမြန် ရှာဖွေပါ...')} className="capsule" />
+          {!narrow && <span className="qbar-search-fill" aria-hidden="true" />}
         </div>
 
         {narrow ? (

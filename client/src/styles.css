@@ -8075,3 +8075,34 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   .nav-cap { margin-bottom: 1px; }
   .brand { height: 32px; flex: 0 0 32px; }
 }
+
+/* ============================================================
+   QUERY BAR POLISH — calm search field, one tactile cluster
+   ============================================================ */
+
+/* wide: field keeps a comfortable width, chips form one cluster on the right */
+@media (min-width: 1181px) {
+  .data-toolbar.qbar .qbar-search { gap: 0; }
+  .data-toolbar.qbar .qbar-search-fill { display: block; flex: 1 1 16px; min-width: 16px; height: 1px; }
+  .data-toolbar.qbar .qbar-search .search-box { flex: 0 8 360px; min-width: 180px; }
+  /* hairline between the field and the filter cluster */
+  .data-toolbar .qbar-search-fill + .dchip::before {
+    content: ''; position: absolute; left: -8px; top: 50%; width: 1px; height: 20px;
+    transform: translateY(-50%); background: var(--line); pointer-events: none;
+  }
+}
+
+/* compact cluster (tablet + tight desktops): the field simply fills its share */
+@media (min-width: 721px) and (max-width: 1180px) {
+  .data-toolbar.qbar .qbar-search-fill { display: none; }
+  .data-toolbar.qbar .qbar-search .search-box { flex: 1 1 auto; min-width: 0; }
+}
+
+/* chips sit level with the 40px field everywhere on pointer sizes */
+@media (min-width: 721px) {
+  .data-toolbar .dchip { position: relative; height: 38px; --dchip-h: 38px; }
+  .data-toolbar .dchip.icon-only { width: 38px; }
+}
+
+/* focus: the field warms a touch instead of jumping in size */
+.search-box:focus-within { background: color-mix(in srgb, var(--surface) 97%, var(--brand)); }
