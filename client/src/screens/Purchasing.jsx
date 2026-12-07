@@ -139,10 +139,8 @@ export default function Purchasing({ staff, showToast, go }) {
   return (
     <div className="stack">
       <div className="row between gap wrap page-head">
-        <div>
-          <h2>{t('အဝယ်')}</h2>
-        </div>
-        <div className="row gap">
+        <h2>{t('အဝယ်')}</h2>
+        <div className="row gap wrap page-head-actions">
           <button type="button" className="btn ghost" onClick={() => go('inventory')}>
             <Icon name="box" size={16} /> {t('ဂိုဒေါင်း')}
           </button>
@@ -157,8 +155,8 @@ export default function Purchasing({ staff, showToast, go }) {
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'orders', label: `${t('မှာယူမှုများ')} (${orders.length})` },
-            { value: 'receipts', label: t('လက်ခံမှုများ') }
+            { value: 'orders', icon: 'list', label: `${t('မှာယူမှုများ')} ${orders.length}` },
+            { value: 'receipts', icon: 'receipt', label: t('လက်ခံမှုများ') }
           ]}
         />
         {tab === 'orders' && (
@@ -181,76 +179,130 @@ export default function Purchasing({ staff, showToast, go }) {
         orders.length === 0 ? (
           <Empty text={t('မှာယူမှု မရှိသေးပါ')} />
         ) : (
-          <div className="table-wrap mt-12">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t('နံပါတ်')}</th>
-                  <th>{t('ကုန်သည်')}</th>
-                  <th>{t('ရက်စွဲ')}</th>
-                  <th>{t('အခြေအနေ')}</th>
-                  <th className="right">{t('ပမာဏ')}</th>
-                  <th>{t('လက်ခံမှု')}</th>
-                  <th className="right">{t('လုပ်ဆောင်ချက်')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.map((po) => {
-                  const pct = po.qty_total > 0 ? Math.min(100, (po.qty_received / po.qty_total) * 100) : 0;
-                  return (
-                    <tr key={po.id}>
-                      <td><strong>{po.po_no}</strong></td>
-                      <td>{po.supplier_name}</td>
-                      <td className="muted">{po.order_date}</td>
-                      <td><span className={STATUS[po.status]?.[1] || 'badge'}>{t(STATUS[po.status]?.[0] || po.status)}</span></td>
-                      <td className="right">{money(po.total)}</td>
-                      <td>
-                        <div className="bar"><i style={{ width: `${pct}%` }} /></div>
-                        <small className="muted">{fmtQty(po.qty_received)} / {fmtQty(po.qty_total)}</small>
-                      </td>
-                      <td className="right nowrap">
-                        <button type="button" className="link-btn" onClick={async () => {
-                          try { setDetail(await api(`/purchase-orders/${po.id}`)); } catch (e) { showToast(e.message); }
-                        }}>{t('ကြည့်')}</button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="po-cards mt-12">
+              {orders.map((po) => {
+                const pct = po.qty_total > 0 ? Math.min(100, (po.qty_received / po.qty_total) * 100) : 0;
+                const open = async () => {
+                  try { setDetail(await api(`/purchase-orders/${po.id}`)); } catch (e) { showToast(e.message); }
+                };
+                return (
+                  <button key={po.id} type="button" className="po-card" onClick={open}>
+                    <div className="po-card-top">
+                      <span className="po-no">{po.po_no}</span>
+                      <span className={STATUS[po.status]?.[1] || 'badge'}>{t(STATUS[po.status]?.[0] || po.status)}</span>
+                    </div>
+                    <div className="po-card-mid">
+                      <span className="po-sup">{po.supplier_name}</span>
+                      <span className="po-sum">{money(po.total)}</span>
+                    </div>
+                    <div className="po-card-bot">
+                      <div className="bar"><i style={{ width: `${pct}%` }} /></div>
+                      <small className="muted">
+                        {fmtQty(po.qty_received)}/{fmtQty(po.qty_total)} · {po.order_date}
+                      </small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="table-wrap mt-12 only-wide">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t('နံပါတ်')}</th>
+                    <th>{t('ကုန်သည်')}</th>
+                    <th>{t('ရက်စွဲ')}</th>
+                    <th>{t('အခြေအနေ')}</th>
+                    <th className="right">{t('ပမာဏ')}</th>
+                    <th>{t('လက်ခံမှု')}</th>
+                    <th className="right">{t('လုပ်ဆောင်ချက်')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((po) => {
+                    const pct = po.qty_total > 0 ? Math.min(100, (po.qty_received / po.qty_total) * 100) : 0;
+                    return (
+                      <tr key={po.id}>
+                        <td><strong>{po.po_no}</strong></td>
+                        <td>{po.supplier_name}</td>
+                        <td className="muted">{po.order_date}</td>
+                        <td><span className={STATUS[po.status]?.[1] || 'badge'}>{t(STATUS[po.status]?.[0] || po.status)}</span></td>
+                        <td className="right">{money(po.total)}</td>
+                        <td>
+                          <div className="bar"><i style={{ width: `${pct}%` }} /></div>
+                          <small className="muted">{fmtQty(po.qty_received)} / {fmtQty(po.qty_total)}</small>
+                        </td>
+                        <td className="right nowrap">
+                          <button type="button" className="link-btn" onClick={async () => {
+                            try { setDetail(await api(`/purchase-orders/${po.id}`)); } catch (e) { showToast(e.message); }
+                          }}>{t('ကြည့်')}</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )
       ) : receipts.length === 0 ? (
         <Empty text={t('လက်ခံမှု မရှိသေးပါ')} />
       ) : (
-        <div className="table-wrap mt-12">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t('GRN')}</th>
-                <th>{t('ကုန်သည်')}</th>
-                <th>{t('PO')}</th>
-                <th>{t('ငွေတောင်းခံလွှာ')}</th>
-                <th className="right">{t('ပမာဏ')}</th>
-                <th className="right">{t('ပေးချေပြီး')}</th>
-                <th>{t('အချိန်')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {receipts.map((g) => (
-                <tr key={g.id}>
-                  <td><strong>{g.grn_no}</strong></td>
-                  <td>{g.supplier_name}</td>
-                  <td className="muted">{g.po_no || '—'}</td>
-                  <td className="muted">{g.invoice_no || '—'}</td>
-                  <td className="right">{money(g.invoice_total)}</td>
-                  <td className="right">{money(g.paid_amount)}</td>
-                  <td className="muted">{g.received_at}</td>
+        <>
+          <div className="po-cards mt-12">
+            {receipts.map((g) => {
+              const due = Math.max(0, Number(g.invoice_total || 0) - Number(g.paid_amount || 0));
+              return (
+                <div key={g.id} className="po-card static">
+                  <div className="po-card-top">
+                    <span className="po-no">{g.grn_no}</span>
+                    {due > 0
+                      ? <span className="badge amber">{t('ပေးရန်')} {money(due)}</span>
+                      : <span className="badge ok">{t('ပေးချေပြီး')}</span>}
+                  </div>
+                  <div className="po-card-mid">
+                    <span className="po-sup">{g.supplier_name}</span>
+                    <span className="po-sum">{money(g.invoice_total)}</span>
+                  </div>
+                  <div className="po-card-bot">
+                    <small className="muted">
+                      {g.invoice_no || '—'} · {g.po_no || '—'} · {(g.received_at || '').slice(0, 10)}
+                    </small>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="table-wrap mt-12 only-wide">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t('GRN')}</th>
+                  <th>{t('ကုန်သည်')}</th>
+                  <th>{t('PO')}</th>
+                  <th>{t('ငွေတောင်းခံလွှာ')}</th>
+                  <th className="right">{t('ပမာဏ')}</th>
+                  <th className="right">{t('ပေးချေပြီး')}</th>
+                  <th>{t('အချိန်')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {receipts.map((g) => (
+                  <tr key={g.id}>
+                    <td><strong>{g.grn_no}</strong></td>
+                    <td>{g.supplier_name}</td>
+                    <td className="muted">{g.po_no || '—'}</td>
+                    <td className="muted">{g.invoice_no || '—'}</td>
+                    <td className="right">{money(g.invoice_total)}</td>
+                    <td className="right">{money(g.paid_amount)}</td>
+                    <td className="muted">{g.received_at}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {/* new PO */}
@@ -260,12 +312,12 @@ export default function Purchasing({ staff, showToast, go }) {
           onClose={() => setNewOpen(false)}
           wide
           footer={<>
-            <span className="muted small grow">{t('စုစုပေါင်း')}: {money(Math.round(formTotal))}</span>
+            <span className="foot-total grow">{t('စုစုပေါင်း')} <b>{money(Math.round(formTotal))}</b></span>
             <button type="button" className="btn ghost" onClick={() => setNewOpen(false)}>{t('မလုပ်တော့')}</button>
             <button type="button" className="btn" disabled={busy} onClick={submitPo}>{t('မှာယူမှု သိမ်း')}</button>
           </>}
         >
-          <div className="row gap wrap">
+          <div className="row gap wrap purchase-form-row">
             <Field label={t('ကုန်သည်')}>
               <select value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}>
                 <option value="">{t('ရွေးပါ')}</option>
@@ -277,48 +329,36 @@ export default function Purchasing({ staff, showToast, go }) {
             </Field>
           </div>
 
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t('ပစ္စည်း')}</th>
-                  <th className="right">{t('အရေအတွက်')}</th>
-                  <th className="right">{t('ယူနစ်ဈေး')}</th>
-                  <th className="right">{t('ကျသင့်')}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {form.lines.map((l, idx) => {
-                  const item = itemById.get(Number(l.item_id));
-                  return (
-                    <tr key={idx}>
-                      <td>
-                        <select value={l.item_id} onChange={(e) => setLine(idx, { item_id: e.target.value })}>
-                          <option value="">{t('ရွေးပါ')}</option>
-                          {items.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}
-                        </select>
-                      </td>
-                      <td className="right">
-                        <input type="number" step="0.001" style={{ width: 100, textAlign: 'right' }}
-                          value={l.qty} onChange={(e) => setLine(idx, { qty: e.target.value })} />
-                      </td>
-                      <td className="right">
-                        <input type="number" step="1" style={{ width: 110, textAlign: 'right' }}
-                          value={l.unit_cost} onChange={(e) => setLine(idx, { unit_cost: e.target.value })} />
-                      </td>
-                      <td className="right">{money(Math.round((Number(l.qty) || 0) * (Number(l.unit_cost) || 0)))}</td>
-                      <td className="right">
-                        <button type="button" className="icon-btn small" disabled={form.lines.length === 1}
-                          onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((_, i) => i !== idx) }))}>
-                          <Icon name="trash" size={13} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="line-list">
+            {form.lines.map((l, idx) => (
+              <div className="line-row" key={idx}>
+                <div className="line-name">
+                  <select value={l.item_id} onChange={(e) => setLine(idx, { item_id: e.target.value })}>
+                    <option value="">{t('ရွေးပါ')}</option>
+                    {items.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}
+                  </select>
+                </div>
+                <div className="line-inputs">
+                  <Field label={t('အရေအတွက်')}>
+                    <input type="number" step="0.001" inputMode="decimal"
+                      value={l.qty} onChange={(e) => setLine(idx, { qty: e.target.value })} />
+                  </Field>
+                  <Field label={t('ယူနစ်ဈေး')}>
+                    <input type="number" step="1" inputMode="numeric"
+                      value={l.unit_cost} onChange={(e) => setLine(idx, { unit_cost: e.target.value })} />
+                  </Field>
+                  <div className="line-total">
+                    <small className="muted">{t('ကျသင့်')}</small>
+                    <div>{money(Math.round((Number(l.qty) || 0) * (Number(l.unit_cost) || 0)))}</div>
+                  </div>
+                  <button type="button" className="icon-btn small" disabled={form.lines.length === 1}
+                    title={t('ဖျက်')} aria-label={t('ဖျက်')}
+                    onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((_, i) => i !== idx) }))}>
+                    <Icon name="trash" size={13} />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
           <button type="button" className="link-btn" onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, emptyLine()] }))}>
             <Icon name="plus" size={13} /> {t('လိုင်း ထပ်ထည့်')}
@@ -338,7 +378,7 @@ export default function Purchasing({ staff, showToast, go }) {
           footer={<>
             <button type="button" className="btn ghost" onClick={() => setDetail(null)}>{t('ပိတ်')}</button>
             {['draft', 'approved', 'ordered', 'partially_received'].includes(detail.status) && (
-              <button type="button" className="btn danger" onClick={() => changeStatus(detail.id, 'cancel')}>{t('ပယ်ဖျက်')}</button>
+              <button type="button" className="btn danger" onClick={() => changeStatus(detail.id, 'cancel')}>{t('အဝယ် ပယ်ဖျက်မည်')}</button>
             )}
             {detail.status === 'draft' && staff?.role === 'owner' && (
               <button type="button" className="btn" onClick={() => changeStatus(detail.id, 'approve')}>{t('အတည်ပြု')}</button>
@@ -351,43 +391,49 @@ export default function Purchasing({ staff, showToast, go }) {
             )}
           </>}
         >
-          <div className="row between gap wrap">
-            <span className={STATUS[detail.status]?.[1] || 'badge'}>{t(STATUS[detail.status]?.[0] || detail.status)}</span>
-            <span className="muted small">{t('စုစုပေါင်း')}: {money(detail.total)}</span>
+          <div className="po-summary">
+            <div>
+              <small className="muted">{t('အဝယ် စုစုပေါင်း')}</small>
+              <div className="amount po-summary-total">{money(detail.total)}</div>
+            </div>
+            <div className="po-summary-tags">
+              <span className={STATUS[detail.status]?.[1] || 'badge'}>{t(STATUS[detail.status]?.[0] || detail.status)}</span>
+              <span className="badge">{t('ရက်စွဲ')} {detail.order_date}</span>
+              {detail.expected_date && <span className="badge">{t('မျှော်မှန်း') } {detail.expected_date}</span>}
+            </div>
           </div>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t('ပစ္စည်း')}</th>
-                  <th className="right">{t('မှာယူ')}</th>
-                  <th className="right">{t('လက်ခံပြီး')}</th>
-                  <th className="right">{t('ယူနစ်ဈေး')}</th>
-                  <th className="right">{t('ကျန်ရှိ')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.items.map((l) => (
-                  <tr key={l.id}>
-                    <td><strong>{l.name}</strong> <small className="muted">({l.unit})</small></td>
-                    <td className="right">{fmtQty(l.qty)}</td>
-                    <td className="right">{fmtQty(l.received_qty)}</td>
-                    <td className="right">{money(l.unit_cost)}</td>
-                    <td className="right">{fmtQty(l.remaining_qty)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {detail.note && <p className="muted small po-note">{detail.note}</p>}
+          <div className="line-list">
+            {detail.items.map((l) => (
+              <div className="line-row" key={l.id}>
+                <div className="line-name">
+                  <strong>{l.name}</strong> <small>({l.unit})</small>
+                </div>
+                <div className="line-stats">
+                  <span><small>{t('မှာယူ')}</small><b>{fmtQty(l.qty)}</b></span>
+                  <span><small>{t('လက်ခံပြီး')}</small><b>{fmtQty(l.received_qty)}</b></span>
+                  <span><small>{t('ကျန်ရှိ')}</small><b>{fmtQty(l.remaining_qty)}</b></span>
+                  <span><small>{t('ယူနစ်ဈေး')}</small><b>{money(l.unit_cost)}</b></span>
+                </div>
+              </div>
+            ))}
           </div>
           {detail.receipts?.length > 0 && (
-            <div className="list">
-              {detail.receipts.map((r) => (
-                <div className="list-row static" key={r.id}>
-                  <div className="grow"><strong>{r.grn_no}</strong><small className="muted"> {r.received_at}</small></div>
-                  <span className="amount">{money(r.invoice_total)}</span>
-                </div>
-              ))}
-            </div>
+            <>
+              <h4>{t('လက်ခံမှုများ')}</h4>
+              <div className="list">
+                {detail.receipts.map((r) => (
+                  <div className="list-row static ledger-row" key={r.id}>
+                    <span className="ledger-dot bill" />
+                    <div className="grow">
+                      <strong>{r.grn_no}</strong>
+                      <small className="muted">{r.received_at}</small>
+                    </div>
+                    <span className="amount">{money(r.invoice_total)}</span>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </Modal>
       )}
@@ -399,46 +445,38 @@ export default function Purchasing({ staff, showToast, go }) {
           onClose={() => setReceiveOpen(false)}
           wide
           footer={<>
-            <span className="muted small grow">{t('စုစုပေါင်း')}: {money(Math.round(receiveTotal))}</span>
+            <span className="foot-total grow">{t('စုစုပေါင်း')} <b>{money(Math.round(receiveTotal))}</b></span>
             <button type="button" className="btn ghost" onClick={() => setReceiveOpen(false)}>{t('မလုပ်တော့')}</button>
             <button type="button" className="btn" disabled={busy} onClick={submitReceive}>{t('လက်ခံမှု သိမ်း')}</button>
           </>}
         >
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t('ပစ္စည်း')}</th>
-                  <th className="right">{t('ကျန်ရှိ')}</th>
-                  <th className="right">{t('လက်ခံမည်')}</th>
-                  <th className="right">{t('ယူနစ်ဈေး')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {receive.lines.map((l, idx) => (
-                  <tr key={l.po_item_id}>
-                    <td><strong>{l.name}</strong> <small className="muted">({l.unit})</small></td>
-                    <td className="right muted">{fmtQty(l.remaining)}</td>
-                    <td className="right">
-                      <input type="number" step="0.001" style={{ width: 100, textAlign: 'right' }} value={l.qty}
-                        onChange={(e) => setReceive((r) => ({
-                          ...r,
-                          lines: r.lines.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x))
-                        }))} />
-                    </td>
-                    <td className="right">
-                      <input type="number" step="1" style={{ width: 110, textAlign: 'right' }} value={l.unit_cost}
-                        onChange={(e) => setReceive((r) => ({
-                          ...r,
-                          lines: r.lines.map((x, i) => (i === idx ? { ...x, unit_cost: e.target.value } : x))
-                        }))} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="line-list">
+            {receive.lines.map((l, idx) => (
+              <div className="line-row" key={l.po_item_id}>
+                <div className="line-name">
+                  <strong>{l.name}</strong> <small>({l.unit})</small>
+                  <div className="muted small">{t('ကျန်ရှိ')} {fmtQty(l.remaining)}</div>
+                </div>
+                <div className="line-inputs">
+                  <Field label={t('လက်ခံမည်')}>
+                    <input type="number" step="0.001" inputMode="decimal" value={l.qty}
+                      onChange={(e) => setReceive((r) => ({
+                        ...r,
+                        lines: r.lines.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x))
+                      }))} />
+                  </Field>
+                  <Field label={t('ယူနစ်ဈေး')}>
+                    <input type="number" step="1" inputMode="numeric" value={l.unit_cost}
+                      onChange={(e) => setReceive((r) => ({
+                        ...r,
+                        lines: r.lines.map((x, i) => (i === idx ? { ...x, unit_cost: e.target.value } : x))
+                      }))} />
+                  </Field>
+                </div>
+              </div>
+            ))}
           </div>
-          <div className="row gap wrap">
+          <div className="row gap wrap purchase-form-row">
             <Field label={t('ငွေတောင်းခံလွှာ နံပါတ်')}>
               <input value={receive.invoice_no} onChange={(e) => setReceive({ ...receive, invoice_no: e.target.value })} />
             </Field>

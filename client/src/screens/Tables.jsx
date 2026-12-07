@@ -421,7 +421,7 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
           <Field label={t('ဧည့်သည် အမည်')}><input value={resForm.customer_name} onChange={e => setResForm({ ...resForm, customer_name: e.target.value })} /></Field>
           <div className="form-grid">
             <Field label={t('ဖုန်း')}><input value={resForm.phone} onChange={e => setResForm({ ...resForm, phone: e.target.value })} /></Field>
-            <Field label={t('အရေအတွက်')}><input type="number" value={resForm.party_size} onChange={e => setResForm({ ...resForm, party_size: e.target.value })} /></Field>
+            <Field label={t('ဧည့်သည် အရေအတွက်')}><input type="number" value={resForm.party_size} onChange={e => setResForm({ ...resForm, party_size: e.target.value })} /></Field>
           </div>
           <Field label={t('စားပွဲ')}>
             <select value={resForm.table_id} onChange={e => setResForm({ ...resForm, table_id: e.target.value })}>

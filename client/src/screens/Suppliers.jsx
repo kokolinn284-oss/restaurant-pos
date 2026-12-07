@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, SearchBox } from '../components/ui.jsx';
 
 const BLANK = { name: '', contact_person: '', phone: '', address: '', payment_terms: '', note: '' };
 
@@ -93,19 +93,22 @@ export default function Suppliers({ staff, showToast, go }) {
         </div>
       </div>
 
-      <div className="row between gap wrap">
-        <div className="search">
-          <Icon name="search" size={16} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('ကုန်သည် ရှာရန်')}
-            onKeyDown={(e) => { if (e.key === 'Enter') load(); }} />
-          <button type="button" className="link-btn" onClick={load}>{t('ရှာ')}</button>
+      <div className="row between gap wrap toolbar-row">
+        <div className="toolbar-search-field">
+          <SearchBox
+            value={q}
+            onChange={setQ}
+            onSubmit={load}
+            placeholder={t('ကုန်သည် ရှာရန်')}
+            className="grow"
+          />
         </div>
-        <div className="row gap wrap">
+        <div className="row gap wrap toolbar-meta">
           <span className="badge amber">{t('ပေးရန်')} {money(totals.payable)}</span>
           {totals.advance < 0 && <span className="badge">{t('ကြိုပေးထား')} {money(-totals.advance)}</span>}
-          <label className="row gap small">
+          <label className="check-line">
             <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
-            {t('ပိတ်ထားသူများ ပါ')}
+            <span>{t('ပိတ်ထားသူများ ပါ')}</span>
           </label>
         </div>
       </div>
@@ -113,7 +116,35 @@ export default function Suppliers({ staff, showToast, go }) {
       {rows.length === 0 ? (
         <Empty text={t('ကုန်သည် မရှိသေးပါ')} />
       ) : (
-        <div className="table-wrap">
+        <>
+        <div className="sup-cards">
+          {rows.map((r) => (
+            <div key={r.id} className={`sup-card ${r.active ? '' : 'off'}`}>
+              <div className="sup-card-top">
+                <span className="sup-name">{r.name}</span>
+                {r.balance > 0 && <span className="badge amber">{money(r.balance)}</span>}
+                {!r.active && <span className="badge mini">{t('ပိတ်ထား')}</span>}
+              </div>
+              <div className="sup-card-meta">
+                <span>{[r.contact_person, r.phone].filter(Boolean).join(' · ') || '—'}</span>
+                {r.payment_terms && <span className="sup-terms">{r.payment_terms}</span>}
+              </div>
+              <div className="sup-card-foot">
+                <span className="muted small">{t('မှာယူမှု')} {r.po_count || 0}</span>
+                <div className="row gap tight">
+                  <button type="button" className="link-btn" onClick={() => openDetail(r.id)}>{t('ကြည့်')}</button>
+                  <button type="button" className="link-btn" onClick={() => setEdit({ ...r })}>{t('ပြင်')}</button>
+                  {staff?.role === 'owner' && (
+                    <button type="button" className="link-btn" onClick={() => toggleActive(r)}>
+                      {r.active ? t('ကုန်သည် ပိတ်မည်') : t('ပြန်ဖွင့်')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="table-wrap only-wide">
           <table className="table">
             <thead>
               <tr>
@@ -147,7 +178,7 @@ export default function Suppliers({ staff, showToast, go }) {
                     <button type="button" className="link-btn" onClick={() => setEdit({ ...r })}>{t('ပြင်')}</button>
                     {staff?.role === 'owner' && (
                       <button type="button" className="link-btn" onClick={() => toggleActive(r)}>
-                        {r.active ? t('ပိတ်') : t('ပြန်ဖွင့်')}
+                        {r.active ? t('ကုန်သည် ပိတ်မည်') : t('ပြန်ဖွင့်')}
                       </button>
                     )}
                   </td>
@@ -156,6 +187,7 @@ export default function Suppliers({ staff, showToast, go }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {/* create / edit */}
@@ -203,37 +235,50 @@ export default function Suppliers({ staff, showToast, go }) {
           wide
           footer={<>
             <button type="button" className="btn ghost" onClick={() => setDetail(null)}>{t('ပိတ်')}</button>
-            <button type="button" className="btn" onClick={() => setEdit({ ...detail })}>{t('ပြင်')}</button>
-            <button type="button" className="btn"
-              onClick={() => setPay({ supplier_id: detail.id, amount: String(Math.max(0, detail.balance) || ''), method: 'cash', note: '' })}>
-              {t('ငွေချေ')}
+            <button type="button" className="btn ghost" onClick={() => setEdit({ ...detail })}>
+              <Icon name="edit" size={15} /> {t('ပြင်')}
             </button>
+            {Number(detail.balance) > 0 && (
+              <button type="button" className="btn"
+                onClick={() => setPay({ supplier_id: detail.id, amount: String(Math.max(0, detail.balance) || ''), method: 'cash', note: '' })}>
+                <Icon name="cash" size={15} /> {t('ငွေချေ')}
+              </button>
+            )}
           </>}
         >
-          <div className="row between gap wrap">
+          <div className="sup-summary">
             <div>
               <small className="muted">{t('လက်ကျန် အကြွေး')}</small>
-              <div className="amount" style={{ fontSize: 22 }}>{money(detail.balance)}</div>
+              <div className={`amount sup-balance ${Number(detail.balance) > 0 ? 'due' : 'clear'}`}>
+                {money(detail.balance)}
+              </div>
             </div>
-            <div className="muted small">
-              {[detail.phone, detail.address].filter(Boolean).join(' · ') || '—'}
-              {detail.payment_terms ? ` · ${detail.payment_terms}` : ''}
+            <div className="sup-tags">
+              {detail.contact_person && <span className="badge">{detail.contact_person}</span>}
+              {detail.phone && <span className="badge"><Icon name="phone" size={11} /> {detail.phone}</span>}
+              {detail.payment_terms && <span className="badge">{detail.payment_terms}</span>}
             </div>
           </div>
+          {detail.address && <p className="muted small sup-address">{detail.address}</p>}
 
           <h4>{t('ငွေစာရင်း')}</h4>
           {detail.ledger?.length ? (
-            <div className="list">
-              {detail.ledger.map((l) => (
-                <div className="list-row static" key={l.id}>
-                  <div className="grow">
-                    <strong>{l.entry_type === 'payment' ? t('ငွေချေ') : t('ကုန်ပစ္စည်း လက်ခံ')}</strong>
-                    <small className="muted"> {String(l.created_at || '').slice(0, 16)} {l.method ? `· ${l.method}` : ''}</small>
-                    {l.note && <small className="muted"> · {l.note}</small>}
+            <div className="list ledger-list">
+              {detail.ledger.map((l) => {
+                const isPay = l.entry_type === 'payment';
+                return (
+                  <div className="list-row static ledger-row" key={l.id}>
+                    <span className={`ledger-dot ${isPay ? 'pay' : 'bill'}`} />
+                    <div className="grow">
+                      <strong>{isPay ? t('ငွေချေ') : t('ကုန်ပစ္စည်း လက်ခံ')}</strong>
+                      <small className="muted">
+                        {[String(l.created_at || '').slice(0, 16), l.method, l.note].filter(Boolean).join(' · ')}
+                      </small>
+                    </div>
+                    <span className={`amount ${isPay ? 'paid' : ''}`}>{money(l.amount)}</span>
                   </div>
-                  <span className="amount">{money(l.amount)}</span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : <Empty text={t('ငွေစာရင်း မရှိသေးပါ')} />}
 
@@ -242,10 +287,13 @@ export default function Suppliers({ staff, showToast, go }) {
               <h4>{t('နောက်ဆုံး လက်ခံမှုများ')}</h4>
               <div className="list">
                 {detail.receipts.map((g) => (
-                  <div className="list-row static" key={g.id}>
+                  <div className="list-row static ledger-row" key={g.id}>
+                    <span className="ledger-dot bill" />
                     <div className="grow">
                       <strong>{g.grn_no}</strong>
-                      <small className="muted"> {g.po_no || ''} {String(g.received_at || '').slice(0, 16)}</small>
+                      <small className="muted">
+                        {[g.po_no, String(g.received_at || '').slice(0, 16)].filter(Boolean).join(' · ')}
+                      </small>
                     </div>
                     <span className="amount">{money(g.invoice_total)}</span>
                   </div>
