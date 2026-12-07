@@ -58,7 +58,6 @@ export default function PaymentMethods({ staff, showToast }) {
       <div className="page-head inline">
         <div>
           <h2>{t('ငွေပေးချေမှု အမျိုးအစား')}</h2>
-          <p className="muted small">{t('ငွေချေနည်းလမ်းများ ကြိုတင်သတ်မှတ်ပြီး ငွေရှင်းချိန်တွင် ရွေးသုံးနိုင်သည်')}</p>
         </div>
         {canManage && (
           <div className="row gap">

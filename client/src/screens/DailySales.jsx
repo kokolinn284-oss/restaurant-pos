@@ -116,7 +116,6 @@ export default function DailySales({ data, staff, showToast }) {
       <div className="page-head inline">
         <div>
           <h2>{t('နေ့စဉ် အရောင်းစာရင်း')}</h2>
-          <p className="muted small">{t('ရက်စွဲအလိုက် ရှင်းပြီး ဘီလ်များနှင့် ဘောက်ချာများ')}</p>
         </div>
       </div>
 

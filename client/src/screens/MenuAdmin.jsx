@@ -875,9 +875,6 @@ export default function MenuAdmin({ data, reload, showToast }) {
           <div className="page-head mb-0">
             <div>
               <h3>{t('ဟင်းပွဲ အမျိုးအစားများ (Type / Categories)')}</h3>
-              <p className="muted small">
-                {t('အစားအသောက် အမျိုးအစားများ စီမံခြင်းနှင့် ပြသမည့် ဦးစားပေး အစီအစဉ်များ သတ်မှတ်ခြင်း')}
-              </p>
             </div>
           </div>
 

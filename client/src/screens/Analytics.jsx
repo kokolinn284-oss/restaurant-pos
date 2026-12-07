@@ -31,10 +31,6 @@ export default function Analytics({ showToast, go }) {
       <div className="row between gap wrap page-head">
         <div>
           <h2>{t('ခွဲခြမ်းစိတ်ဖြာ')}</h2>
-          <p className="muted small">
-            {t('ငွေရှင်း ကုန်ကျစရိတ်၊ ကွာဟမှု၊ ကုန်သည် စွမ်းဆောင်ရည် နှင့် သက်တမ်း')}
-            {data?.since ? ` · ${data.since} → ${t('ယနေ့')}` : ''}
-          </p>
         </div>
         <div className="chips">
           {RANGES.map((d) => (

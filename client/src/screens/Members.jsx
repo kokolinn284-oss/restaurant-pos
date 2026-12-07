@@ -114,7 +114,6 @@ export default function Members({ data, staff, reload, showToast }) {
       <div className="page-head inline">
         <div>
           <h2>{t('အဖွဲ့ဝင်')}</h2>
-          <p className="muted small">{t('အဖွဲ့ဝင်များ၊ အမှတ်များနှင့် အကြွေးများ စီမံခန့်ခွဲမှု')}</p>
         </div>
         <div className="row gap">
           <button className="btn" onClick={() => setAddOpen(true)}>

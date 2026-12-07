@@ -84,7 +84,6 @@ export default function Expenses({ staff, reload, showToast }) {
       <div className="page-head inline">
         <div>
           <h2>{t('အသုံးစရိတ်')}</h2>
-          <p className="muted small">{t('ဆိုင်မှ ထွက်ငွေ — ပစ္စည်းဝယ်၊ လစာ၊ ငှားခ စသည်ဖြင့် မှတ်တမ်းတင်ပါ')}</p>
         </div>
         <div className="row gap">
           <button className="btn ghost" onClick={exportCsv} disabled={!data.rows.length}>

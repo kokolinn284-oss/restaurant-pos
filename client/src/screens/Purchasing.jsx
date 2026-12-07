@@ -141,7 +141,6 @@ export default function Purchasing({ staff, showToast, go }) {
       <div className="row between gap wrap page-head">
         <div>
           <h2>{t('အဝယ်')}</h2>
-          <p className="muted small">{t('ကုန်သည်ထံမှ မှာယူမှု၊ ကုန်ပစ္စည်း လက်ခံမှု နှင့် ကုန်သည်အကြွေး')}</p>
         </div>
         <div className="row gap">
           <button type="button" className="btn ghost" onClick={() => go('inventory')}>

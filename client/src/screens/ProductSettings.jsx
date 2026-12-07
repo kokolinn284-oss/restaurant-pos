@@ -104,7 +104,6 @@ export default function ProductSettings({ showToast }) {
       <div className="page-head">
         <div>
           <h2>{t('ကုန်ပစ္စည်း သတ်မှတ်ချက်')}</h2>
-          <p className="muted small">{t('ပစ္စည်း အမျိုးအစားနှင့် ယူနစ်များကို ဤနေရာတွင် စီမံပါ')}</p>
         </div>
       </div>
 

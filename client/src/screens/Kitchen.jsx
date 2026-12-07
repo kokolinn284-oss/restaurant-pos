@@ -89,11 +89,6 @@ export default function Kitchen({ data, reload, showToast }) {
       <div className="page-head">
         <div>
           <h2>{stationName}</h2>
-          <p className="muted small">{bar
-            ? t('ဘား · ဖျော်ရန် စောင့်နေသော ပစ္စည်းများ · အလိုအလျောက် refresh ဖြစ်သည်')
-            : station === 'kitchen'
-              ? t('ချက်ရန် စောင့်နေသော ဟင်းများ · အလိုအလျောက် refresh ဖြစ်သည်')
-              : t('ဤဌာနအတွက် စောင့်နေသော ပစ္စည်းများ · အလိုအလျောက် refresh ဖြစ်သည်')}</p>
         </div>
         <div className="row gap">
           <span className="conn"><i className="dot ok" /> {rows.length} {t('ချက်နေသည်')}</span>

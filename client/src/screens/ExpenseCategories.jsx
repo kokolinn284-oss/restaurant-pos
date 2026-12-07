@@ -58,7 +58,6 @@ export default function ExpenseCategories({ staff, showToast }) {
       <div className="page-head inline">
         <div>
           <h2>{t('အသုံးစရိတ် အမျိုးအစား')}</h2>
-          <p className="muted small">{t('အမျိုးအစားအလိုက် စုစုပေါင်း၊ အသုံးပြုမှုနှင့် စီမံခန့်ခွဲမှု')}</p>
         </div>
         {canManage && (
           <div className="row gap">

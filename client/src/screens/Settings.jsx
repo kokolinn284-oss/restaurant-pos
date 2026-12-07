@@ -89,7 +89,6 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
       <div className="page-head inline">
         <div>
           <h2>{t(page.title)}</h2>
-          <p className="muted small">{t(page.subtitle)}</p>
         </div>
         <div className="row gap">
           {section === 'shop' && <button className="btn" onClick={saveSettings}>{t('သိမ်းမည်')}</button>}

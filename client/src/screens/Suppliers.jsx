@@ -82,7 +82,6 @@ export default function Suppliers({ staff, showToast, go }) {
       <div className="row between gap wrap page-head">
         <div>
           <h2>{t('ကုန်သည်')}</h2>
-          <p className="muted small">{t('ကုန်သည်များ၊ ကုန်သည်အကြွေး နှင့် ငွေချေမှု မှတ်တမ်း')}</p>
         </div>
         <div className="row gap wrap">
           <button type="button" className="btn ghost" onClick={() => go('purchasing')}>

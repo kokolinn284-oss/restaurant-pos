@@ -110,7 +110,6 @@ export default function Dashboard({ data, go }) {
             <span className="date-badge">{sum?.date || today()}</span>
           </div>
           <h2 className="dash-title">{t('ဒက်ရှ်ဘုတ်')}</h2>
-          <p className="muted small">{t('ဆိုင်တွင်း လုပ်ငန်းဆောင်တာနှင့် အရောင်းအကျဉ်း')}</p>
         </div>
 
         <div className="dash-head-actions">

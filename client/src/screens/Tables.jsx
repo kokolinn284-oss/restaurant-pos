@@ -156,7 +156,6 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
       <div className="page-head">
         <div>
           <h2>{t('စားပွဲ & အရောင်း')}</h2>
-          <p className="muted small">{t('စားပွဲရွေးချယ်ပြီး အရောင်းစတင်ပါ')}</p>
         </div>
         <div className="row gap">
           <button className="btn amber" onClick={() => newOrder('takeaway')}><Icon name="cart" size={17} /> {t('ပါဆယ်')}</button>

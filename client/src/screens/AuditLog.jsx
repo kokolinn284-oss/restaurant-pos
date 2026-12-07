@@ -80,7 +80,6 @@ export default function AuditLog({ showToast }) {
       <div className="page-head">
         <div>
           <h2>{t('မှတ်တမ်း (Audit Log)')}</h2>
-          <p className="muted small">{t('ဟင်းပယ်ဖျက်၊ အရေအတွက်လျှော့၊ ဈေးပြင်ရန်ကြိုးစား၊ ဘောက်ချာပယ်ဖျက် — ဘယ်သူ ဘယ်အချိန် လုပ်ခဲ့လဲ')}</p>
         </div>
         <div className="row gap wrap">
           <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w180" aria-label={t('မှ')} />

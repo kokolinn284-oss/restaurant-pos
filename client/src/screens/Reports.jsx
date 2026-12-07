@@ -88,7 +88,6 @@ export default function Reports({ showToast }) {
       <div className="page-head">
         <div>
           <h2>{t('အရောင်း အစီရင်ခံစာ')}</h2>
-          <p className="muted small">{t('နေ့စဉ် အရောင်း၊ ငွေပေးချေမှုနှင့် ဆိုင်ဖွင့်/ပိတ် ငွေရှင်းချက်')}</p>
         </div>
         <input type="date" value={date} onChange={e => setDate(e.target.value)} className="w180" />
       </div>
