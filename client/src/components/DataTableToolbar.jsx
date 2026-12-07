@@ -22,18 +22,18 @@ export function DataTableToolbar({
   advancedFilters,
   setAdvancedFilters,
   filterOptions = {},
-  sortField,
-  setSortField,
-  sortOrder,
-  setSortOrder,
+  sortField = '',
+  setSortField = () => {},
+  sortOrder = 'desc',
+  setSortOrder = () => {},
   sortOptions = [],
   viewMode,
   setViewMode,
   selectedCount = 0,
   totalCount = 0,
   filteredCount = 0,
-  onSelectAll,
-  onDeselectAll,
+  onSelectAll = () => {},
+  onDeselectAll = () => {},
   allSelected = false,
   bulkActions = [],
   onExportExcel,
@@ -41,6 +41,8 @@ export function DataTableToolbar({
   sampleTemplate,
   primaryAction,
   activeFilterCount = 0,
+  toolbarStart = null,
+  toolbarEnd = null,
 }) {
   const { t } = useI18n();
   const narrow = useMediaQuery('(max-width: 1180px)');
@@ -155,7 +157,7 @@ export function DataTableToolbar({
       tone="filter"
       icon="filter"
       onClose={closeSheet}
-      onReset={() => { setSearch(''); setAdvancedFilters({}); }}
+      onReset={() => { if (setSearch) setSearch(''); if (setAdvancedFilters) setAdvancedFilters({}); }}
       onApply={closeSheet}
       dirty
     >
@@ -314,16 +316,17 @@ export function DataTableToolbar({
     />
   );
 
+  const currentCategory = categoryFilter?.options?.find((c) => String(c.id) === String(categoryFilter.value));
   const categoryChip = categoryFilter && !narrow && (
     <Chip3D
       tone="filter"
       icon="tag"
-      label={`${t('အမျိုးအစား')}${categoryFilter.value !== 'all' && categoryFilter.value !== '' && categoryFilter.options ? ` · ${t(categoryFilter.options.find(c => c.id === categoryFilter.value)?.name || '')}` : ''}`}
+      label={currentCategory ? t(currentCategory.label ?? currentCategory.name) : t('အမျိုးအစား')}
+      selected={!!currentCategory}
       onClick={() => setSheet('category')}
       title={t('အမျိုးအစား ရွေးချယ်ရန်')}
     />
   );
-
   const sortChip = sortOptions.length > 0 && !narrow && (
     <Chip3D
       tone="sort"
@@ -368,6 +371,7 @@ export function DataTableToolbar({
   return (
     <div className="data-toolbar-wrapper">
       <div className="data-toolbar qbar">
+        {toolbarStart && <span className="qbar-start">{toolbarStart}</span>}
         <div className="toolbar-search-group qbar-search">
           <SearchBox value={search} onChange={setSearch} placeholder={t('အမြန် ရှာဖွေပါ...')} className="capsule" />
           {!narrow && <span className="qbar-search-fill" aria-hidden="true" />}
@@ -393,6 +397,7 @@ export function DataTableToolbar({
             {moreChip}
           </>
         )}
+        {toolbarEnd && <span className="qbar-end">{toolbarEnd}</span>}
       </div>
 
       {sheet === 'category' && categorySheet}

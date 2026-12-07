@@ -318,32 +318,6 @@ export default function Inventory({ reload, showToast, go }) {
 
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <h2>{t('ဂိုဒေါင်း')}</h2>
-        </div>
-        <div className="row gap">
-          {lowCount > 0 && <span className="badge bad">{lowCount} {t('ပြတ်တော့မည်')}</span>}
-          <button type="button" className="btn ghost" onClick={() => go('expenses')}>
-            <Icon name="cash" size={16} /> {t('အသုံးစရိတ်')}
-          </button>
-          <button type="button" className="btn ghost" onClick={() => setCountOpen(true)}>
-            <Icon name="checkSquare" size={16} /> {t('စာရင်းချိန်ညှိ')}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            data-action="add-inventory"
-            onClick={() => {
-              setEditItem(null);
-              setForm({ name: '', unit: 'ကီလို', qty: 0, reorder_level: 0, cost: 0, sku: '', category: '', supplier_id: '' });
-              setAddOpen(true);
-            }}
-          >
-            <Icon name="plus" size={16} /> {t('ပစ္စည်း')}
-          </button>
-        </div>
-      </div>
 
       {/* Enhanced DataTable Toolbar */}
       <DataTableToolbar
@@ -382,6 +356,31 @@ export default function Inventory({ reload, showToast, go }) {
         onImportExcel={handleImportExcel}
         sampleTemplate={sampleInventoryTemplate}
         activeFilterCount={activeFilterCount}
+        toolbarStart={
+          <span className="qbar-tools">
+            {lowCount > 0 && <span className="badge bad">{lowCount} {t('ပြတ်တော့မည်')}</span>}
+            <button type="button" className="btn ghost" onClick={() => go('expenses')}>
+              <Icon name="cash" size={16} /> <span className="lbl">{t('အသုံးစရိတ်')}</span>
+            </button>
+            <button type="button" className="btn ghost" onClick={() => setCountOpen(true)}>
+              <Icon name="checkSquare" size={16} /> <span className="lbl">{t('စာရင်းချိန်ညှိ')}</span>
+            </button>
+          </span>
+        }
+        primaryAction={
+          <button
+            type="button"
+            className="btn"
+            data-action="add-inventory"
+            onClick={() => {
+              setEditItem(null);
+              setForm({ name: '', unit: 'ကီလို', qty: 0, reorder_level: 0, cost: 0, sku: '', category: '', supplier_id: '' });
+              setAddOpen(true);
+            }}
+          >
+            <Icon name="plus" size={16} /> <span className="lbl">{t('ပစ္စည်း')}</span>
+          </button>
+        }
       />
 
       {sortedItems.length === 0 ? (
@@ -616,7 +615,7 @@ export default function Inventory({ reload, showToast, go }) {
         <section className="panel mt-12">
           <div className="panel-head">
             <h3>
-              <Icon name="cart" size={16} /> {t('မှာယူရန် အကြံပြုချက်')}
+              <Icon name="cart" size={16} /> <span className="lbl">{t('မှာယူရန် အကြံပြုချက်')}</span>
               <span className="muted small">
                 {' '}· {t('လာမည့်')} {suggestions.coverDays} {t('ရက် အတွက်')} · {money(suggestions.totalCost || 0)}
               </span>
@@ -656,7 +655,7 @@ export default function Inventory({ reload, showToast, go }) {
       <section className="panel mt-12">
         <div className="panel-head">
           <h3>
-            <Icon name="box" size={16} /> {t('မကြာမီ လှုပ်ရှားမှုများ')}
+            <Icon name="box" size={16} /> <span className="lbl">{t('မကြာမီ လှုပ်ရှားမှုများ')}</span>
           </h3>
         </div>
         {inv.moves.length === 0 ? (

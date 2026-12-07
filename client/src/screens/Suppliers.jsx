@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, SearchBox } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
+import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
 
 const BLANK = { name: '', contact_person: '', phone: '', address: '', payment_terms: '', note: '' };
 
@@ -10,6 +11,8 @@ export default function Suppliers({ staff, showToast, go }) {
   const [rows, setRows] = useState([]);
   const [q, setQ] = useState('');
   const [showAll, setShowAll] = useState(false);
+  const [advancedFilters, setAdvancedFilters] = useState({});
+  const activeFilterCount = advancedFilters.balance && advancedFilters.balance !== 'all' ? 1 : 0;
   const [detail, setDetail] = useState(null);
   const [edit, setEdit] = useState(null);
   const [pay, setPay] = useState(null);
@@ -18,7 +21,7 @@ export default function Suppliers({ staff, showToast, go }) {
 
   const load = async () => {
     try {
-      const res = await api(`/suppliers?all=${showAll ? 1 : 0}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+      const res = await api(`/suppliers?all=${showAll ? 1 : 0}`);
       setRows(res.suppliers || []);
     } catch (e) { showToast(e.message); }
   };
@@ -72,6 +75,22 @@ export default function Suppliers({ staff, showToast, go }) {
     } catch (e) { showToast(e.message); } finally { setBusy(false); }
   };
 
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const balance = advancedFilters.balance || 'all';
+    return rows.filter((r) => {
+      if (needle) {
+        const hay = [r.name, r.contact_person, r.phone, r.address].filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(needle)) return false;
+      }
+      const bal = Number(r.balance) || 0;
+      if (balance === 'due' && bal <= 0) return false;
+      if (balance === 'clear' && bal !== 0) return false;
+      if (balance === 'advance' && bal >= 0) return false;
+      return true;
+    });
+  }, [rows, q, advancedFilters]);
+
   const totals = useMemo(() => ({
     payable: rows.reduce((s, r) => s + Math.max(0, r.balance || 0), 0),
     advance: rows.reduce((s, r) => s + Math.min(0, r.balance || 0), 0)
@@ -79,38 +98,33 @@ export default function Suppliers({ staff, showToast, go }) {
 
   return (
     <div className="stack">
-      <div className="row between gap wrap page-head">
-        <div>
-          <h2>{t('ကုန်သည်')}</h2>
-        </div>
-        <div className="row gap wrap">
-          <button type="button" className="btn ghost" onClick={() => go('purchasing')}>
-            <Icon name="cart" size={16} /> {t('အဝယ်')}
-          </button>
+      <DataTableToolbar
+        search={q}
+        setSearch={setQ}
+        advancedFilters={advancedFilters}
+        setAdvancedFilters={setAdvancedFilters}
+        filterOptions={{
+          balance: [
+            { value: 'due', label: t('ပေးရန် ကျန်သည်') },
+            { value: 'clear', label: t('ကျေပြီး') },
+            { value: 'advance', label: t('ကြိုပေးထား') },
+          ],
+        }}
+        activeFilterCount={activeFilterCount}
+        primaryAction={
           <button type="button" className="btn" onClick={() => setEdit({ ...BLANK })}>
-            <Icon name="plus" size={16} /> {t('ကုန်သည် အသစ်')}
+            <Icon name="plus" size={16} /> <span className="lbl">{t('ကုန်သည် အသစ်')}</span>
           </button>
-        </div>
-      </div>
+        }
+      />
 
-      <div className="row between gap wrap toolbar-row">
-        <div className="toolbar-search-field">
-          <SearchBox
-            value={q}
-            onChange={setQ}
-            onSubmit={load}
-            placeholder={t('ကုန်သည် ရှာရန်')}
-            className="grow"
-          />
-        </div>
-        <div className="row gap wrap toolbar-meta">
-          <span className="badge amber">{t('ပေးရန်')} {money(totals.payable)}</span>
-          {totals.advance < 0 && <span className="badge">{t('ကြိုပေးထား')} {money(-totals.advance)}</span>}
-          <label className="check-line">
-            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
-            <span>{t('ပိတ်ထားသူများ ပါ')}</span>
-          </label>
-        </div>
+      <div className="row between gap wrap toolbar-meta mb-10">
+        <span className="badge amber">{t('ပေးရန်')} {money(totals.payable)}</span>
+        {totals.advance < 0 && <span className="badge">{t('ကြိုပေးထား')} {money(-totals.advance)}</span>}
+        <label className="check-line">
+          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+          <span>{t('ပိတ်ထားသူများ ပါ')}</span>
+        </label>
       </div>
 
       {rows.length === 0 ? (
@@ -236,12 +250,12 @@ export default function Suppliers({ staff, showToast, go }) {
           footer={<>
             <button type="button" className="btn ghost" onClick={() => setDetail(null)}>{t('ပိတ်')}</button>
             <button type="button" className="btn ghost" onClick={() => setEdit({ ...detail })}>
-              <Icon name="edit" size={15} /> {t('ပြင်')}
+              <Icon name="edit" size={16} /> <span className="lbl">{t('ပြင်')}</span>
             </button>
             {Number(detail.balance) > 0 && (
               <button type="button" className="btn"
                 onClick={() => setPay({ supplier_id: detail.id, amount: String(Math.max(0, detail.balance) || ''), method: 'cash', note: '' })}>
-                <Icon name="cash" size={15} /> {t('ငွေချေ')}
+                <Icon name="cash" size={16} /> <span className="lbl">{t('ငွေချေ')}</span>
               </button>
             )}
           </>}

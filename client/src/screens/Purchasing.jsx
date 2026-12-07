@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, Seg } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
+import { Chip3D } from '../components/datapos.jsx';
+import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
 
 const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
 const STATUS = {
@@ -17,13 +19,17 @@ const emptyLine = () => ({ item_id: '', qty: '', unit_cost: '' });
 export default function Purchasing({ staff, showToast, go }) {
   const { t } = useI18n();
   const [tab, setTab] = useState('orders');
-  const [status, setStatus] = useState('');
   const [orders, setOrders] = useState([]);
   const [receipts, setReceipts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [items, setItems] = useState([]);
   const [detail, setDetail] = useState(null);
   const [newOpen, setNewOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [advancedFilters, setAdvancedFiltersRaw] = useState({});
+  const selStatus = advancedFilters.status && advancedFilters.status !== 'all' ? advancedFilters.status : '';
+  const setAdvancedFilters = (next) => setAdvancedFiltersRaw(next || {});
+  const activeFilterCount = advancedFilters.status && advancedFilters.status !== 'all' ? 1 : 0;
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -33,7 +39,7 @@ export default function Purchasing({ staff, showToast, go }) {
   const load = async () => {
     try {
       const [po, sup, inv] = await Promise.all([
-        api(`/purchase-orders${status ? `?status=${status}` : ''}`),
+        api(`/purchase-orders${selStatus ? `?status=${selStatus}` : ''}`),
         api('/suppliers'),
         api('/inventory')
       ]);
@@ -45,8 +51,17 @@ export default function Purchasing({ staff, showToast, go }) {
   const loadReceipts = async () => {
     try { setReceipts((await api('/goods-receipts')).receipts || []); } catch (e) { showToast(e.message); }
   };
-  useEffect(() => { load(); }, [status]);
+  useEffect(() => { load(); }, [selStatus]);
   useEffect(() => { if (tab === 'receipts') loadReceipts(); }, [tab]);
+
+  /* Server-side status filter + client-side search/filters keep one row of controls. */
+  const match = (hay) => {
+    const needle = q.trim().toLowerCase();
+    if (needle && !String(hay || '').toLowerCase().includes(needle)) return false;
+      return true;
+  };
+  const visibleOrders = useMemo(() => orders.filter((po) => match(`${po.po_no} ${po.supplier_name}`)), [orders, q, advancedFilters]);
+  const visibleReceipts = useMemo(() => receipts.filter((r) => match(`${r.grn_no || ''} ${r.po_no || ''} ${r.supplier_name || ''}`)), [receipts, q, advancedFilters]);
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const supplierById = useMemo(() => new Map(suppliers.map((s) => [s.id, s])), [suppliers]);
@@ -138,50 +153,41 @@ export default function Purchasing({ staff, showToast, go }) {
 
   return (
     <div className="stack">
-      <div className="row between gap wrap page-head">
-        <h2>{t('အဝယ်')}</h2>
-        <div className="row gap wrap page-head-actions">
-          <button type="button" className="btn ghost" onClick={() => go('inventory')}>
-            <Icon name="box" size={16} /> {t('ဂိုဒေါင်း')}
-          </button>
+      <DataTableToolbar
+        search={q}
+        setSearch={setQ}
+        viewMode={tab}
+        setViewMode={(v) => setTab(v === 'table' ? 'receipts' : 'orders')}
+        advancedFilters={advancedFilters}
+        setAdvancedFilters={setAdvancedFilters}
+        filterOptions={{
+          status: ['', 'draft', 'approved', 'ordered', 'partially_received', 'received']
+            .filter(Boolean)
+            .map((s) => ({ value: s, label: t(STATUS[s][0]) })),
+        }}
+        activeFilterCount={activeFilterCount}
+        toolbarStart={
+          <Chip3D
+            tone="view"
+            icon={tab === 'orders' ? 'list' : 'receipt'}
+            label={tab === 'orders' ? `${t('မှာယူမှုများ')} ${orders.length}` : t('လက်ခံမှုများ')}
+            onClick={() => setTab(tab === 'orders' ? 'receipts' : 'orders')}
+            title={t('မှာယူမှု/လက်ခံမှု ပြောင်းရန်')}
+          />
+        }
+        primaryAction={
           <button type="button" className="btn" onClick={() => setNewOpen(true)}>
-            <Icon name="plus" size={16} /> {t('မှာယူမှု အသစ်')}
+            <Icon name="plus" size={16} /> <span className="lbl">{t('မှာယူမှု အသစ်')}</span>
           </button>
-        </div>
-      </div>
-
-      <div className="row between gap wrap">
-        <Seg
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'orders', icon: 'list', label: `${t('မှာယူမှုများ')} ${orders.length}` },
-            { value: 'receipts', icon: 'receipt', label: t('လက်ခံမှုများ') }
-          ]}
-        />
-        {tab === 'orders' && (
-          <div className="chips">
-            {['', 'draft', 'approved', 'ordered', 'partially_received', 'received'].map((s) => (
-              <button
-                key={s || 'all'}
-                type="button"
-                className={`chip ${status === s ? 'on' : ''}`}
-                onClick={() => setStatus(s)}
-              >
-                {s ? t(STATUS[s][0]) : t('အားလုံး')}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
+        }
+      />
       {tab === 'orders' ? (
-        orders.length === 0 ? (
+        visibleOrders.length === 0 ? (
           <Empty text={t('မှာယူမှု မရှိသေးပါ')} />
         ) : (
           <>
-            <div className="po-cards mt-12">
-              {orders.map((po) => {
+            <div className="po-cards">
+              {visibleOrders.map((po) => {
                 const pct = po.qty_total > 0 ? Math.min(100, (po.qty_received / po.qty_total) * 100) : 0;
                 const open = async () => {
                   try { setDetail(await api(`/purchase-orders/${po.id}`)); } catch (e) { showToast(e.message); }
@@ -246,12 +252,12 @@ export default function Purchasing({ staff, showToast, go }) {
             </div>
           </>
         )
-      ) : receipts.length === 0 ? (
+      ) : visibleReceipts.length === 0 ? (
         <Empty text={t('လက်ခံမှု မရှိသေးပါ')} />
       ) : (
         <>
           <div className="po-cards mt-12">
-            {receipts.map((g) => {
+            {visibleReceipts.map((g) => {
               const due = Math.max(0, Number(g.invoice_total || 0) - Number(g.paid_amount || 0));
               return (
                 <div key={g.id} className="po-card static">

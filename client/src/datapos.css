@@ -925,3 +925,24 @@
   .panel { padding: 14px; }
   .panel-head { flex-wrap: wrap; gap: 6px 10px; }
 }
+
+/* ---------------- Shared query bar slots ---------------- */
+.qbar .qbar-start, .qbar .qbar-end { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.qbar .qbar-start > .btn, .qbar .qbar-end > .btn { height: var(--dchip-h, 44px); }
+@media (max-width: 760px) {
+  .qbar .qbar-start > .btn.ghost { padding: 0 12px; }
+}
+
+.qbar .dchip[data-tone="filter"] { max-width: 220px; }
+.qbar .dchip[data-tone="filter"] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Toolbar tools: on phones the labelled buttons turn icon-only so one row fits. */
+@media (max-width: 1180px) {
+  .qbar .qbar-tools > .btn { width: 44px; min-width: 44px; height: 44px; padding: 0; justify-content: center; flex: 0 0 auto; }
+  .qbar .qbar-tools > .btn > span, .qbar .qbar-tools > .btn > .lbl { display: none; }
+  .qbar .qbar-tools { gap: 6px; }
+  .qbar .qbar-tools > .badge { display: none; }
+}
+@media (min-width: 1181px) and (max-width: 1320px) {
+  .qbar .qbar-tools > .btn { padding: 0 12px; }
+}
