@@ -7,7 +7,9 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
-    proxy: { '/api': 'http://localhost:3000' }
+    proxy: { '/api': 'http://localhost:3000' },
+    // ignore editor/atomic-save temp files so the watcher never trips on them (Windows EBUSY)
+    watch: { ignored: ['**/.*.tmpdir/**', '**/*.tmp', '**/.*.tmp'] }
   },
   build: { outDir: '../dist', emptyOutDir: true }
 });
