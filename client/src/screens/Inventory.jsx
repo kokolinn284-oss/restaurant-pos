@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, SelectAdd } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
 import CardActionMenu from '../components/CardMenu.jsx';
 import StockCountModal from '../components/StockCountModal.jsx';
@@ -733,10 +733,16 @@ export default function Inventory({ reload, showToast, go }) {
           </Field>
           <div className="form-grid">
             <Field label={t('ယူနစ်')}>
-              <select
+              <SelectAdd
                 value={form.unit || ''}
-                onChange={(e) => setForm({ ...form, unit: e.target.value })}
-              >
+                onChange={(v) => setForm({ ...form, unit: v })}
+                kind="unit"
+                placeholder={t('ယူနစ် အသစ် — ဥပမာ ကီလို')}
+                onAdded={async (name) => {
+                  await api('/product-units', { method: 'POST', body: JSON.stringify({ name, short: '' }) });
+                  await load();
+                  setForm((f) => ({ ...f, unit: name }));
+                }}>
                 {form.unit && !unitList.some((u) => u.name === form.unit) && (
                   <option value={form.unit}>{form.unit}</option>
                 )}
@@ -745,7 +751,7 @@ export default function Inventory({ reload, showToast, go }) {
                     {u.short && u.short !== u.name ? `${u.name} (${u.short})` : u.name}
                   </option>
                 ))}
-              </select>
+              </SelectAdd>
             </Field>
             <Field label={t('လက်ကျန်')}>
               <input
@@ -769,24 +775,36 @@ export default function Inventory({ reload, showToast, go }) {
               />
             </Field>
             <Field label={t('ကုန်သည်')}>
-              <select
+              <SelectAdd
                 value={form.supplier_id || ''}
-                onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}
-              >
+                onChange={(v) => setForm({ ...form, supplier_id: v })}
+                kind="supplier"
+                placeholder={t('ကုန်သည် အမည် အသစ်')}
+                onAdded={async (name) => {
+                  const r = await api('/suppliers', { method: 'POST', body: JSON.stringify({ name }) });
+                  await load();
+                  setForm((f) => ({ ...f, supplier_id: String(r.id) }));
+                }}>
                 <option value="">{t('မသတ်မှတ်')}</option>
                 {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              </SelectAdd>
             </Field>
             <Field label={t('အမျိုးအစား')}>
-              <select
+              <SelectAdd
                 value={form.category || ''}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-              >
+                onChange={(v) => setForm({ ...form, category: v })}
+                kind="category"
+                placeholder={t('အမျိုးအစား အသစ်')}
+                onAdded={async (name) => {
+                  await api('/product-categories', { method: 'POST', body: JSON.stringify({ name }) });
+                  await load();
+                  setForm((f) => ({ ...f, category: name }));
+                }}>
                 <option value="">{t('မသတ်မှတ်')}</option>
                 {catList.map((c) => (
                   <option key={c.id} value={c.name}>{c.name}</option>
                 ))}
-              </select>
+              </SelectAdd>
             </Field>
             <Field label={t('SKU / ကုဒ်')}>
               <input
@@ -797,14 +815,6 @@ export default function Inventory({ reload, showToast, go }) {
             </Field>
           </div>
 
-          <div className="form-manage-hint">
-            <Icon name="tag" size={15} />
-            <span>{t('အမျိုးအစားနှင့် ယူနစ် စာရင်းကို "ကုန်ပစ္စည်း သတ်မှတ်ချက်" စာမျက်နှာတွင် စီမံနိုင်ပါသည်')}</span>
-            <button type="button" className="link-btn"
-              onClick={() => { setAddOpen(false); setEditItem(null); go?.('product-settings'); }}>
-              {t('စီမံရန်')} <Icon name="arrow" size={13} />
-            </button>
-          </div>
         </Modal>
       )}
 

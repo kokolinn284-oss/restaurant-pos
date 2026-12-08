@@ -610,14 +610,6 @@
 }
 .ps-foot { margin: 0 2px 20px; line-height: 1.55; }
 
-.form-manage-hint {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  margin-top: 14px; padding: 9px 12px;
-  border: 1px dashed var(--line); border-radius: 12px;
-  background: var(--surface-2);
-  font-size: 12.5px; color: var(--muted);
-}
-.form-manage-hint > span { flex: 1 1 200px; line-height: 1.45; }
 
 @media (max-width: 640px) {
   .ps-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -1109,3 +1101,15 @@
   .perf-page .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .alch-bars { height: 96px; }
 }
+
+/* ---------- select with inline add (+) ---------- */
+.select-add { display: flex; align-items: stretch; gap: 6px; }
+.select-add select { flex: 1 1 auto; min-width: 0; }
+.select-add-btn { flex: 0 0 34px; display: inline-flex; align-items: center; justify-content: center; border: 1px dashed var(--line); border-radius: var(--radius, 8px); background: var(--surface); color: var(--muted); cursor: pointer; transition: all .15s; }
+.select-add-btn:hover { color: var(--brand); border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, var(--surface)); }
+.select-add-btn.on { border-style: solid; color: var(--rose); border-color: var(--rose); }
+.inline-add-row { display: flex; gap: 6px; margin-top: 6px; }
+.inline-add-row input { flex: 1 1 auto; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius, 8px); background: var(--surface); font: inherit; font-size: 12.5px; }
+.inline-add-ok { flex: 0 0 34px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: var(--radius, 8px); background: var(--brand); color: #fff; cursor: pointer; }
+.inline-add-ok:disabled { opacity: .45; cursor: default; }
+.inline-add-err { color: var(--rose); margin-top: 4px; }

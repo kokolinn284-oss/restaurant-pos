@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 const EN = {
+  "အသစ် ထပ်ထည့်မည်": "Add new",
+  "အမည် အသစ်": "New name",
+  "ကုန်သည် အမည် အသစ်": "New supplier name",
+  "အမျိုးအစား အသစ်": "New category",
+  "ယူနစ် အသစ် — ဥပမာ ကီလို": "New unit — e.g. kg",
   // --- Compare screen (နှိုင်းယှဉ်စာရင်း) ---
   'နှိုင်းယှဉ်စာရင်း': 'Trends & Compare',
   'ကာလနှစ်ခု ထပ်တူယှဉ်ခြင်း — ဒီကာလ vs ရှေ့ကာလ': 'Two like-for-like periods side by side',
@@ -1184,6 +1189,11 @@ const EN = {
 
 // Comprehensive Simplified Chinese phrasing for Restaurant POS (中文)
 const ZH = {
+  "အသစ် ထပ်ထည့်မည်": "新增",
+  "အမည် အသစ်": "新名称",
+  "ကုန်သည် အမည် အသစ်": "新供应商名称",
+  "အမျိုးအစား အသစ်": "新分类",
+  "ယူနစ် အသစ် — ဥပမာ ကီလို": "新单位 — 如 公斤",
   "စွမ်းဆောင်ရည်": "业绩报表",
   "ဝန်ထမ်းလုပ်ဆောင်ချက်နဲ့ အရက်/ဘီယာ ရောင်းရမှု ရက်စဉ်": "员工业绩与酒类每日销量",
   "ဝန်ထမ်း": "员工",

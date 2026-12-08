@@ -204,6 +204,68 @@ export function Field({ label, children, hint }) {
   );
 }
 
+/* dropdown with a small ＋ button — add a missing option (unit / category /
+   supplier) right inside the form instead of sending the owner to another page */
+export function SelectAdd({ value, onChange, children, placeholder, onAdded }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const save = async () => {
+    const name = text.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await onAdded(name);
+      setOpen(false);
+      setText('');
+    } catch (e) {
+      setErr(String(e.message || e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="select-add">
+        <select value={value} onChange={(e) => onChange(e.target.value)}>{children}</select>
+        <button
+          type="button"
+          className={`select-add-btn ${open ? 'on' : ''}`}
+          title={t('အသစ် ထပ်ထည့်မည်')}
+          aria-label={t('အသစ် ထပ်ထည့်မည်')}
+          onClick={() => { setOpen(!open); setText(''); setErr(''); }}
+        >
+          <Icon name={open ? 'close' : 'plus'} size={13} />
+        </button>
+      </div>
+      {open && (
+        <div className="inline-add-row">
+          <input
+            autoFocus
+            value={text}
+            placeholder={placeholder || t('အမည် အသစ်')}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); save(); }
+              if (e.key === 'Escape') setOpen(false);
+            }}
+          />
+          <button type="button" className="inline-add-ok" disabled={busy || !text.trim()}
+            onClick={save} title={t('သိမ်းမည်')} aria-label={t('သိမ်းမည်')}>
+            <Icon name="check" size={13} />
+          </button>
+        </div>
+      )}
+      {err ? <small className="hint inline-add-err">{err}</small> : null}
+    </>
+  );
+}
+
 export function Empty({ text }) {
   return <div className="empty">{text}</div>;
 }
