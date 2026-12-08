@@ -157,6 +157,8 @@ purchasingRouter.post('/api/goods-receipts', only('owner', 'cashier'), (req, res
       invoice_no: req.body?.invoice_no,
       invoice_total: req.body?.invoice_total ?? null,
       paid_amount: int(req.body?.paid_amount),
+      discount: int(req.body?.discount),
+      payment_method: req.body?.payment_method || 'cash',
       received_on: req.body?.received_on || null,
       note: req.body?.note,
       clientRef: req.body?.client_ref || null,

@@ -178,7 +178,8 @@ function applyCosting(itemId, usageQty, lineTotal) {
 
 export function postGrn({
   po_id = null, supplier_id = null, items, invoice_no = '', invoice_total = null,
-  paid_amount = 0, received_on = null, note = '', clientRef = null, staffId = null
+  paid_amount = 0, received_on = null, note = '', clientRef = null, staffId = null,
+  discount = 0, payment_method = 'cash'
 }) {
   if (clientRef) {
     const dup = db.prepare('SELECT id, grn_no FROM goods_receipts WHERE client_ref = ?').get(String(clientRef));
@@ -229,17 +230,33 @@ export function postGrn({
   if (!lines.length) throw new HttpError(400, 'လက်ခံမည့် ပစ္စည်း ထည့်ပါ');
 
   const billed = lines.reduce((s, l) => s + l.line_total, 0);
-  const total = invoice_total === null || invoice_total === undefined ? billed : int(invoice_total);
+  const disc = Math.max(0, int(discount));
+  if (disc > billed) throw new HttpError(400, 'လျှော့ငွေသည် စုစုပေါင်းထက် မကျော်ရပါ');
+  const total = invoice_total === null || invoice_total === undefined ? billed - disc : int(invoice_total);
   const paid = Math.max(0, int(paid_amount));
+  const method = ['cash', 'kpay', 'wave', 'credit'].includes(String(payment_method)) ? String(payment_method) : 'cash';
+  const receivedAt = /^\d{4}-\d{2}-\d{2}$/.test(String(received_on || '')) ? String(received_on) : null;
+
+  /* The header discount is shared pro-rata across the lines so the moving
+     average reflects what the goods actually cost after the discount. */
+  let remaining = disc;
+  lines.forEach((l, idx) => {
+    const share = idx === lines.length - 1
+      ? remaining
+      : Math.min(remaining, billed > 0 ? Math.round((l.line_total * disc) / billed) : 0);
+    remaining -= share;
+    l.eff_total = l.line_total - share;
+  });
+
   const grnNo = nextGrnNo();
   let grnId;
 
   db.exec('BEGIN');
   try {
     const head = db.prepare(`
-      INSERT INTO goods_receipts (grn_no, po_id, supplier_id, invoice_no, invoice_total, paid_amount, status, client_ref, note, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?)
-    `).run(grnNo, po ? po.id : null, supplier.id, String(invoice_no || '').slice(0, 60), total, paid,
+      INSERT INTO goods_receipts (grn_no, po_id, supplier_id, received_at, invoice_no, invoice_total, discount, paid_amount, status, client_ref, note, created_by)
+      VALUES (?, ?, ?, COALESCE(?, datetime('now','localtime')), ?, ?, ?, ?, 'posted', ?, ?, ?)
+    `).run(grnNo, po ? po.id : null, supplier.id, receivedAt, String(invoice_no || '').slice(0, 60), total, disc, paid,
       clientRef ? String(clientRef).slice(0, 80) : null, String(note || '').slice(0, 300), staffId ?? null);
     grnId = Number(head.lastInsertRowid);
 
@@ -249,7 +266,7 @@ export function postGrn({
     `);
     for (const l of lines) {
       insItem.run(grnId, l.po_item_id, l.item_id, l.qty, l.unit, l.unit_cost, l.expiry_date, l.note);
-      const unitCostForStock = Math.round(l.line_total / Math.max(l.usage_qty, 0.001));
+      const unitCostForStock = Math.round(l.eff_total / Math.max(l.usage_qty, 0.001));
       postStockMove({
         itemId: l.item_id,
         qty: l.usage_qty,
@@ -260,7 +277,7 @@ export function postGrn({
         unitCost: unitCostForStock,
         staffId
       });
-      applyCosting(l.item_id, l.usage_qty, l.line_total);
+      applyCosting(l.item_id, l.usage_qty, l.eff_total);
       if (l.po_item_id) {
         db.prepare('UPDATE po_items SET received_qty = ROUND(received_qty + ?, 3) WHERE id = ?').run(l.qty, l.po_item_id);
       }
@@ -273,8 +290,8 @@ export function postGrn({
     if (paid > 0) {
       db.prepare(`
         INSERT INTO supplier_ledger (supplier_id, entry_type, ref_type, ref_id, amount, method, note, created_by)
-        VALUES (?, 'payment', 'grn', ?, ?, 'cash', ?, ?)
-      `).run(supplier.id, grnId, -paid, `${grnNo} အပေါ် ချက်ချင်း ပေးချေ`, staffId ?? null);
+        VALUES (?, 'payment', 'grn', ?, ?, ?, ?, ?)
+      `).run(supplier.id, grnId, -paid, method, `${grnNo} အပေါ် ချက်ချင်း ပေးချေ`, staffId ?? null);
     }
 
     if (po) {
