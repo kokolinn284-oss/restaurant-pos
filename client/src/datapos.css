@@ -1068,3 +1068,26 @@
   .cmp-bars { height: 84px; }
 }
 .cmp-bars i.zero { background: var(--muted); opacity: .5; }
+
+/* ---------- Cost control screen (ကုန်ကျစရိတ် & စတော့) ---------- */
+.stat-card-modern.sky::before { background: var(--sky, #0d94d2); }
+.stat-card-modern.sky .scm-icon { background: var(--sky-soft, #e0f3fd); color: var(--sky, #0d94d2); }
+.stat-card-modern.scm-alarm::before { background: var(--rose) !important; }
+.stat-card-modern.scm-alarm { border-color: color-mix(in srgb, var(--rose) 45%, var(--line)); }
+.cost-page { display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 24px; }
+.cost-page .stat-grid.fluid { grid-template-columns: repeat(auto-fit, minmax(163px, 1fr)); }
+.cost-page .page-head { margin-bottom: 2px; }
+.cost-page .page-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; }
+.cmp-presets { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cmp-presets .cmp-custom { flex-basis: 100%; }
+.cost-bar-cell { width: 90px; }
+.cost-bar { display: block; height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--brand), color-mix(in srgb, var(--brand) 55%, var(--sky, #0d94d2))); min-width: 3px; }
+.cost-cats { display: flex; flex-direction: column; gap: 9px; padding: 4px 2px; }
+.cost-cat-row { display: flex; align-items: center; gap: 10px; }
+.cost-cat-name { flex: 0 0 130px; font-size: 12.5px; font-weight: 600; }
+.cost-cat-row .cost-bar { flex: 0 1 auto; }
+.cost-cat-val { font-size: 12px; color: var(--muted); margin-left: auto; white-space: nowrap; }
+@media (max-width: 719px) {
+  
+  .cost-cat-name { flex-basis: 96px; }
+}

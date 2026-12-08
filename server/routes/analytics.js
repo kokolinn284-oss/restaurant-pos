@@ -314,3 +314,117 @@ analyticsRouter.get('/api/analytics/summary', (req, res) => {
     res.status(500).json({ error: e.message });
   }
 });
+
+/* ---------- stock & cost summary: where the money went between purchase and plate ----------
+   The owner's outlier question — စတော့ထဲ ဘာကျန်လဲ၊ အဝယ်မှာ ဘယ်လောက်ဝင်လဲ၊ ဟင်းချက်ရာခိုင်နှုန်း
+   ဘယ်ဟင်းက ကုန်ကျဆုံးလဲ၊ ဖြုန်း/လျော့တာ ဘယ်လောက်လဲ။ One window, one endpoint. */
+
+function costsSummary(from, to) {
+  const args = [from, to];
+  const revenue = int(db.prepare(`
+    SELECT COALESCE(SUM(total), 0) AS v FROM orders WHERE status = 'paid' AND date(closed_at) BETWEEN ? AND ?
+  `).get(...args).v);
+
+  /* shelf: what the storeroom is holding right now (moving-average cost × qty) */
+  const inv = db.prepare(`
+    SELECT COUNT(*) AS items,
+      COALESCE(SUM(qty * cost), 0) AS value,
+      COALESCE(SUM(CASE WHEN qty <= reorder_level THEN 1 ELSE 0 END), 0) AS low_count
+    FROM inventory_items WHERE deleted_at IS NULL
+  `).get();
+  const lowList = db.prepare(`
+    SELECT id, name, unit, qty, reorder_level, cost
+    FROM inventory_items
+    WHERE deleted_at IS NULL AND qty <= reorder_level
+    ORDER BY (CASE WHEN qty <= 0 THEN 0 WHEN reorder_level > 0 THEN qty / reorder_level ELSE 1 END), name
+    LIMIT 15
+  `).all();
+
+  /* flow through the window: sold, wasted, shorted, bought */
+  const moves = db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS cogs,
+      COALESCE(SUM(CASE WHEN m.type = 'waste' THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS waste_cost,
+      COALESCE(SUM(CASE WHEN m.type = 'adjust' AND m.qty < 0 THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS shortage_cost,
+      COALESCE(SUM(CASE WHEN m.type IN ('out', 'transfer') THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS other_cost
+    FROM stock_moves m
+    WHERE m.deleted_at IS NULL AND date(m.created_at) BETWEEN ? AND ?
+  `).get(...args);
+  const cogs = int(moves.cogs);
+  const wasteCost = int(moves.waste_cost);
+  const shortageCost = int(moves.shortage_cost);
+  const lossCost = wasteCost + shortageCost;
+
+  /* purchases: posted GRNs in the window, split paid vs on credit */
+  const purchase = db.prepare(`
+    SELECT COALESCE(SUM(invoice_total - COALESCE(discount, 0)), 0) AS total,
+      COALESCE(SUM(paid_amount), 0) AS paid,
+      COUNT(*) AS count
+    FROM goods_receipts WHERE status = 'posted' AND date(received_at) BETWEEN ? AND ?
+  `).get(...args);
+  const purchased = int(purchase.total);
+  const purchasedUnpaid = Math.max(0, purchased - int(purchase.paid));
+
+  /* kitchen: which ingredients ate the most money */
+  const topItems = db.prepare(`
+    SELECT m.item_id, i.name, i.unit, i.qty AS stock_qty, i.reorder_level,
+      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN -m.qty END), 0) AS sale_qty,
+      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS cogs,
+      COALESCE(SUM(CASE WHEN m.type = 'waste' THEN -m.qty END), 0) AS waste_qty,
+      COALESCE(SUM(CASE WHEN m.type = 'purchase' THEN m.qty END), 0) AS purchase_qty
+    FROM stock_moves m
+    JOIN inventory_items i ON i.id = m.item_id
+    WHERE m.deleted_at IS NULL AND date(m.created_at) BETWEEN ? AND ?
+    GROUP BY m.item_id
+    HAVING cogs > 0 OR sale_qty != 0
+    ORDER BY cogs DESC
+    LIMIT 12
+  `).all(...args).map((r) => {
+    const basis = num(r.sale_qty) + num(r.waste_qty);
+    return {
+      item_id: r.item_id, name: r.name, unit: r.unit,
+      stock_qty: roundQty(r.stock_qty), reorder_level: roundQty(r.reorder_level),
+      sale_qty: roundQty(r.sale_qty), purchase_qty: roundQty(r.purchase_qty),
+      waste_qty: roundQty(r.waste_qty), cogs: int(r.cogs),
+      waste_pct: basis > 0 ? Math.round((num(r.waste_qty) / basis) * 1000) / 10 : 0
+    };
+  });
+
+  /* out-of-pocket: expenses grouped by category */
+  const expRows = db.prepare(`
+    SELECT category, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS n
+    FROM expenses WHERE date(created_at) BETWEEN ? AND ?
+    GROUP BY category ORDER BY total DESC
+  `).all(...args);
+  const expenses = int(expRows.reduce((s, r) => s + Number(r.total) || 0, 0));
+
+  return {
+    revenue,
+    inventory: { items: Number(inv.items) || 0, value: int(inv.value), low_count: Number(inv.low_count) || 0, low_list: lowList },
+    cogs, waste_cost: wasteCost, shortage_cost: shortageCost, loss_cost: lossCost,
+    loss_pct: revenue > 0 ? Math.round((lossCost / revenue) * 1000) / 10 : null,
+    purchase: { total: purchased, unpaid: purchasedUnpaid, count: Number(purchase.count) || 0 },
+    top_items: topItems,
+    expenses: { total: expenses, pct_of_revenue: revenue > 0 ? Math.round((expenses / revenue) * 1000) / 10 : null, by_category: expRows.map((r) => ({ category: r.category, total: int(r.total), n: Number(r.n) || 0 })) }
+  };
+}
+
+analyticsRouter.get('/api/analytics/costs', (req, res) => {
+  try {
+    const fromQ = String(req.query.from || '');
+    const toQ = String(req.query.to || '');
+    let from, to;
+    if (YMD.test(fromQ) && YMD.test(toQ)) {
+      if (Date.parse(toQ) < Date.parse(fromQ)) return res.status(400).json({ error: 'ရက်အစဉ် မမှန်ပါ' });
+      from = fromQ; to = toQ;
+    } else {
+      const days = windowDays(req.query.days, 30);
+      to = ymdLocal(new Date());
+      from = sinceDate(days);
+    }
+    if (Date.parse(to) - Date.parse(from) > 366 * 86400000) return res.status(400).json({ error: 'ကာလ ရှည်လွန်းပါသည်' });
+    res.json({ from, to, ...costsSummary(from, to) });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
