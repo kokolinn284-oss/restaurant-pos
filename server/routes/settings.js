@@ -171,6 +171,23 @@ settingsRouter.post('/api/print/test', async (req, res) => {
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
+/* Bluetooth printing happens in the browser (Web Bluetooth), so the server
+   only hands over the print text — the client sends it over BLE itself. */
+settingsRouter.get('/api/print/receipt/:id', (req, res) => {
+  try { res.json({ text: buildReceiptText(Number(req.params.id)) }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+settingsRouter.get('/api/print/kitchen/:id', (req, res) => {
+  try { res.json({ text: buildKitchenText(Number(req.params.id), resolveStation(req.query.station) || 'kitchen') }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+settingsRouter.get('/api/print/test', (req, res) => {
+  const s = getSettings();
+  res.json({ text: `${s.shop_name || 'POS'}\nPrinter test OK\n${new Date().toLocaleString('en-GB')}\n\n` });
+});
+
 
 settingsRouter.get('/api/settings', (req, res) => res.json(getSettings()));
 settingsRouter.patch('/api/settings', (req, res) => { setSettings(req.body || {}); broadcast('settings'); res.json({ ok: true }); });

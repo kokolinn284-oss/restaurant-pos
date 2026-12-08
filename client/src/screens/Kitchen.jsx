@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, stationLabel } from '../components/ui.jsx';
 
@@ -50,7 +51,8 @@ export default function Kitchen({ data, reload, showToast }) {
   const printTicket = async (g) => {
     if (direct) {
       try {
-        await api(`/print/kitchen/${g.header.order_id}`, { method: 'POST', body: JSON.stringify({ station }) });
+        if ((settings.printer_mode || 'browser') === 'bluetooth') await printViaBluetooth(`/print/kitchen/${g.header.order_id}?station=${encodeURIComponent(station)}`);
+        else await api(`/print/kitchen/${g.header.order_id}`, { method: 'POST', body: JSON.stringify({ station }) });
         showToast(t('ပရင့် ပို့ပြီးပါပြီ'));
       } catch (e) { showToast(`${t('ပရင့် မအောင်မြင်ပါ')} — ${e.message}`); }
       return;
