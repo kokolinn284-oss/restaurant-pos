@@ -1044,3 +1044,27 @@
 @media (min-width: 1181px) and (max-width: 1320px) {
   .qbar .qbar-tools > .btn { padding: 0 12px; }
 }
+
+/* ---------- Compare screen (နှိုင်းယှဉ်စာရင်း) ---------- */
+.cmp-page { display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 24px; }
+.cmp-page .page-head { margin-bottom: 2px; }
+.cmp-page h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; }
+.cmp-custom { display: flex; gap: 10px; flex-wrap: wrap; }
+.cmp-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 14px 16px; box-shadow: var(--shadow-sm); }
+.cmp-panel-title { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13.5px; margin-bottom: 8px; }
+.cmp-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin-bottom: 10px; }
+.cmp-legend .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 5px; background: var(--brand); }
+.cmp-legend .dot.dim { opacity: .35; }
+.cmp-bars { display: flex; align-items: flex-end; gap: 5px; height: 110px; }
+.cmp-bars i { flex: 1 1 0; min-width: 6px; min-height: 5px; border-radius: 5px 5px 0 0; background: linear-gradient(180deg, var(--brand), color-mix(in srgb, var(--brand) 70%, black)); opacity: .92; transition: height .25s ease; }
+.cmp-bars i.dim { opacity: .32; }
+.cmp-bars-x { display: flex; gap: 5px; font-size: 9.5px; color: var(--muted); margin-top: 5px; }
+.cmp-bars-x span { flex: 1; text-align: center; opacity: .8; }
+.cmp-foot { display: flex; gap: 8px; flex-wrap: wrap; }
+.cmp-foot .tag { margin-left: 0; }
+.cmp-foot .tag.bad { background: var(--rose-soft); color: #e11d48; }
+@media (max-width: 719px) {
+  .cmp-page .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .cmp-bars { height: 84px; }
+}
+.cmp-bars i.zero { background: var(--muted); opacity: .5; }

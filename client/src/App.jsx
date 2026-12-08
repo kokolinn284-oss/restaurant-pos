@@ -20,6 +20,7 @@ const ExpenseCategories = lazy(() => import('./screens/ExpenseCategories.jsx'));
 const PaymentMethods = lazy(() => import('./screens/PaymentMethods.jsx'));
 const Reports = lazy(() => import('./screens/Reports.jsx'));
 const DailySales = lazy(() => import('./screens/DailySales.jsx'));
+const Compare = lazy(() => import('./screens/Compare.jsx'));
 const Settings = lazy(() => import('./screens/Settings.jsx'));
 const ProductSettings = lazy(() => import('./screens/ProductSettings.jsx'));
 const CustomerCatalog = lazy(() => import('./screens/CustomerCatalog.jsx'));
@@ -34,7 +35,7 @@ import {
 const NAV_GROUPS = [
   { key: 'work', title: 'အလုပ်ခွင်', items: ['tables', 'dashboard', 'kitchen', 'catalog'] },
   { key: 'manage', title: 'စီမံခန့်ခွဲမှု', items: ['menu', 'inventory', 'purchasing', 'suppliers', 'members'] },
-  { key: 'books', title: 'စာရင်းများ', items: ['sales', 'reports', 'analytics', 'expenses', 'audit'] },
+  { key: 'books', title: 'စာရင်းများ', items: ['sales', 'compare', 'reports', 'analytics', 'expenses', 'audit'] },
   { key: 'system', title: 'ဆက်တင်', items: ['settings'] }
 ];
 
@@ -52,6 +53,7 @@ const NAV = [
   { key: 'members', label: 'အဖွဲ့ဝင်', short: 'အဖွဲ့ဝင်', icon: 'users', tone: 'cyan' },
   // reports & bookkeeping
   { key: 'sales', label: 'နေ့စဉ် အရောင်းစာရင်း', short: 'အရောင်း', icon: 'receipt', tone: 'cyan' },
+  { key: 'compare', label: 'နှိုင်းယှဉ်စာရင်း', short: 'နှိုင်းယှဉ်', icon: 'chart', tone: 'sky' },
   { key: 'reports', label: 'အစီရင်ခံစာ', short: 'စာရင်း', icon: 'chart', tone: 'violet' },
   { key: 'analytics', label: 'ခွဲခြမ်းစိတ်ဖြာ', short: 'ခွဲခြမ်း', icon: 'chart', tone: 'violet' },
   { key: 'expenses', label: 'အသုံးစရိတ်', short: 'အသုံးစရိတ်', icon: 'cash', tone: 'rose' },
@@ -434,6 +436,7 @@ export default function App() {
       case 'expensecats': return <ExpenseCategories staff={staff} showToast={showToast} />;
       case 'payments': return <PaymentMethods staff={staff} showToast={showToast} />;
       case 'sales': return <DailySales data={data} staff={staff} showToast={showToast} />;
+      case 'compare': return <Compare staff={staff} showToast={showToast} />;
       case 'reports': return <Reports data={data} showToast={showToast} />;
       case 'settings': return <Settings section="shop" data={data} reload={reload} showToast={showToast} onLogout={logout} />;
       case 'settings-tables': return <Settings section="tables" data={data} reload={reload} showToast={showToast} onLogout={logout} />;

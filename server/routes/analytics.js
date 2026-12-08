@@ -151,6 +151,135 @@ function expiringSoon(days = 30, limit = 30) {
   `).all(`+${Math.max(1, Math.min(365, Number(days) || 30))} day`, Math.min(100, Number(limit) || 30));
 }
 
+/* ---------- period comparison: current window vs the one just before it ----------
+   One endpoint the owner's phone screen opens on: today vs yesterday, this week
+   vs last week, this month vs last month. The client only passes from/to — the
+   previous window of the same length is derived here so both sides can never
+   drift apart. Money math matches the shift ledgers verified end to end. */
+
+function periodStats(from, to) {
+  const args = [from, to];
+  const sales = db.prepare(`
+    SELECT COUNT(*) AS orders,
+      COALESCE(SUM(subtotal), 0) AS subtotal,
+      COALESCE(SUM(discount), 0) AS discount,
+      COALESCE(SUM(tax + service), 0) AS surcharges,
+      COALESCE(SUM(total), 0) AS total
+    FROM orders WHERE status = 'paid' AND date(closed_at) BETWEEN ? AND ?
+  `).get(...args);
+  const cogs = int(db.prepare(`
+    SELECT COALESCE(SUM(-m.qty * COALESCE(m.unit_cost, 0)), 0) AS v
+    FROM stock_moves m
+    WHERE m.type = 'sale' AND m.deleted_at IS NULL AND date(m.created_at) BETWEEN ? AND ?
+  `).get(...args).v);
+  const expenses = int(db.prepare(
+    'SELECT COALESCE(SUM(amount), 0) AS v FROM expenses WHERE date(created_at) BETWEEN ? AND ?'
+  ).get(...args).v);
+  const voided = db.prepare(`
+    SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS v
+    FROM orders WHERE status = 'void' AND date(closed_at) BETWEEN ? AND ?
+  `).get(...args);
+  const methods = db.prepare(`
+    SELECT p.method, COALESCE(m.name, p.method) AS name,
+      SUM(p.amount) AS amount, COUNT(DISTINCT p.order_id) AS orders
+    FROM payments p
+    JOIN orders o ON o.id = p.order_id AND o.status = 'paid'
+    LEFT JOIN payment_methods m ON m.code = p.method
+    WHERE date(p.paid_at) BETWEEN ? AND ?
+    GROUP BY p.method, COALESCE(m.name, p.method)
+    ORDER BY amount DESC
+  `).all(...args);
+  const revenue = int(sales.total);
+  const orders = Number(sales.orders) || 0;
+  const gross = revenue - cogs;
+  return {
+    orders,
+    subtotal: int(sales.subtotal),
+    discount: int(sales.discount),
+    total: revenue,
+    avg_ticket: orders ? Math.round(revenue / orders) : 0,
+    cogs,
+    gross_profit: gross,
+    gross_margin_pct: revenue > 0 ? Math.round((gross / revenue) * 1000) / 10 : 0,
+    expenses,
+    net: gross - expenses,
+    voided_orders: Number(voided.c) || 0,
+    voided_amount: int(voided.v),
+    methods: methods.map((m) => ({ method: m.method, name: m.name, amount: int(m.amount), orders: Number(m.orders) || 0 }))
+  };
+}
+
+// one row per calendar day in the window (zero-filled) so charts keep their shape
+function daySeries(from, to) {
+  const rows = db.prepare(`
+    SELECT date(closed_at) AS date, COUNT(*) AS orders, SUM(total) AS total
+    FROM orders WHERE status = 'paid' AND date(closed_at) BETWEEN ? AND ?
+    GROUP BY date(closed_at)
+  `).all(from, to);
+  const byDate = new Map(rows.map((r) => [r.date, { orders: Number(r.orders) || 0, total: int(r.total) }]));
+  const out = [];
+  const end = new Date(`${to}T00:00:00`);
+  for (let d = new Date(`${from}T00:00:00`); d <= end; d.setDate(d.getDate() + 1)) {
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    out.push({ date: key, ...(byDate.get(key) || { orders: 0, total: 0 }) });
+  }
+  return out;
+}
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+function shiftDate(ymd, days) {
+  return ymdLocal(new Date(new Date(`${ymd}T00:00:00`).getTime() + days * 86400000));
+}
+
+function pctChange(cur, prev) {
+  if (!Number.isFinite(cur) || !Number.isFinite(prev)) return null;
+  if (prev === 0) return cur > 0 ? 100 : null;
+  return Math.round(((cur - prev) / prev) * 1000) / 10;
+}
+
+analyticsRouter.get('/api/analytics/compare', (req, res) => {
+  try {
+    if (!YMD.test(String(req.query.from || '')) || !YMD.test(String(req.query.to || ''))) {
+      return res.status(400).json({ error: 'နေ့စွဲ ရွေးပါ' });
+    }
+    const from = String(req.query.from);
+    const to = String(req.query.to);
+    if (Date.parse(to) < Date.parse(from)) return res.status(400).json({ error: 'ရက်အစဉ် မမှန်ပါ' });
+    const length = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+    if (length > 366) return res.status(400).json({ error: 'ကာလ ရှည်လွန်းပါသည်' });
+    const prevTo = shiftDate(from, -1);
+    const prevFrom = shiftDate(prevTo, -(length - 1));
+    const current = periodStats(from, to);
+    const previous = periodStats(prevFrom, prevTo);
+    const delta = {};
+    for (const key of ['orders', 'subtotal', 'discount', 'total', 'avg_ticket', 'cogs', 'gross_profit', 'expenses', 'voided_orders', 'voided_amount']) {
+      delta[key] = pctChange(current[key], previous[key]);
+    }
+    delta.net = pctChange(current.net, previous.net);
+    /* method split aligned by code, so the table has one row per payment method */
+    const prevBy = new Map(previous.methods.map((m) => [m.method, m.amount]));
+    const methods = [...current.methods].map((m) => ({
+      ...m,
+      prev_amount: int(prevBy.get(m.method) || 0),
+      pct: pctChange(m.amount, prevBy.get(m.method) || 0)
+    }));
+    for (const m of previous.methods) {
+      if (!(m.method in Object.fromEntries(methods.map((x) => [x.method, 1])))) {
+        methods.push({ method: m.method, name: m.name, amount: 0, orders: 0, prev_amount: m.amount, pct: pctChange(0, m.amount) });
+      }
+    }
+    res.json({
+      from, to, prev_from: prevFrom, prev_to: prevTo, length,
+      current, previous, delta,
+      methods,
+      series: { current: daySeries(from, to), previous: daySeries(prevFrom, prevTo) }
+    });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 analyticsRouter.get('/api/analytics/summary', (req, res) => {
   try {
     const days = windowDays(req.query.days);

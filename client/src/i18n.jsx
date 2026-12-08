@@ -1,6 +1,25 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 const EN = {
+  // --- Compare screen (နှိုင်းယှဉ်စာရင်း) ---
+  'နှိုင်းယှဉ်စာရင်း': 'Trends & Compare',
+  'ကာလနှစ်ခု ထပ်တူယှဉ်ခြင်း — ဒီကာလ vs ရှေ့ကာလ': 'Two like-for-like periods side by side',
+  'ဒီနေ့': 'Today',
+  'မနေ့': 'Yesterday',
+  'ဒီအပတ်': 'This week',
+  'ဒီလ': 'This month',
+  '၇ ရက်': '7 days',
+  '၃၀ ရက်': '30 days',
+  'ရွေး…': 'Pick…',
+  'ရောင်းငွေ': 'Sales',
+  'ဘီလ်အရေအတွက်': 'Bills',
+  'အကြမ်းအမြတ်': 'Gross profit',
+  'ငွေပေးချေမှုနည်းလမ်း': 'Payment methods',
+  'နည်းလမ်း': 'Method',
+  'ဒီကာလ': 'Current',
+  'ရှေ့ကာလ': 'Previous',
+  'ဘီလ်': 'bills',
+
   // --- Authentic Myanmar Restaurant Categories ---
   'မြန်မာထမင်းနှင့် ဟင်းလျာများ': 'Myanmar Rice & Curries',
   'ထမင်းကြော်နှင့် ခေါက်ဆွဲကြော်': 'Fried Rice & Fried Noodles',
