@@ -55,14 +55,14 @@ export default function Reports({ showToast }) {
 
   const exportStaff = () => {
     downloadCsv(`staff-${date}.csv`,
-      [t('ဝန်ထမ်း'), 'Order', t('အရောင်း')],
+      [t('ဝန်ထမ်း'), t('Order'), t('အရောင်း')],
       staffSales.map(s => [s.name, s.orders, s.total]));
     showToast(t('CSV ရယူပြီးပါပြီ'));
   };
 
   const exportDaily = () => {
     downloadCsv(`daily-${date}.csv`,
-      [t('ရက်စွဲ'), 'Order', t('စုစုပေါင်း'), t('လျော့ငွေ'), t('အရောင်း')],
+      [t('ရက်စွဲ'), t('Order'), t('စုစုပေါင်း'), t('လျော့ငွေ'), t('အရောင်း')],
       daily.map(d => [d.date, d.orders, d.subtotal, d.discount, d.total]));
     showToast(t('CSV ရယူပြီးပါပြီ'));
   };
@@ -105,7 +105,7 @@ export default function Reports({ showToast }) {
           <div className="shift-grid">
             <div><span>{t('ဖွင့်ချိန်')}</span><strong>{shift.shift.opened_at?.slice(11, 16)}</strong></div>
             <div><span>{t('ဝင်ငွေ')}</span><strong>{money(shift.sales)}</strong></div>
-            <div><span>Order</span><strong>{shift.orderCount}</strong></div>
+            <div><span>{t('Order')}</span><strong>{shift.orderCount}</strong></div>
             <div><span>{t('လက်ငင်း ငွေ')}</span><strong>{money(shift.cash)}</strong></div>
             <div><span>{t('အကြွေး')}</span><strong>{money(shift.byMethod.find(m => m.method === 'credit')?.amount || 0)}</strong></div>
             <div><span>{t('အကြွေး ပြန်ရငွေ')}</span><strong>{money(shift.creditTotal || 0)}</strong></div>
@@ -115,7 +115,7 @@ export default function Reports({ showToast }) {
       </section>
 
       <div className="stat-grid fluid">
-        <div className="stat-card"><span>{t('အရောင်း')}</span><strong>{money(sum?.total || 0)}</strong><small className="muted">{sum?.orderCount || 0} order</small></div>
+        <div className="stat-card"><span>{t('အရောင်း')}</span><strong>{money(sum?.total || 0)}</strong><small className="muted">{sum?.orderCount || 0} {t('အော်ဒါ')}</small></div>
         <div className="stat-card amber"><span>{t('လျော့ငွေ')}</span><strong>{money(sum?.discount || 0)}</strong><small className="muted">{t('ပေးထားသော လျှော့ငွေ')}</small></div>
         <div className="stat-card indigo"><span>{t('အခွန်')} + {t('ဝန်ဆောင်ခ')}</span><strong>{money((sum?.tax || 0) + (sum?.service || 0))}</strong></div>
         <div className="stat-card rose"><span>{t('အသုံးစရိတ်')}</span><strong>{money(sum?.expenses || 0)}</strong></div>
@@ -171,7 +171,7 @@ export default function Reports({ showToast }) {
         {staffSales.length === 0 ? <div className="empty">{t('ဒေတာ မရှိပါ')}</div> : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>{t('ဝန်ထမ်း')}</th><th>Order</th><th>{t('အရောင်း')}</th></tr></thead>
+              <thead><tr><th>{t('ဝန်ထမ်း')}</th><th>{t('Order')}</th><th>{t('အရောင်း')}</th></tr></thead>
               <tbody>
                 {staffSales.map(s => (
                   <tr key={s.name}>
@@ -212,7 +212,7 @@ export default function Reports({ showToast }) {
         {daily.length === 0 ? <div className="empty">{t('ဒေတာ မရှိပါ')}</div> : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>{t('ရက်စွဲ')}</th><th>Order</th><th>{t('စုစုပေါင်း')}</th><th>{t('လျော့ငွေ')}</th><th>{t('အရောင်း')}</th></tr></thead>
+              <thead><tr><th>{t('ရက်စွဲ')}</th><th>{t('Order')}</th><th>{t('စုစုပေါင်း')}</th><th>{t('လျော့ငွေ')}</th><th>{t('အရောင်း')}</th></tr></thead>
               <tbody>
                 {daily.map(d => (
                   <tr key={d.date}>
@@ -298,7 +298,7 @@ export default function Reports({ showToast }) {
                   }))
                 ]);
                 downloadCsv(`void-audit-${date}.csv`,
-                  [t('အချိန်'), t('အမျိုးအစား'), 'Order', t('စားပွဲ'), t('ဟင်း'), t('ပမာဏ'), t('ဝန်ထမ်း'), t('အကြောင်းပြချက်')],
+                  [t('အချိန်'), t('အမျိုးအစား'), t('Order'), t('စားပွဲ'), t('ဟင်း'), t('ပမာဏ'), t('ဝန်ထမ်း'), t('အကြောင်းပြချက်')],
                   rows.map(r => [r.created_at, r.action, r.order_no, r.table_name, r.item_name, r.amount, r.actor_name, r.reason]));
                 showToast(t('CSV ရယူပြီးပါပြီ'));
               }}
@@ -312,7 +312,7 @@ export default function Reports({ showToast }) {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Order</th>
+                  <th>{t('Order')}</th>
                   <th>{t('အမျိုးအစား')}</th>
                   <th>{t('ဟင်း')}</th>
                   <th>{t('ပမာဏ')}</th>

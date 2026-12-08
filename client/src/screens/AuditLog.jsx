@@ -68,7 +68,7 @@ export default function AuditLog({ showToast }) {
 
   const exportCsv = () => {
     downloadCsv(`audit-${from}-${to}.csv`,
-      [t('အချိန်'), t('လုပ်ဆောင်ချက်'), t('ဝန်ထမ်း'), 'Order', t('စားပွဲ'), t('ဟင်း'), t('အရေအတွက်'), t('ပမာဏ'), t('အကြောင်းပြချက်')],
+      [t('အချိန်'), t('လုပ်ဆောင်ချက်'), t('ဝန်ထမ်း'), t('Order'), t('စားပွဲ'), t('ဟင်း'), t('အရေအတွက်'), t('ပမာဏ'), t('အကြောင်းပြချက်')],
       (data.rows || []).map(r => [
         r.created_at, actionLabel(r.action), r.actor_name || '', r.order_no || '', r.table_name || '',
         r.item_name || '', r.qty || '', r.amount || 0, r.reason || ''

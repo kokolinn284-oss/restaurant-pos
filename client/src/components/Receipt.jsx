@@ -26,7 +26,7 @@ export default function Receipt({ order, settings, tableName }) {
         )}
       </div>
       <hr />
-      <div className="r-row"><span>Order</span><span>#{order.order_no}</span></div>
+      <div className="r-row"><span>{t('Order')}</span><span>#{order.order_no}</span></div>
       {order.staff_name && <div className="r-row"><span>{t('ဝန်ထမ်း')}</span><span>{order.staff_name}</span></div>}
       {order.member_name && <div className="r-row"><span>{t('အဖွဲ့ဝင်')}</span><span>{order.member_name}</span></div>}
       <div className="r-row"><span>{t('အမျိုးအစား')}</span><span>{typeLabel}</span></div>

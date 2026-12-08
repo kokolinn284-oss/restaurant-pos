@@ -83,7 +83,7 @@ export default function DailySales({ data, staff, showToast }) {
 
   const exportHistory = () => {
     downloadCsv(`orders-${from}_${to}.csv`,
-      ['Order', t('ရက်စွဲ'), t('စားပွဲ'), t('အမျိုးအစား'), t('ပစ္စည်း'), t('စုစုပေါင်း'), t('လျော့ငွေ'), t('ကျသင့်ငွေ'), t('အခြေအနေ')],
+      [t('Order'), t('ရက်စွဲ'), t('စားပွဲ'), t('အမျိုးအစား'), t('ပစ္စည်း'), t('စုစုပေါင်း'), t('လျော့ငွေ'), t('ကျသင့်ငွေ'), t('အခြေအနေ')],
       history.map(o => [
         o.order_no, o.closed_at || '', o.table_name || '',
         o.type === 'dine_in' ? t('စားပွဲ') : o.type === 'delivery' ? t('ပို့ဆောင်') : t('ပါဆယ်'),
