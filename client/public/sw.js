@@ -1,4 +1,4 @@
-const CACHE = 'pos-v3';
+const CACHE = 'pos-v4'; // bumped: app is now code-split, stale v3 chunk names would mix old screens
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {

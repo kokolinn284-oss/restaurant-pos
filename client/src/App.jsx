@@ -1,26 +1,28 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api, money, setAuth, setUnauthorizedHandler } from './api.js';
 import { useI18n } from './i18n.jsx';
+// Hot path (login + selling) loads eagerly; management/book-keeping screens are
+// split into per-screen chunks through lazy() so the first paint stays small.
 import Login from './screens/Login.jsx';
 import Tables from './screens/Tables.jsx';
 import Order from './screens/Order.jsx';
-import Dashboard from './screens/Dashboard.jsx';
-import Kitchen from './screens/Kitchen.jsx';
-import MenuAdmin from './screens/MenuAdmin.jsx';
-import Inventory from './screens/Inventory.jsx';
-import Purchasing from './screens/Purchasing.jsx';
-import Suppliers from './screens/Suppliers.jsx';
-import Analytics from './screens/Analytics.jsx';
-import AuditLog from './screens/AuditLog.jsx';
-import Members from './screens/Members.jsx';
-import Expenses from './screens/Expenses.jsx';
-import ExpenseCategories from './screens/ExpenseCategories.jsx';
-import PaymentMethods from './screens/PaymentMethods.jsx';
-import Reports from './screens/Reports.jsx';
-import DailySales from './screens/DailySales.jsx';
-import Settings from './screens/Settings.jsx';
-import ProductSettings from './screens/ProductSettings.jsx';
-import CustomerCatalog from './screens/CustomerCatalog.jsx';
+const Dashboard = lazy(() => import('./screens/Dashboard.jsx'));
+const Kitchen = lazy(() => import('./screens/Kitchen.jsx'));
+const MenuAdmin = lazy(() => import('./screens/MenuAdmin.jsx'));
+const Inventory = lazy(() => import('./screens/Inventory.jsx'));
+const Purchasing = lazy(() => import('./screens/Purchasing.jsx'));
+const Suppliers = lazy(() => import('./screens/Suppliers.jsx'));
+const Analytics = lazy(() => import('./screens/Analytics.jsx'));
+const AuditLog = lazy(() => import('./screens/AuditLog.jsx'));
+const Members = lazy(() => import('./screens/Members.jsx'));
+const Expenses = lazy(() => import('./screens/Expenses.jsx'));
+const ExpenseCategories = lazy(() => import('./screens/ExpenseCategories.jsx'));
+const PaymentMethods = lazy(() => import('./screens/PaymentMethods.jsx'));
+const Reports = lazy(() => import('./screens/Reports.jsx'));
+const DailySales = lazy(() => import('./screens/DailySales.jsx'));
+const Settings = lazy(() => import('./screens/Settings.jsx'));
+const ProductSettings = lazy(() => import('./screens/ProductSettings.jsx'));
+const CustomerCatalog = lazy(() => import('./screens/CustomerCatalog.jsx'));
 import CalculatorModal from './components/CalculatorModal.jsx';
 import { Icon, ThemeToggle, LangToggle, Modal, Field, Empty } from './components/ui.jsx';
 import { MenuSheet } from './components/MenuSheet.jsx';
@@ -648,7 +650,9 @@ export default function App() {
         )}
 
         <main className="content">
-          <div className="view-anim" key={`${view}-${orderId || ''}`}>{renderView()}</div>
+          <div className="view-anim" key={`${view}-${orderId || ''}`}>
+            <Suspense fallback={<AppSkeleton />}>{renderView()}</Suspense>
+          </div>
         </main>
       </div>
 
