@@ -260,60 +260,18 @@ export function verifyPin(pin, stored) {
   return candidate.length === known.length && crypto.timingSafeEqual(candidate, known);
 }
 
-function ensureColumn(table, col, def) {
-  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
-  if (!cols.some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
-}
-ensureColumn('order_items', 'stock_deducted', 'INTEGER NOT NULL DEFAULT 0');
-ensureColumn('order_items', 'cancel_reason', "TEXT NOT NULL DEFAULT ''");
-ensureColumn('order_items', 'cancelled_by', 'INTEGER');
-ensureColumn('order_items', 'cancelled_at', 'TEXT');
-ensureColumn('orders', 'promotion_id', 'INTEGER');
-ensureColumn('orders', 'points_used', 'INTEGER NOT NULL DEFAULT 0');
-ensureColumn('orders', 'points_amount', 'INTEGER NOT NULL DEFAULT 0');
-ensureColumn('orders', 'customer_name', "TEXT NOT NULL DEFAULT ''");
-ensureColumn('orders', 'customer_phone', "TEXT NOT NULL DEFAULT ''");
-ensureColumn('orders', 'source', "TEXT NOT NULL DEFAULT 'pos'");
-ensureColumn('orders', 'client_ref', 'TEXT');
-ensureColumn('orders', 'confirmed_at', 'TEXT');
-ensureColumn('orders', 'public_token', "TEXT DEFAULT ''");
-ensureColumn('orders', 'void_reason', "TEXT NOT NULL DEFAULT ''");
-ensureColumn('orders', 'voided_by', 'INTEGER');
-ensureColumn('orders', 'change_amount', 'INTEGER NOT NULL DEFAULT 0');
-ensureColumn('payments', 'tendered', 'INTEGER NOT NULL DEFAULT 0');
-db.exec(`
-CREATE TABLE IF NOT EXISTS audit_logs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  action TEXT NOT NULL,
-  order_id INTEGER,
-  order_no TEXT NOT NULL DEFAULT '',
-  table_name TEXT NOT NULL DEFAULT '',
-  item_name TEXT NOT NULL DEFAULT '',
-  qty REAL NOT NULL DEFAULT 0,
-  amount INTEGER NOT NULL DEFAULT 0,
-  reason TEXT NOT NULL DEFAULT '',
-  staff_id INTEGER,
-  staff_name TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
-);
-CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
-`);
+/* Versioned migrations (PRAGMA user_version + server/migrations/*.sql).
+   Runs before everything else so every later step — indexes, repair, seeding —
+   can assume the latest schema, including the columns consolidated from the
+   old ensureColumn() block into 006_schema_consolidation.sql. */
+runMigrations(db);
+
+/* Data-dependent unique indexes: created here rather than in a migration so an
+   old database holding duplicate rows fails a retryable console error, not an
+   unrecoverable server startup. Public tokens must differ where present,
+   offline drafts claim a client_ref exactly once. */
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_client_ref ON orders(client_ref) WHERE client_ref IS NOT NULL');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_public_token ON orders(public_token) WHERE public_token <> \'\'');
-ensureColumn('menu_items', 'is_alcohol', 'INTEGER NOT NULL DEFAULT 0');
-ensureColumn('menu_items', 'station', "TEXT NOT NULL DEFAULT 'kitchen'");
-ensureColumn('menu_items', 'image', "TEXT NOT NULL DEFAULT ''");
-ensureColumn('menu_items', 'code', "TEXT NOT NULL DEFAULT ''");
-ensureColumn('inventory_items', 'sku', "TEXT NOT NULL DEFAULT ''");
-ensureColumn('inventory_items', 'category', "TEXT NOT NULL DEFAULT ''");
-ensureColumn('expenses', 'spent_on', "TEXT NOT NULL DEFAULT ''");
-ensureColumn('expenses', 'method', "TEXT NOT NULL DEFAULT 'cash'");
-ensureColumn('expenses', 'vendor', "TEXT NOT NULL DEFAULT ''");
-db.exec("UPDATE expenses SET spent_on = date(created_at) WHERE spent_on = ''");
-
-/* Versioned migrations (PRAGMA user_version + server/migrations/*.sql).
-   Runs before seeding so every later feature can assume the latest schema. */
-runMigrations(db);
 
 /* One-off repair: before change tracking, a cash payment was stored with the money
    handed over instead of the amount actually due, so every ledger (reports, shift

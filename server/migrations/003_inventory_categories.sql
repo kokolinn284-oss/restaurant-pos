@@ -11,6 +11,12 @@ CREATE TABLE IF NOT EXISTS inventory_categories (
 );
 CREATE INDEX IF NOT EXISTS idx_inventory_categories_sort ON inventory_categories(sort, name);
 
+-- The category column used to be added by ensureColumn() in db.js; since that
+-- block's removal the column is created here so the backfill below works on a
+-- fresh database too (a database that already has it only sees the tolerated
+-- "duplicate column name" error).
+ALTER TABLE inventory_items ADD COLUMN category TEXT NOT NULL DEFAULT '';
+
 -- Categories already typed into items become lookup rows, so nothing is lost.
 INSERT OR IGNORE INTO inventory_categories (name)
   SELECT DISTINCT TRIM(category) FROM inventory_items
