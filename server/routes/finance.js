@@ -33,6 +33,19 @@ financeRouter.post('/api/credits/:id/pay', (req, res) => {
     db.prepare(`UPDATE credits SET paid = ?, settled_at = ${paid >= cur.amount ? "datetime('now','localtime')" : 'NULL'} WHERE id = ?`).run(paid, id);
     db.prepare('INSERT INTO credit_payments (credit_id, amount, method, staff_id) VALUES (?, ?, ?, ?)')
       .run(id, amount, method, req.staff?.id ?? null);
+    /* Money came in with no bill in front of it — the person who accepted the
+       repayment method and amount belongs in the audit trail, like the undo path. */
+    const debtor = db.prepare('SELECT name FROM customers WHERE id = ?').get(cur.customer_id);
+    const fromOrder = cur.order_id ? db.prepare('SELECT order_no FROM orders WHERE id = ?').get(cur.order_id) : null;
+    logAudit({
+      action: 'credit_pay',
+      orderId: cur.order_id ?? null,
+      orderNo: fromOrder?.order_no || '',
+      itemName: debtor?.name || '',
+      amount,
+      reason: `အကြွေး ပြန်ရှင်း (${method})`,
+      staff: req.staff
+    });
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
