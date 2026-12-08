@@ -15,6 +15,8 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         PORT: 3000,
+        /* VPS ပေါ်မှာ ဒီ placeholder နှစ်ခုကို ကိုယ့် username အတိအကျ ပြင်ပါ —
+           ဥပမာ: /home/u123456789/pos-data . Data folder က deploy folder အပြင်ဘက် ဖြစ်ရမည်။ */
         POS_DATA_DIR: '/home/USERNAME/pos-data',
         POS_BACKUP_DIR: '/home/USERNAME/pos-backups',
         POS_TRUST_PROXY: '1'

@@ -12,5 +12,5 @@ if errorlevel 1 (
   exit /b 1
 )
 start "" /min cmd /c "timeout /t 2 >nul & start http://localhost:3000"
-node server/index.js
+node --env-file-if-exists=.env server/index.js
 pause

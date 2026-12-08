@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
-import { db, getSettings, nextOrderNo } from '../db.js';
+import { db, getSettings, insertOrderWithNo } from '../db.js';
 import { getStations } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 
@@ -53,14 +53,13 @@ catalogRouter.post('/api/catalog/order', (req, res) => {
 
   db.exec('BEGIN');
   try {
-    const orderNo = nextOrderNo();
     const cleanNote = note ? `[Online Order] ${note}` : '[Online Order]';
     const publicToken = crypto.randomBytes(16).toString('hex');
 
-    const r = db.prepare(`
+    const { orderNo, result: r } = insertOrderWithNo(no => db.prepare(`
       INSERT INTO orders (order_no, table_id, type, guests, staff_id, customer_name, customer_phone, source, note, public_token)
       VALUES (?, ?, ?, ?, NULL, ?, ?, 'online', ?, ?)
-    `).run(orderNo, tableId ? Number(tableId) : null, type, 1, customerName || 'အွန်လိုင်း ဖောက်သည်', customerPhone || '', cleanNote, publicToken);
+    `).run(no, tableId ? Number(tableId) : null, type, 1, customerName || 'အွန်လိုင်း ဖောက်သည်', customerPhone || '', cleanNote, publicToken));
     
     const orderId = r.lastInsertRowid;
     const insItem = db.prepare(`

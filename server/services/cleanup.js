@@ -31,11 +31,19 @@ export function discardEmptyOrders({ olderThanMinutes = 30 } = {}) {
   return rows.length;
 }
 
+/* Logins accumulate one row per PIN entry; expired ones were only purged at
+   server startup, so a long-running shop grows the sessions table for ever. */
+export function purgeExpiredSessions() {
+  return db.prepare("DELETE FROM sessions WHERE expires_at <= datetime('now','localtime')").run().changes;
+}
+
 export function startHousekeeping({ everyMs = 10 * 60 * 1000, olderThanMinutes = 30 } = {}) {
   const run = () => {
     try {
       const n = discardEmptyOrders({ olderThanMinutes });
       if (n) console.log(`[housekeeping] ဗလာ ဘီလ် ${n} ခုကို စားပွဲ ပြန်လွှတ်ပြီး`);
+      const s = purgeExpiredSessions();
+      if (s) console.log(`[housekeeping] session သက်တမ်းကုန် ${s} ခု ရှင်းပြီး`);
     } catch (e) {
       console.error('[housekeeping]', e.message);
     }

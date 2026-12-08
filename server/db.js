@@ -360,6 +360,22 @@ function repairHistoricChange() {
 }
 repairHistoricChange();
 
+/* Order numbers come from a COUNT query, so concurrent creates could (and one
+   day will) duplicate a number. Give every later duplicate a distinguishing
+   suffix, then enforce uniqueness from now on — receipts stay readable and new
+   collisions become impossible (insertOrderWithNo retries instead). */
+function fixDuplicateOrderNos() {
+  const dups = db.prepare('SELECT order_no AS no FROM orders GROUP BY order_no HAVING COUNT(*) > 1').all();
+  for (const d of dups) {
+    const rows = db.prepare('SELECT id FROM orders WHERE order_no = ? ORDER BY id').all(d.no);
+    for (const r of rows.slice(1)) {
+      db.prepare("UPDATE orders SET order_no = order_no || '-r' || id WHERE id = ?").run(r.id);
+    }
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_no ON orders(order_no)');
+}
+fixDuplicateOrderNos();
+
 const DEFAULT_EXPENSE_CATEGORIES = [
   'ပစ္စည်းဝယ်ခြင်း', 'လစာ', 'ဆိုင်ငှားခ', 'မီတာ/ရေ', 'ပြင်ဆင်မှု', 'သယ်ယူပို့ဆောင်ခ', 'အခြား'
 ];
@@ -732,11 +748,26 @@ export function setSettings(obj) {
   }
 }
 
-export function nextOrderNo() {
+export function nextOrderNo(skip = 0) {
   const day = new Date();
   const ymd = `${String(day.getFullYear()).slice(2)}${String(day.getMonth() + 1).padStart(2, '0')}${String(day.getDate()).padStart(2, '0')}`;
   const row = db.prepare("SELECT COUNT(*) AS c FROM orders WHERE order_no LIKE ?").get(`${ymd}-%`);
-  return `${ymd}-${String(row.c + 1).padStart(3, '0')}`;
+  return `${ymd}-${String(row.c + 1 + skip).padStart(3, '0')}`;
+}
+
+/* Two bills opened in the same instant can draw the same number. `run` performs
+   the INSERT and takes the order_no as its only argument; on a unique-index
+   collision the insert is retried with the following slot, so a table tap or an
+   online order never fails just because another bill won the race. */
+export function insertOrderWithNo(run) {
+  for (let skip = 0; ; skip++) {
+    const no = nextOrderNo(skip);
+    try {
+      return { orderNo: no, result: run(no) };
+    } catch (e) {
+      if (skip >= 20 || !/UNIQUE/i.test(String(e.message)) || !/order_no/i.test(String(e.message))) throw e;
+    }
+  }
 }
 
 export function orderTotals(orderId) {

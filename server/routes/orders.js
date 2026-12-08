@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, getSettings, nextOrderNo, orderTotals, orderWithItems, tableStatus, verifyPin } from '../db.js';
+import { db, getSettings, insertOrderWithNo, orderTotals, orderWithItems, tableStatus, verifyPin } from '../db.js';
 import { ymdLocal, normalizeTs, roundQty, HttpError } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { applyRecipe } from '../services/stock.js';
@@ -60,9 +60,9 @@ ordersRouter.post('/api/orders', (req, res) => {
     const existing = db.prepare("SELECT id FROM orders WHERE table_id = ? AND status = 'open'").get(Number(tableId));
     if (existing) return res.json({ id: existing.id, existing: true });
   }
-  const r = db.prepare(`INSERT INTO orders (order_no, table_id, type, guests, staff_id, customer_id, note)
+  const { result: r } = insertOrderWithNo(no => db.prepare(`INSERT INTO orders (order_no, table_id, type, guests, staff_id, customer_id, note)
     VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .run(nextOrderNo(), tableId ? Number(tableId) : null, type, Number(guests) || 1, req.staff.id, customerId ? Number(customerId) : null, note);
+    .run(no, tableId ? Number(tableId) : null, type, Number(guests) || 1, req.staff.id, customerId ? Number(customerId) : null, note));
   broadcast('orders');
   res.json({ id: r.lastInsertRowid });
 });
@@ -264,9 +264,9 @@ ordersRouter.post('/api/orders/:id/split', (req, res) => {
   if (move.length === all.length) return res.status(400).json({ error: 'အနည်းဆုံး တစ်ခု မူလဘီလ်တွင် ချန်ထားပါ' });
   db.exec('BEGIN');
   try {
-    const r = db.prepare(`INSERT INTO orders (order_no, table_id, type, guests, staff_id, customer_id, note)
+    const { result: r } = insertOrderWithNo(no => db.prepare(`INSERT INTO orders (order_no, table_id, type, guests, staff_id, customer_id, note)
       VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run(nextOrderNo(), order.table_id, order.type, 1, req.staff.id, order.customer_id, order.note ? `${order.note} (split)` : '');
+      .run(no, order.table_id, order.type, 1, req.staff.id, order.customer_id, order.note ? `${order.note} (split)` : ''));
     const newId = r.lastInsertRowid;
     const upd = db.prepare('UPDATE order_items SET order_id = ? WHERE id = ?');
     for (const it of move) upd.run(newId, it.id);
@@ -454,6 +454,10 @@ function payOrderTx(order, { discount = 0, customerId = null, promotionId = null
 
   const settings = getSettings();
   const { subtotal } = orderTotals(order.id);
+  /* Nothing sold = nothing to settle. The UI already disables the pay button on an
+     empty bill, but an API call (or a stale tablet) could still pay one — storing a
+     bogus change_amount and polluting the ledgers. Cancelled-only bills hit this too. */
+  if (subtotal <= 0) throw new HttpError(400, 'ဘီလ်တွင် အရောင်း မရှိပါ — ငွေရှင်းမီ ဟင်း ထည့်ပါ');
   const disc = Math.min(Math.max(0, Math.round(Number(discount) || 0)), subtotal);
   const taxRate = Number(settings.tax_rate || 0);
   const serviceRate = Number(settings.service_rate || 0);
@@ -603,10 +607,10 @@ ordersRouter.post('/api/sync/order', (req, res) => {
 
   db.exec('BEGIN');
   try {
-    const orderId = db.prepare(`INSERT INTO orders (order_no, table_id, type, guests, staff_id, customer_id, note, opened_at, client_ref)
+    const orderId = insertOrderWithNo(no => db.prepare(`INSERT INTO orders (order_no, table_id, type, guests, staff_id, customer_id, note, opened_at, client_ref)
       VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now','localtime')), ?)`)
-      .run(nextOrderNo(), table ? table.id : null, type, guests, staffId,
-        d.customerId ? Number(d.customerId) : null, String(d.note || '').slice(0, 500), openedAt, clientRef).lastInsertRowid;
+      .run(no, table ? table.id : null, type, guests, staffId,
+        d.customerId ? Number(d.customerId) : null, String(d.note || '').slice(0, 500), openedAt, clientRef)).result.lastInsertRowid;
 
     const insItem = db.prepare(`INSERT INTO order_items
       (order_id, item_id, name, price, qty, note, status, sent_at, stock_deducted, created_at)
