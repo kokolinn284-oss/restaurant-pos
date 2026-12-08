@@ -106,6 +106,10 @@ export default function DailySales({ data, staff, showToast }) {
     if (o.status === 'paid') bucket.total += Number(o.total || 0);
   });
 
+  /* "1 order" / "3 orders" — the count word is separate so each language keeps
+     its own plural form without inventing a pluralizer. */
+  const countLabel = (n) => `${n} ${t(n === 1 ? 'အော်ဒါ တစ်ခု' : 'အော်ဒါ')}`;
+
   const paged = pageSize === 'all' ? history : history.slice((page - 1) * pageSize, page * pageSize);
   const groups = paged.reduce((acc, o) => {
     const key = dayKey(o);
@@ -113,11 +117,20 @@ export default function DailySales({ data, staff, showToast }) {
     return acc;
   }, {});
 
+  /* Toolbar follows the shared contract every list screen uses (ui.jsx PageToolbar):
+     one row of search · date range · status filter, with the CSV export sitting in
+     the page head exactly like Expenses and Audit Log. On phones the range folds
+     into a single icon chip so the bar never becomes stacked full-width blocks. */
   return (
     <div className="stack">
       <div className="page-head inline">
         <div>
           <h2>{t('နေ့စဉ် အရောင်းစာရင်း')}</h2>
+        </div>
+        <div className="row gap wrap">
+          <button type="button" className="btn ghost" onClick={exportHistory} disabled={!history.length}>
+            <Icon name="download" size={16} /> <span className="hide-mobile">CSV</span>
+          </button>
         </div>
       </div>
 
@@ -126,21 +139,12 @@ export default function DailySales({ data, staff, showToast }) {
         onSearch={setQ}
         onSubmit={runSearch}
         placeholder={t('Order နံပါတ် / စားပွဲ / ဖောက်သည် ရှာရန်…')}
-        end={
-          <Chip3D
-            tone="excel"
-            icon="download"
-            label="CSV"
-            onClick={exportHistory}
-            title="CSV"
-            className={history.length ? '' : 'disabled'}
-          />
-        }
       >
         <DateRangeField from={from} to={to} onFrom={setFrom} onTo={setTo} />
         <Chip3D
           tone="filter"
           icon="filter"
+          selected={status !== 'all'}
           label={statusOptions.find(o => o.value === status)?.label}
           onClick={() => setStatusSheet(true)}
           title={t('အခြေအနေ')}
@@ -171,7 +175,7 @@ export default function DailySales({ data, staff, showToast }) {
         <div className="stat-card">
           <span>{t('အရောင်း')}</span>
           <strong>{money(salesTotal)}</strong>
-          <small className="muted">{orderCount} Order</small>
+          <small className="muted">{countLabel(orderCount)}</small>
         </div>
         <div className="stat-card indigo">
           <span>{t('ပျမ်းမျှ ဘောက်ချာ')}</span>
@@ -182,13 +186,15 @@ export default function DailySales({ data, staff, showToast }) {
           <strong>{money(discountTotal)}</strong>
         </div>
         <div className="stat-card">
-          <span>Order</span>
+          <span>{t('အော်ဒါ အရေအတွက်')}</span>
           <strong>{orderCount}</strong>
           <small className="muted">{t('ရှင်းပြီး')}</small>
         </div>
       </div>
 
-      {history.length === 0 ? <div className="empty">{t('ဒေတာ မရှိပါ')}</div> : (
+      {history.length === 0 ? (
+        <div className="empty">{q.trim() ? t('ရှာတွေ့ မရပါ') : t('ဒေတာ မရှိပါ')}</div>
+      ) : (
         <>
           {Object.entries(groups).map(([day, rows]) => {
             const full = dayTotals[day] || { count: rows.length, total: 0 };
@@ -197,7 +203,7 @@ export default function DailySales({ data, staff, showToast }) {
                 <div className="panel-head sales-day-head">
                   <h3><Icon name="calendar" size={16} /> {day}</h3>
                   <div className="sales-day-total">
-                    <span className="badge">{full.count} Order</span>
+                    <span className="badge">{countLabel(full.count)}</span>
                     <strong>{money(full.total)}</strong>
                   </div>
                 </div>
@@ -232,7 +238,7 @@ export default function DailySales({ data, staff, showToast }) {
             totalItems={history.length}
             onPageChange={setPage}
             onPageSizeChange={(n) => { setPageSize(n); setPage(1); }}
-            label={t('Order')}
+            label={t('မှတ်တမ်း')}
           />
         </>
       )}
