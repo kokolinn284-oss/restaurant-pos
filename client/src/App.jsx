@@ -82,8 +82,6 @@ const ROLE_NAV = {
   cashier: NAV.map(n => n.key).filter(k => k !== 'settings' && k !== 'audit'),
   waiter: ['tables', 'kitchen']
 };
-const MY_DAYS = ['တနင်္ဂနွေ', 'တနင်္လာ', 'အင်္ဂါ', 'ဗုဒ္ဓဟူး', 'ကြာသပတေး', 'သောကြာ', 'စနေ'];
-const MY_MONTHS = ['ဇန်', 'ဖေ', 'မတ်', 'ဧ', 'မေ', 'ဇွန်', 'ဇူ', 'ဩ', 'စက်', 'အောက်', 'နို', 'ဒီ'];
 
 export default function App() {
   const { t, isEn } = useI18n();
@@ -108,7 +106,6 @@ export default function App() {
   const [shiftOpen, setShiftOpen] = useState(false);
   const [shiftCash, setShiftCash] = useState('');
   const [shiftBusy, setShiftBusy] = useState(false);
-  const [now, setNow] = useState(() => new Date());
   const [navHidden, setNavHidden] = useState(false);
   const [navEdges, setNavEdges] = useState({ above: false, more: false });
   const toastTimer = useRef(null);
@@ -140,11 +137,6 @@ export default function App() {
   useEffect(() => { setAuth(session); }, [session]);
   useEffect(() => { setUnauthorizedHandler(logout); }, [logout]);
   useEffect(() => subscribeDrafts(setDrafts), []);
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 20000);
-    return () => clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     if (!navOpen && !userOpen) return;
@@ -388,12 +380,6 @@ export default function App() {
   const pageNav = view === 'order' ? NAV[0] : ([...NAV, ...SETTINGS_LINKS].find(n => n.key === view) || NAV[0]);
   const inSettings = SETTINGS_LINKS.some(s => s.key === view);
   const roleLabel = t(ROLE_KEY[staff.role] || 'ကောင်တာ');
-  const dateText = isEn
-    ? now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', weekday: 'short' })
-    : `${MY_DAYS[now.getDay()]} · ${now.getDate()} ${MY_MONTHS[now.getMonth()]}`;
-  const timeText = isEn
-    ? now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-    : `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const badge = (key) => {
     if (!data) return 0;
     if (key === 'tables') return data.openOrders?.length || 0;
@@ -564,12 +550,6 @@ export default function App() {
                 )}
               </div>
               <div className="page-sub">
-                <span className="date-chip">
-                  <Icon name="calendar" size={13} />
-                  <span className="dc-date">{dateText}</span>
-                  <span className="sep">·</span>
-                  <b>{timeText}</b>
-                </span>
                 <span className="role-chip" title={`${staff.name} · ${roleLabel}`}>
                   <span className={`rc-dot ${staff.role}`} aria-hidden="true" />
                   {roleLabel}
