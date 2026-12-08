@@ -449,22 +449,26 @@ export default function App() {
 
       <aside className={`sidebar ${navOpen ? 'open' : ''} ${navEdges.above ? 'nav-above' : ''} ${navEdges.more ? 'nav-more' : ''}`}>
         <div className="brand">
-          <img className="brand-mark" src="/icon.svg" alt="" width="40" height="40" />
-          <div className="brand-text">
-            <div className="brand-name">{shopName}</div>
-            <div className="brand-sub"><span className="brand-dot" aria-hidden="true" />{shopSub}</div>
+          <div className="brand-top">
+            <img className="brand-mark" src="/icon.svg" alt="" width="40" height="40" />
+            <div className="brand-text">
+              <div className="brand-name">{shopName}</div>
+              <div className="brand-sub"><span className="brand-dot" aria-hidden="true" />{shopSub}</div>
+            </div>
           </div>
+          <button className="side-collapse" onClick={toggleSide}
+            title={sideCollapsed ? t('ဘေးဘား ဖွင့်') : t('ဘေးဘား ပိတ်')}
+            aria-label={sideCollapsed ? t('ဘေးဘား ဖွင့်') : t('ဘေးဘား ပိတ်')}
+            aria-expanded={!sideCollapsed} aria-controls="sidebar-nav">
+            <Icon name={sideCollapsed ? 'chevronRight' : 'chevronLeft'} size={15} />
+            <span className="side-collapse-label">{sideCollapsed ? t('ဘေးဘား ဖွင့်') : t('ဘေးဘား ပိတ်')}</span>
+          </button>
           <button className="sidebar-close" onClick={() => setNavOpen(false)} aria-label={t('ပိတ်')}>
             <Icon name="close" size={18} />
           </button>
         </div>
-        <button className="side-collapse" onClick={toggleSide}
-          title={sideCollapsed ? t('ဘေးဘား ဖွင့်') : t('ဘေးဘား ပိတ်')}
-          aria-label={sideCollapsed ? t('ဘေးဘား ဖွင့်') : t('ဘေးဘား ပိတ်')}>
-          {sideCollapsed ? <Icon name="chevronRight" size={13} /> : <Icon name="chevronLeft" size={13} />}
-        </button>
 
-        <nav ref={navRef}>
+        <nav id="sidebar-nav" ref={navRef}>
           {navGroups.map((g, i) => (
             <div className={`nav-group ${g.key} ${i === navGroups.length - 1 ? 'nav-group-last' : ''} ${g.key === 'system' && settingsOpen ? 'is-open' : ''}`} key={g.key}>
               <div className="nav-cap">{t(g.title)}</div>

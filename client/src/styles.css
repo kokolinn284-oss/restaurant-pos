@@ -283,15 +283,17 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 }
 .sidebar-close:hover { background: var(--sidebar-glass-hover); }
 .sidebar-close:active { transform: scale(.95); }
+/* collapse / expand — the second row of the brand header */
 .side-collapse {
-  display: none; position: absolute; top: 78px; right: -11px; z-index: 4;
-  width: 24px; height: 24px; border-radius: 999px; place-items: center;
-  background: var(--surface); border: 1px solid var(--line-strong); color: var(--muted);
-  box-shadow: 0 2px 6px -1px rgba(15, 23, 42, .25);
-  transition: color .15s, transform .15s, box-shadow .15s;
+  display: none; place-items: center;
+  width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px;
+  background: var(--sidebar-glass); border: 1px solid var(--sidebar-line);
+  color: var(--sidebar-muted);
+  box-shadow: 0 2px 0 rgba(15, 23, 42, .12);
+  transition: background .15s, color .15s, transform .12s, box-shadow .15s;
 }
-.side-collapse:hover { color: var(--sky); transform: scale(1.08); }
-.side-collapse:active { transform: scale(.96); }
+.side-collapse:hover { background: var(--sidebar-glass-hover); color: var(--sky); }
+.side-collapse:active { transform: translateY(1px); box-shadow: none; }
 
 .nav-cap {
   margin: 2px 8px 8px;
@@ -1819,7 +1821,6 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   .app.side-collapsed .sidebar-foot { flex-direction: column; gap: 8px; padding: 10px 0 2px; }
   .app.side-collapsed .profile { justify-content: center; }
   .app.side-collapsed .sidebar-foot .icon-btn.side-logout { width: 36px; height: 36px; flex-basis: 36px; }
-  .app.side-collapsed .side-collapse svg { transform: rotate(180deg); }
 }
 
 @media (max-width: 1250px) {
@@ -7385,9 +7386,9 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   .brand-sub { display: none; }
   .brand { height: 48px; flex: 0 0 48px; }
 }
-/* collapse handle sits on the brand divider, not over the nav */
-.side-collapse { top: 17px; right: -10px; width: 20px; height: 20px; border-color: var(--line); color: var(--muted); }
-.side-collapse svg { width: 12px; height: 12px; }
+/* collapse handle lives in the brand header — no more floating dot on the divider */
+.side-collapse { width: 32px; height: 32px; flex-basis: 32px; border-radius: 9px; color: var(--muted); }
+.side-collapse svg { width: 15px; height: 15px; }
 .side-collapse:hover { color: var(--sky); }
 /* icon rail: fit every group without scrolling */
 .app.side-collapsed .nav-group { gap: 1px; padding-bottom: 3px; }
@@ -8086,6 +8087,80 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   .sidebar-tools { padding: 2px 2px 1px; }
   .nav-cap { margin-bottom: 1px; }
   .brand { height: 32px; flex: 0 0 32px; }
+}
+
+/* ============================================================
+   ROOMIER NAV ROWS + COLLAPSE HANDLE INSIDE THE BRAND HEADER
+   ============================================================ */
+/* rows read as buttons again: 34 → 40 (37 on short laptops, 30 on very short) */
+.nav-btn { min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
+.nav-sub-btn { min-height: 34px; }
+.nav-btn .ni { width: 24px; height: 24px; flex-basis: 24px; }
+.nav-btn .ni svg { width: 14px; height: 14px; }
+@media (max-height: 880px) and (min-width: 981px) {
+  .nav-btn { min-height: 37px; }
+}
+@media (max-height: 780px) and (min-width: 981px) {
+  .nav-btn { min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
+  .nav-btn .ni { width: 21px; height: 21px; flex-basis: 21px; }
+  .nav-btn .ni svg { width: 12px; height: 12px; }
+  .nav-sub-btn { min-height: 28px; }
+}
+/* collapsed icon rail keeps the same rhythm, just tighter */
+@media (min-width: 981px) {
+  .app.side-collapsed .nav-btn { min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
+  .app.side-collapsed .nav-sub-btn { min-height: 30px; }
+}
+@media (max-height: 780px) and (min-width: 981px) {
+  .app.side-collapsed .nav-btn { min-height: 30px; }
+}
+/* mobile drawer */
+@media (max-width: 980px) {
+  .nav-btn { min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
+  .nav-sub-btn { min-height: 36px; }
+}
+/* brand header: two rows — the shop name gets the full width, the handle sits under it */
+.brand-top { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+@media (min-width: 981px) {
+  .brand {
+    height: auto; flex: 0 0 auto;
+    flex-direction: column; align-items: stretch;
+    gap: 7px; padding: 9px 9px 9px; margin-bottom: 8px;
+  }
+  .brand-top { flex: 0 0 auto; }
+  /* long shop names wrap to two lines instead of ellipsing early */
+  .brand-name {
+    white-space: normal; overflow: hidden;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  .side-collapse {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; height: 30px; flex: 0 0 30px; border-radius: 9px;
+  }
+  .side-collapse-label { font-size: 11.5px; font-weight: 800; letter-spacing: .2px; }
+}
+/* short laptops: trim the header without dropping the second row */
+@media (max-height: 880px) and (min-width: 981px) {
+  .brand { gap: 5px; padding: 7px 9px; margin-bottom: 6px; }
+  .brand-mark { width: 30px; height: 30px; flex-basis: 30px; }
+  .side-collapse { height: 26px; flex-basis: 26px; }
+}
+@media (max-height: 780px) and (min-width: 981px) {
+  .brand { gap: 4px; padding: 6px 9px; margin-bottom: 5px; }
+  .brand-mark { width: 26px; height: 26px; flex-basis: 26px; }
+  .side-collapse { height: 24px; flex-basis: 24px; }
+  .side-collapse-label { font-size: 11px; }
+}
+/* collapsed icon rail: one obvious "expand" handle, no name row */
+@media (min-width: 981px) {
+  .app.side-collapsed .brand {
+    height: auto; flex: 0 0 auto;
+    flex-direction: column; align-items: center;
+    gap: 0; padding: 7px 4px 8px; margin-bottom: 7px;
+  }
+  .app.side-collapsed .brand-top { display: none; }
+  .app.side-collapsed .side-collapse { width: 34px; height: 34px; flex-basis: 34px; padding: 0; }
+  .app.side-collapsed .side-collapse-label { display: none; }
 }
 
 /* ============================================================
