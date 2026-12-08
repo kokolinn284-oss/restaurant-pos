@@ -1091,3 +1091,21 @@
   
   .cost-cat-name { flex-basis: 96px; }
 }
+
+/* ---------- Performance screen (စွမ်းဆောင်ရည်) ---------- */
+.perf-page { display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 24px; }
+.perf-page .page-head { margin-bottom: 2px; }
+.perf-page .page-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; }
+.perf-bar-wrap { display: inline-block; vertical-align: middle; width: 72px; height: 8px; border-radius: 999px; background: var(--secondary, #eee); margin-right: 8px; overflow: hidden; }
+.perf-bar { display: block; height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--brand), color-mix(in srgb, var(--brand) 55%, var(--sky, #0d94d2))); min-width: 3px; }
+.perf-cogs-cell { white-space: nowrap; }
+.alch-bars { display: flex; align-items: flex-end; gap: 6px; height: 130px; }
+.alch-col { flex: 1 1 0; min-width: 7px; display: flex; align-items: flex-end; gap: 2px; }
+.alch-col i { flex: 1; min-height: 3px; border-radius: 4px 4px 0 0; transition: height .25s ease; }
+.alch-col i.dim { background: var(--muted); opacity: .35; }
+.alch-col i.zero { background: var(--muted); opacity: .5; }
+.alch-col i:not(.dim):not(.zero) { background: linear-gradient(180deg, var(--amber), color-mix(in srgb, var(--amber) 70%, black)); }
+@media (max-width: 719px) {
+  .perf-page .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .alch-bars { height: 96px; }
+}
