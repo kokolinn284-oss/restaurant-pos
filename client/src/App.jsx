@@ -76,6 +76,13 @@ const SETTINGS_LINKS = [
   { key: 'payments', label: 'ငွေပေးချေမှု အမျိုးအစား', short: 'ငွေချေနည်း', icon: 'receipt2', tone: 'emerald' }
 ];
 
+// mobile bar = the few things a shop touches every day; everything else
+// (reports, inventory, purchasing…) stays inside the menu sheet
+const MOBILE_NAV = {
+  owner: ['tables', 'kitchen', 'sales', 'expenses'],
+  cashier: ['tables', 'kitchen', 'sales', 'menu'],
+  waiter: ['tables', 'kitchen']
+};
 const ROLE_KEY = { owner: 'ပိုင်ရှင်', cashier: 'ကောင်တာ', waiter: 'စားပွဲထိုး' };
 const ROLE_NAV = {
   owner: [...new Set([...NAV.map(n => n.key), ...SETTINGS_LINKS.map(n => n.key)])],
@@ -389,6 +396,7 @@ export default function App() {
       }
       return (data.kitchenCount || 0) + (data.barCount || 0);
     }
+    if (key === 'sales') return data.todayOrderCount || 0;
     if (key === 'inventory') return data.lowStockCount || 0;
     return 0;
   };
@@ -484,7 +492,7 @@ export default function App() {
                     }} title={t(n.label)}>
                     <span className={`ni t-${n.tone}`}><Icon name={n.icon} size={17} /></span>
                     <span className="nav-label">{t(n.label)}</span>
-                    {badge(n.key) > 0 && <span className="nav-count">{badge(n.key)}</span>}
+                    {badge(n.key) > 0 && <span className={`nav-count ${n.key === 'sales' ? 'is-info' : ''}`}>{badge(n.key)}</span>}
                     {n.key === 'settings' && <span className={`nav-chev ${settingsOpen ? 'chev-open' : ''}`} aria-hidden="true">›</span>}
                   </button>
                   {n.key === 'settings' && settingsOpen && (
@@ -646,19 +654,21 @@ export default function App() {
       </div>
 
       <nav className={`bottom-nav ${navHidden ? 'nav-hidden' : ''}`}>
-        {navItems.filter(n => (staff.role === 'owner' ? ['tables', 'dashboard', 'kitchen', 'expenses'] : staff.role === 'waiter' ? ['tables', 'kitchen'] : ['tables', 'dashboard', 'kitchen', 'menu']).includes(n.key)).map(n => (
+        {(MOBILE_NAV[staff.role] || MOBILE_NAV.cashier)
+          .map(k => navItems.find(x => x.key === k))
+          .filter(Boolean).map(n => (
           <button key={n.key} data-bn={n.key}
             className={`bn-item t-${n.tone} ${view === n.key || (n.key === 'tables' && view === 'order') ? 'active' : ''}`}
-            onClick={() => goto(n.key)}>
+            onClick={() => goto(n.key)} aria-label={t(n.label)} aria-current={view === n.key ? 'page' : undefined}>
             <span className="bi"><Icon name={n.icon} size={20} /></span>
-            <span>{t(n.short)}</span>
+            <span className="bl">{t(n.short)}</span>
             {badge(n.key) > 0 && <span className="nav-count">{badge(n.key)}</span>}
           </button>
         ))}
-        <button data-bn="menu" className={`bn-item t-slate ${menuOpen ? 'active' : ''}`}
+        <button data-bn="menu" className={`bn-item t-slate ${menuOpen || inSettings || !navItems.some(x => x.key === view && (MOBILE_NAV[staff.role] || MOBILE_NAV.cashier).includes(view)) ? 'active' : ''}`}
           onClick={() => setMenuOpen(true)} aria-label={t('Menu')} aria-haspopup="dialog" aria-expanded={menuOpen}>
           <span className="bi"><Icon name="menu" size={20} /></span>
-          <span>{t('Menu')}</span>
+          <span className="bl">{t('Menu')}</span>
         </button>
       </nav>
 
