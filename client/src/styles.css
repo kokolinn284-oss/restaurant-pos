@@ -1397,7 +1397,7 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 @media (max-width: 620px) {
   .printer-help > div { grid-template-columns: 1fr; gap: 2px; }
 }
-.inline { display: flex; align-items: center; gap: 6px; }
+.inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .inline input { width: 110px; padding: 7px 10px; font-size: 13px; }
 .methods { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .method {
@@ -6721,6 +6721,10 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   flex-wrap: nowrap;
   margin-left: auto;
   min-width: 0;
+}
+/* two date inputs plus a chip cannot fit a phone row */
+@media (max-width: 520px) {
+  .toolbar-end { flex-wrap: wrap; }
 }
 .toolbar-search-submit { flex-shrink: 0; }
 .date-field { position: relative; display: flex; flex: 0 1 330px; min-width: 0; }
