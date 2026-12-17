@@ -80,7 +80,7 @@ const SETTINGS_LINKS = [
 // (reports, inventory, purchasing…) stays inside the menu sheet
 const MOBILE_NAV = {
   owner: ['tables', 'kitchen', 'sales', 'expenses'],
-  cashier: ['tables', 'kitchen', 'sales', 'menu'],
+  cashier: ['tables', 'kitchen', 'sales', 'dashboard'],
   waiter: ['tables', 'kitchen']
 };
 const ROLE_KEY = { owner: 'ပိုင်ရှင်', cashier: 'ကောင်တာ', waiter: 'စားပွဲထိုး' };
@@ -386,6 +386,8 @@ export default function App() {
   const shopSub = isEn ? (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်') : (settings.shop_name_en || 'Si Daw Gyi Restaurant');
   const pageNav = view === 'order' ? NAV[0] : ([...NAV, ...SETTINGS_LINKS].find(n => n.key === view) || NAV[0]);
   const inSettings = SETTINGS_LINKS.some(s => s.key === view);
+  const barKeys = MOBILE_NAV[staff.role] || MOBILE_NAV.cashier;
+  const barOwnsView = barKeys.includes(view) || view === 'order';
   const roleLabel = t(ROLE_KEY[staff.role] || 'ကောင်တာ');
   const badge = (key) => {
     if (!data) return 0;
@@ -654,7 +656,7 @@ export default function App() {
       </div>
 
       <nav className={`bottom-nav ${navHidden ? 'nav-hidden' : ''}`}>
-        {(MOBILE_NAV[staff.role] || MOBILE_NAV.cashier)
+        {barKeys
           .map(k => navItems.find(x => x.key === k))
           .filter(Boolean).map(n => (
           <button key={n.key} data-bn={n.key}
@@ -665,10 +667,10 @@ export default function App() {
             {badge(n.key) > 0 && <span className="nav-count">{badge(n.key)}</span>}
           </button>
         ))}
-        <button data-bn="menu" className={`bn-item t-slate ${menuOpen || inSettings || !navItems.some(x => x.key === view && (MOBILE_NAV[staff.role] || MOBILE_NAV.cashier).includes(view)) ? 'active' : ''}`}
-          onClick={() => setMenuOpen(true)} aria-label={t('Menu')} aria-haspopup="dialog" aria-expanded={menuOpen}>
+        <button data-bn="more" className={`bn-item t-slate ${!barOwnsView || inSettings ? 'active' : ''}`}
+          onClick={() => setMenuOpen(true)} aria-label={t('ပိုမို')} aria-haspopup="dialog" aria-expanded={menuOpen}>
           <span className="bi"><Icon name="menu" size={20} /></span>
-          <span className="bl">{t('Menu')}</span>
+          <span className="bl">{t('ပိုမို')}</span>
         </button>
       </nav>
 
