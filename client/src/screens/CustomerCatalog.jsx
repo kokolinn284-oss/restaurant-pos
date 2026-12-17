@@ -225,7 +225,7 @@ export default function CustomerCatalog({ onBackToPos = null }) {
     // Realtime events
     let es;
     try {
-      es = new EventSource('/api/events');
+      es = new EventSource('/api/catalog/events');
       es.onmessage = () => {
         loadData();
         refreshMyOrders();

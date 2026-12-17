@@ -38,6 +38,10 @@ export default function Kitchen({ data, reload, showToast }) {
     const timer = setInterval(load, 8000);
     return () => clearInterval(timer);
   }, [station]);
+  /* The shell reloads bootstrap on every /api/events broadcast; a fresh `data`
+     means a ticket was just sent up from a POS terminal, so pull the board now
+     instead of waiting for the next 8s tick. */
+  useEffect(() => { load(); }, [data]);
 
   const served = async (row) => {
     try {

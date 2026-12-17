@@ -142,12 +142,16 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     const timer = setInterval(loadOrder, 12000);
     return () => clearInterval(timer);
   }, [orderId, isLocal]);
+  /* The app shell refetches bootstrap on every /api/events broadcast, so a new
+     `data` object means "something changed server-side" — pull the live bill too,
+     e.g. to show a kitchen "served" mark without waiting on the 12s poll. */
+  useEffect(() => { if (!isLocal) loadOrder(); }, [data]);
 
   const settings = data.settings;
   const categories = data.categories;
   const saleItems = useMemo(() => (data.items || []).filter(i => i.available), [data.items]);
   const items = useMemo(() => saleItems.filter(i => (cat === 'all' || i.category_id === cat)
-    && (!q || i.name.toLowerCase().includes(q.toLowerCase()))), [saleItems, cat, q]);
+    && (!q || (i.name || '').toLowerCase().includes(q.toLowerCase()))), [saleItems, cat, q]);
   const catCount = (id) => id === 'all'
     ? saleItems.length
     : saleItems.filter(i => i.category_id === id).length;
@@ -561,10 +565,10 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
                 <div className="ci-sub">
                   <span className="ci-price">{money(it.price)}</span>
                   <div className="qty-stepper">
-                    <button className="qty-btn" onClick={() => changeQty(it, -0.5)}
+                    <button className="qty-btn" onClick={() => changeQty(it, -1)}
                       aria-label={t('အရေအတွက် လျှော့')} title={t('အရေအတွက် လျှော့')}>−</button>
                     <span className="qty">{it.qty}</span>
-                    <button className="qty-btn" onClick={() => changeQty(it, 0.5)}
+                    <button className="qty-btn" onClick={() => changeQty(it, 1)}
                       aria-label={t('အရေအတွက် တိုး')} title={t('အရေအတွက် တိုး')}>+</button>
                   </div>
                   <button className="link-btn ci-note-btn" onClick={() => setEditItem({ ...it })}>
@@ -653,7 +657,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
             <button className="btn" onClick={saveItem}>{t('သိမ်းမည်')}</button>
           </>}>
           <Field label={t('အရေအတွက်')}>
-            <input type="number" step="0.5" min="0" value={editItem.qty}
+            <input type="number" step="1" min="1" value={editItem.qty}
               onChange={e => setEditItem({ ...editItem, qty: e.target.value })} />
           </Field>
           <Field label={t('မှတ်ချက်')} hint={t('ဥပမာ — အစပ်လျှော့၊ ဆီမပါ')}>

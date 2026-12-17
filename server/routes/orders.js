@@ -55,7 +55,7 @@ ordersRouter.get('/api/orders/:id', (req, res) => {
 });
 
 ordersRouter.post('/api/orders', (req, res) => {
-  const { type = 'dine_in', tableId = null, guests = 1, customerId = null, note = '' } = req.body;
+  const { type = 'dine_in', tableId = null, guests = 1, customerId = null, note = '' } = req.body || {};
   if (type === 'dine_in' && tableId) {
     const existing = db.prepare("SELECT id FROM orders WHERE table_id = ? AND status = 'open'").get(Number(tableId));
     if (existing) return res.json({ id: existing.id, existing: true });
@@ -69,8 +69,12 @@ ordersRouter.post('/api/orders', (req, res) => {
 
 ordersRouter.patch('/api/orders/:id', (req, res) => {
   const id = Number(req.params.id);
-  const { note, guests, customerId } = req.body;
-  const hasCustomer = Object.prototype.hasOwnProperty.call(req.body, 'customerId');
+  const order = db.prepare('SELECT id, status FROM orders WHERE id = ?').get(id);
+  if (!order) return res.status(404).json({ error: 'မတွေ့ပါ' });
+  if (order.status !== 'open') return res.status(400).json({ error: 'Order မဖွင့်ထားပါ' });
+  const body = req.body || {};
+  const { note, guests, customerId } = body;
+  const hasCustomer = Object.prototype.hasOwnProperty.call(body, 'customerId');
   if (hasCustomer) {
     db.prepare('UPDATE orders SET note = COALESCE(?, note), guests = COALESCE(?, guests), customer_id = ? WHERE id = ?')
       .run(note ?? null, guests ?? null, customerId ? Number(customerId) : null, id);
@@ -157,7 +161,7 @@ ordersRouter.patch('/api/order-items/:id', (req, res) => {
   const order = db.prepare(`SELECT o.status, o.order_no, t.name AS table_name
     FROM orders o LEFT JOIN tables t ON t.id = o.table_id WHERE o.id = ?`).get(cur.order_id);
   if (!order) return res.status(404).json({ error: 'မတွေ့ပါ' });
-  const { qty, note, status, reason } = req.body;
+  const { qty, note, status, reason } = req.body || {};
   const statusOnly = status && qty == null && note == null;
   if (!statusOnly && order.status !== 'open') return res.status(400).json({ error: 'Order မဖွင့်ထားပါ' });
   if (status === 'cancelled') {

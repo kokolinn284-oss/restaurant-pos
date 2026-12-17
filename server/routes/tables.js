@@ -18,7 +18,7 @@ tablesRouter.get('/api/reservations', (req, res) => {
 });
 
 tablesRouter.post('/api/reservations', (req, res) => {
-  const { customer_name, phone = '', party_size = 2, table_id = null, reserved_at, note = '' } = req.body;
+  const { customer_name, phone = '', party_size = 2, table_id = null, reserved_at, note = '' } = req.body || {};
   if (!customer_name || !reserved_at) return res.status(400).json({ error: 'အမည်နှင့် အချိန် ထည့်ပါ' });
   const r = db.prepare(`INSERT INTO reservations (customer_name, phone, party_size, table_id, reserved_at, note)
     VALUES (?, ?, ?, ?, ?, ?)`).run(customer_name, phone, Number(party_size) || 1, table_id ? Number(table_id) : null, reserved_at, note);
@@ -27,7 +27,7 @@ tablesRouter.post('/api/reservations', (req, res) => {
 });
 
 tablesRouter.patch('/api/reservations/:id', (req, res) => {
-  const { status } = req.body;
+  const { status } = req.body || {};
   db.prepare('UPDATE reservations SET status = COALESCE(?, status) WHERE id = ?').run(status ?? null, Number(req.params.id));
   broadcast('reservations');
   res.json({ ok: true });
@@ -40,7 +40,7 @@ tablesRouter.delete('/api/reservations/:id', (req, res) => {
 });
 
 tablesRouter.post('/api/tables', (req, res) => {
-  const { name, zone, seats } = req.body;
+  const { name, zone, seats } = req.body || {};
   if (!name) return res.status(400).json({ error: 'အမည် ထည့်ပါ' });
   const r = db.prepare('INSERT INTO tables (name, zone, seats) VALUES (?, ?, ?)')
     .run(name, zone || '', Number(seats) || 4);
@@ -52,7 +52,7 @@ tablesRouter.patch('/api/tables/:id', (req, res) => {
   const id = Number(req.params.id);
   const cur = db.prepare('SELECT * FROM tables WHERE id = ?').get(id);
   if (!cur) return res.status(404).json({ error: 'မတွေ့ပါ' });
-  const b = req.body;
+  const b = req.body || {};
   db.prepare('UPDATE tables SET name=?, zone=?, seats=? WHERE id=?')
     .run(b.name ?? cur.name, b.zone ?? cur.zone, Number(b.seats ?? cur.seats), id);
   broadcast('tables');

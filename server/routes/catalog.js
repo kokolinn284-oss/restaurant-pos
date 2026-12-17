@@ -6,6 +6,26 @@ import { broadcast } from '../services/sse.js';
 
 export const catalogRouter = Router();
 
+const catalogOrderHits = new Map();
+const CATALOG_WINDOW_MS = 10 * 60 * 1000;
+const CATALOG_MAX_ORDERS = 15;
+
+function catalogRateLimited(ip) {
+  const now = Date.now();
+  if (catalogOrderHits.size > 500) {
+    for (const [k, rec] of catalogOrderHits) {
+      if (now - rec.first > CATALOG_WINDOW_MS) catalogOrderHits.delete(k);
+    }
+  }
+  const rec = catalogOrderHits.get(ip);
+  if (!rec || now - rec.first > CATALOG_WINDOW_MS) {
+    catalogOrderHits.set(ip, { first: now, count: 1 });
+    return false;
+  }
+  rec.count += 1;
+  return rec.count > CATALOG_MAX_ORDERS;
+}
+
 catalogRouter.get('/api/catalog/menu', (req, res) => {
   const settings = getSettings();
   const categories = db.prepare('SELECT * FROM categories ORDER BY sort, id').all();
@@ -35,32 +55,63 @@ catalogRouter.get('/api/catalog/tables', (req, res) => {
 });
 
 catalogRouter.post('/api/catalog/order', (req, res) => {
-  const { type = 'dine_in', tableId = null, customerName = '', customerPhone = '', note = '', items = [] } = req.body || {};
+  const ip = req.ip || 'unknown';
+  if (catalogRateLimited(ip)) {
+    return res.status(429).json({ error: 'အော်ဒါတင်မှု များလွန်းနေပါသည် — ခဏနေရင် ပြန်စမ်းပါ' });
+  }
+  const { type: rawType = 'dine_in', tableId = null, customerName = '', customerPhone = '', note = '', items = [] } = req.body || {};
+  const type = ['dine_in', 'takeaway', 'delivery'].includes(rawType) ? rawType : 'dine_in';
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'မှာယူမည့် ဟင်းပွဲများ ရွေးချယ်ပေးပါ' });
   }
   if (type === 'dine_in' && !tableId) {
     return res.status(400).json({ error: 'စားပွဲ ရွေးချယ်ပေးပါ' });
   }
-  if (type === 'takeaway' && !customerPhone && !customerName) {
+  if (type === 'takeaway' && !String(customerPhone).trim() && !String(customerName).trim()) {
     return res.status(400).json({ error: 'ဖောက်သည် အမည် သို့မဟုတ် ဖုန်းနံပါတ် ဖြည့်သွင်းပါ' });
   }
 
+  let tableName = '';
+  let resolvedTableId = null;
+  if (tableId != null && tableId !== '') {
+    const tbl = db.prepare('SELECT id, name FROM tables WHERE id = ?').get(Number(tableId));
+    if (!tbl) return res.status(400).json({ error: 'စားပွဲ မတွေ့ပါ' });
+    resolvedTableId = tbl.id;
+    tableName = tbl.name;
+  }
+
   if (items.length > 50) return res.status(400).json({ error: 'ဟင်းပွဲ အရေအတွက် များလွန်းပါ' });
-  const itemIds = items.map(it => Number(it.id)).filter(Boolean);
-  const menuRows = itemIds.length ? db.prepare(`SELECT * FROM menu_items WHERE id IN (${itemIds.map(() => '?').join(',')})`).all(...itemIds) : [];
+  const itemIds = [...new Set(items.map(it => Number(it.id)).filter(n => Number.isInteger(n) && n > 0))];
+  const menuRows = itemIds.length
+    ? db.prepare(`SELECT * FROM menu_items WHERE available = 1 AND id IN (${itemIds.map(() => '?').join(',')})`).all(...itemIds)
+    : [];
   const menuMap = new Map(menuRows.map(m => [m.id, m]));
+
+  const validated = [];
+  for (const it of items) {
+    const mi = menuMap.get(Number(it.id));
+    if (!mi) {
+      return res.status(400).json({ error: 'ရွေးထားသော ဟင်းပွဲ မတွေ့ပါ သို့မဟုတ် ပိတ်ထားပါသည်' });
+    }
+    const qty = Math.min(99, Math.max(1, Math.round(Number(it.qty) || 1)));
+    const itemNote = String(it.note || '').slice(0, 200);
+    validated.push({ mi, qty, itemNote });
+  }
+
+  const settings = getSettings();
+  const taxRate = Number(settings.tax_rate || 0);
+  const serviceRate = Number(settings.service_rate || 0);
 
   db.exec('BEGIN');
   try {
-    const cleanNote = note ? `[Online Order] ${note}` : '[Online Order]';
+    const cleanNote = note ? `[Online Order] ${String(note).slice(0, 300)}` : '[Online Order]';
     const publicToken = crypto.randomBytes(16).toString('hex');
 
     const { orderNo, result: r } = insertOrderWithNo(no => db.prepare(`
       INSERT INTO orders (order_no, table_id, type, guests, staff_id, customer_name, customer_phone, source, note, public_token)
       VALUES (?, ?, ?, ?, NULL, ?, ?, 'online', ?, ?)
-    `).run(no, tableId ? Number(tableId) : null, type, 1, customerName || 'အွန်လိုင်း ဖောက်သည်', customerPhone || '', cleanNote, publicToken));
-    
+    `).run(no, resolvedTableId, type, 1, String(customerName || '').trim().slice(0, 100) || 'အွန်လိုင်း ဖောက်သည်', String(customerPhone || '').trim().slice(0, 40), cleanNote, publicToken));
+
     const orderId = r.lastInsertRowid;
     const insItem = db.prepare(`
       INSERT INTO order_items (order_id, item_id, name, price, qty, note, status)
@@ -68,24 +119,18 @@ catalogRouter.post('/api/catalog/order', (req, res) => {
     `);
 
     let subtotal = 0;
-    for (const it of items) {
-      const mi = menuMap.get(Number(it.id));
-      const qty = Math.min(999, Math.max(1, Math.round(Number(it.qty) || 1)));
-      const price = mi ? mi.price : Math.round(Number(it.price) || 0);
-      const name = mi ? mi.name : (it.name || 'ဟင်းပွဲ');
-      const itemNote = it.note || '';
-      insItem.run(orderId, mi?.id || null, name, price, qty, itemNote);
-      subtotal += price * qty;
+    for (const { mi, qty, itemNote } of validated) {
+      insItem.run(orderId, mi.id, mi.name, mi.price, qty, itemNote);
+      subtotal += mi.price * qty;
     }
 
-    db.prepare('UPDATE orders SET subtotal = ?, total = ? WHERE id = ?').run(subtotal, subtotal, orderId);
+    const tax = Math.round(subtotal * taxRate / 100);
+    const service = Math.round(subtotal * serviceRate / 100);
+    const total = subtotal + tax + service;
+
+    db.prepare('UPDATE orders SET subtotal = ?, tax = ?, service = ?, total = ? WHERE id = ?')
+      .run(subtotal, tax, service, total, orderId);
     db.exec('COMMIT');
-
-    let tableName = '';
-    if (tableId) {
-      const tbl = db.prepare('SELECT name FROM tables WHERE id = ?').get(Number(tableId));
-      tableName = tbl ? tbl.name : '';
-    }
 
     broadcast('orders', { id: orderId });
     broadcast('tables');
@@ -97,10 +142,12 @@ catalogRouter.post('/api/catalog/order', (req, res) => {
       orderNo,
       token: publicToken,
       subtotal,
-      total: subtotal,
+      tax,
+      service,
+      total,
       type,
       tableName,
-      itemCount: items.length
+      itemCount: validated.length
     });
   } catch (e) {
     db.exec('ROLLBACK');
