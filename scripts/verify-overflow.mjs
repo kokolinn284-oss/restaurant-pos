@@ -46,6 +46,12 @@ for (const role of (process.env.OV_ROLES || 'owner,cashier,waiter').split(',')) 
       const s = await page.evaluate(() => {
         const vw = innerWidth;
         const over = document.documentElement.scrollWidth - vw;
+        // a Latin parenthetical beside Burmese heading text is an untranslated gloss
+        const heads = [...document.querySelectorAll('main h2, main h3')].map(h => h.textContent.trim());
+        const gloss = heads.filter(h => {
+          const m = h.match(/[\u{1000}-\u{105F}].*?\(\s*([A-Za-z][A-Za-z /+@-]{1,24})\s*\)/u);
+          return !!m;
+        }).slice(0, 2);
         let worst = null;
         if (over > 0) {
           for (const el of document.querySelectorAll('main *, .bottom-nav, header *')) {
@@ -65,9 +71,9 @@ for (const role of (process.env.OV_ROLES || 'owner,cashier,waiter').split(',')) 
             }
           }
         }
-        return { over, h2: document.querySelector('main h2, main h3')?.textContent.trim().slice(0, 26), worst };
+        return { over, gloss, h2: document.querySelector('main h2, main h3')?.textContent.trim().slice(0, 26), worst };
       });
-      note(`OV ${role}/${key} @${w}`, s.over <= 0 && !errs.length, `over=${s.over}px head="${s.h2}"${s.worst ? ` worst=${s.worst.tag}.${s.worst.cls}[R${s.worst.right} sw${s.worst.sw}/cw${s.worst.cw}] "${s.worst.text}"` : ''}${errs.length ? ` JS:${errs[0].slice(0, 60)}` : ''}`);
+      note(`OV ${role}/${key} @${w}`, s.over <= 0 && !s.gloss.length && !errs.length, `over=${s.over}px head="${s.h2}"${s.gloss.length ? ` latin-gloss=${JSON.stringify(s.gloss)}` : ''}${s.worst ? ` worst=${s.worst.tag}.${s.worst.cls}[R${s.worst.right} sw${s.worst.sw}/cw${s.worst.cw}] "${s.worst.text}"` : ''}${errs.length ? ` JS:${errs[0].slice(0, 60)}` : ''}`);
       if (s.over > 0) await page.screenshot({ path: `${SHOTS}/ov-${role}-${key}-${w}.png` });
     }
   }
