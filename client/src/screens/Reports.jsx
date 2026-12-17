@@ -41,7 +41,10 @@ export default function Reports({ showToast }) {
       from.setDate(from.getDate() - 6);
       const f = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
       setDaily(await api(`/reports/daily?from=${f}&to=${d}`));
-    } catch {}
+    } catch (e) {
+      // silent failure left the owner staring at yesterday's numbers
+      showToast?.(String(e?.message || e) || 'အစီရင်ခံစာ ဖတ်ရန် မအောင်မြင်ပါ', 'bad');
+    }
   };
 
   useEffect(() => { load(date); }, [date]);

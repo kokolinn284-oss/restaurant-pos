@@ -218,9 +218,22 @@ reportsRouter.get('/api/reports/voids', (req, res) => {
     FROM audit_logs a
     LEFT JOIN staff s ON s.id = a.staff_id
     WHERE date(a.created_at) BETWEEN ? AND ?
+      AND a.action IN ('order_void', 'paid_void', 'item_cancel', 'qty_reduce')
     ORDER BY a.id DESC
     LIMIT 200
   `).all(from, to);
+
+  // the panel list is capped, so the totals come from an uncapped aggregate
+  const agg = db.prepare(`
+    SELECT
+      SUM(CASE WHEN action IN ('order_void', 'paid_void') THEN 1 ELSE 0 END) AS void_count,
+      SUM(CASE WHEN action IN ('order_void', 'paid_void') THEN COALESCE(amount, 0) ELSE 0 END) AS void_amount,
+      SUM(CASE WHEN action IN ('item_cancel', 'qty_reduce') THEN 1 ELSE 0 END) AS cancel_count,
+      SUM(CASE WHEN action IN ('item_cancel', 'qty_reduce') THEN COALESCE(amount, 0) ELSE 0 END) AS cancel_amount
+    FROM audit_logs
+    WHERE date(created_at) BETWEEN ? AND ?
+      AND action IN ('order_void', 'paid_void', 'item_cancel', 'qty_reduce')
+  `).get(from, to);
 
   const cancelledItems = db.prepare(`
     SELECT oi.id, oi.order_id, oi.name, oi.price, oi.qty, oi.cancel_reason, oi.cancelled_at,
@@ -250,11 +263,13 @@ reportsRouter.get('/api/reports/voids', (req, res) => {
     LIMIT 100
   `).all(from, to);
 
-  const itemCancelAmount = auditLogs.length
-    ? auditLogs.filter(a => a.action === 'item_cancel' || a.action === 'qty_reduce').reduce((s, a) => s + (a.amount || 0), 0)
+  const hasAudit = Number(agg.void_count || 0) + Number(agg.cancel_count || 0) > 0;
+  const round = (v) => Math.round(Number(v) || 0);
+  const itemCancelAmount = hasAudit
+    ? round(agg.cancel_amount)
     : cancelledItems.reduce((s, c) => s + Math.round(c.price * c.qty), 0);
-  const orderVoidAmount = auditLogs.length
-    ? auditLogs.filter(a => a.action === 'order_void' || a.action === 'paid_void').reduce((s, a) => s + (a.amount || 0), 0)
+  const orderVoidAmount = hasAudit
+    ? round(agg.void_amount)
     : voidedOrders.reduce((s, v) => s + (v.total || 0), 0);
 
   res.json({
@@ -262,13 +277,9 @@ reportsRouter.get('/api/reports/voids', (req, res) => {
     cancelledItems,
     voidedOrders,
     summary: {
-      itemCancelCount: auditLogs.length
-        ? auditLogs.filter(a => a.action === 'item_cancel' || a.action === 'qty_reduce').length
-        : cancelledItems.length,
+      itemCancelCount: hasAudit ? Number(agg.cancel_count) : cancelledItems.length,
       itemCancelAmount,
-      orderVoidCount: auditLogs.length
-        ? auditLogs.filter(a => a.action === 'order_void' || a.action === 'paid_void').length
-        : voidedOrders.length,
+      orderVoidCount: hasAudit ? Number(agg.void_count) : voidedOrders.length,
       orderVoidAmount
     }
   });

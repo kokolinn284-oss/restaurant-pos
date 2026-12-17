@@ -37,11 +37,11 @@ function windowFor(preset) {
   const t = ymd(now);
   switch (preset) {
     case 'today': return { from: t, to: t };
-    case 'yesterday': return { from: ymd(addDays(new Date(`${t}T00:00:00`), -1)), to: ymd(addDays(new Date(`${t}T00:00:00`), -1)) };
+    case 'yesterday': return { from: ymd(addDays(t, -1)), to: ymd(addDays(t, -1)) };
     case 'week': return { from: ymd(weekStart(now)), to: t };
     case 'month': return { from: `${t.slice(0, 7)}-01`, to: t };
-    case 'd7': return { from: ymd(addDays(new Date(`${t}T00:00:00`), -6)), to: t };
-    case 'd30': return { from: ymd(addDays(new Date(`${t}T00:00:00`), -29)), to: t };
+    case 'd7': return { from: ymd(addDays(t, -6)), to: t };
+    case 'd30': return { from: ymd(addDays(t, -29)), to: t };
     default: return null;
   }
 }
@@ -184,7 +184,7 @@ export default function Compare({ staff, showToast }) {
           </div>
 
           <div className="cmp-foot">
-            <span className="tag red">Void: {c.voided_orders} {t('ဘီလ်')} · {money(c.voided_amount)} ({deltaText(d.voided_amount)})</span>
+            <span className="tag red">{t('Void')}: {c.voided_orders} {t('ဘီလ်')} · {money(c.voided_amount)} ({deltaText(d.voided_amount)})</span>
             <span className="tag amb">{t('ကုန်ကျစရိတ်')}: {money(c.expenses)} ({deltaText(d.expenses)})</span>
             <span className="tag gra">{t('ပျမ်းမျှဘီလ်')}: {money(c.avg_ticket)} ({deltaText(d.avg_ticket)})</span>
           </div>

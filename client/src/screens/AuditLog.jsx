@@ -13,11 +13,20 @@ const ACTION_TONE = {
   item_cancel: 'bad',
   order_void: 'bad',
   paid_void: 'bad',
+  item_delete: 'bad',
   price_override: 'amber',
+  item_price: 'amber',
+  item_avail: 'amber',
+  settings_edit: 'amber',
+  staff_edit: 'amber',
   qty_reduce: 'indigo',
   discount: 'indigo',
   discount_override: 'amber',
   credit_unpay: 'amber',
+  stock_move: 'indigo',
+  stock_count: 'indigo',
+  item_edit: 'indigo',
+  item_create: 'ok',
 };
 
 const ACTION_LABEL = {
@@ -29,6 +38,15 @@ const ACTION_LABEL = {
   qty_reduce: 'အရေအတွက် လျှော့',
   discount: 'လျှော့ငွေ ပေး',
   discount_override: 'ဆိုင်ရှင် PIN ဖြင့် လျှော့ငွေ',
+  item_create: 'ဟင်း အသစ် ထည့်',
+  item_edit: 'ဟင်း အချက်အလက် ပြင်',
+  item_price: 'ဟင်း ဈေးနှုန်း ပြောင်း',
+  item_avail: 'ရောင်းချမှု ဖွင့်/ပိတ်',
+  item_delete: 'ဟင်း ဖျက်',
+  stock_move: 'စတော့ လှုပ်ရှား',
+  stock_count: 'စတော့ ရေတွက်',
+  settings_edit: 'ဆက်တင် ပြင်',
+  staff_edit: 'ဝန်ထမ်း ပြင်',
 };
 
 export default function AuditLog({ showToast }) {
@@ -46,6 +64,13 @@ export default function AuditLog({ showToast }) {
 
   const size = pageSize === 'all' ? 200 : pageSize;
 
+  // one server round trip per keystroke used to bury the audit table under queries
+  const [searchQ, setSearchQ] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setSearchQ(q.trim()), 350);
+    return () => clearTimeout(id);
+  }, [q]);
+
   const load = async () => {
     setLoading(true);
     try {
@@ -56,12 +81,12 @@ export default function AuditLog({ showToast }) {
       });
       if (action) params.set('action', action);
       if (staffId) params.set('staff_id', staffId);
-      if (q.trim()) params.set('q', q.trim());
+      if (searchQ) params.set('q', searchQ);
       setData(await api(`/audit-logs?${params.toString()}`));
     } catch (e) { showToast(e.message); } finally { setLoading(false); }
   };
-  useEffect(() => { load(); }, [from, to, action, staffId, q, page, pageSize]);
-  useEffect(() => { setPage(1); }, [from, to, action, staffId, q, pageSize]);
+  useEffect(() => { load(); }, [from, to, action, staffId, searchQ, page, pageSize]);
+  useEffect(() => { setPage(1); }, [from, to, action, staffId, searchQ, pageSize]);
 
   const actionLabel = (a) => t(ACTION_LABEL[a] || a);
   const totalActions = useMemo(() => (data.actions || []).reduce((s, a) => s + a.n, 0), [data.actions]);

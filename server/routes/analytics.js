@@ -33,7 +33,7 @@ function usageVariance(since) {
       COALESCE(SUM(CASE WHEN m.type = 'adjust' AND m.qty < 0 THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS shortage_cost
     FROM stock_moves m
     JOIN inventory_items i ON i.id = m.item_id
-    WHERE m.deleted_at IS NULL AND date(m.created_at) >= ?
+    WHERE m.deleted_at IS NULL AND date(m.created_at) >= ? ${NOT_VOIDED_ORDER}
     GROUP BY m.item_id
     ORDER BY (waste_cost + shortage_cost) DESC, cogs DESC
   `).all(since);
@@ -57,10 +57,11 @@ function usageVariance(since) {
 
 function revenue(since) {
   const row = db.prepare(`
-    SELECT COALESCE(SUM(total), 0) AS total, COUNT(*) AS orders
+    SELECT COALESCE(SUM(total), 0) AS total, COALESCE(SUM(subtotal - discount), 0) AS net_sales,
+      COUNT(*) AS orders
     FROM orders WHERE status = 'paid' AND date(closed_at) >= ?
   `).get(since);
-  return { revenue: int(row.total), orders: Number(row.orders) || 0 };
+  return { revenue: int(row.total), net_sales: int(row.net_sales), orders: Number(row.orders) || 0 };
 }
 
 /* ---------- supplier performance ---------- */
@@ -157,6 +158,27 @@ function expiringSoon(days = 30, limit = 30) {
    previous window of the same length is derived here so both sides can never
    drift apart. Money math matches the shift ledgers verified end to end. */
 
+/* Every screen must price a trading day the same way, so the headline COGS is
+   the standard cost of what was served on paid bills (the Reports definition).
+   Stock-move cost is a shelf diagnostic only: most menu items have no recipe,
+   so the two figures can never agree. */
+const MENU_COST_SQL = `
+  SELECT COALESCE(SUM(COALESCE(mi.cost, 0) * oi.qty), 0) AS v
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id AND oi.status != 'cancelled'
+  LEFT JOIN menu_items mi ON mi.id = oi.item_id
+  WHERE o.status = 'paid' AND date(o.closed_at) BETWEEN ? AND ?
+`;
+const menuCost = (from, to) => int(db.prepare(MENU_COST_SQL).get(from, to).v);
+
+// an expense booked today for last week belongs to last week
+const EXPENSE_DAY = "COALESCE(NULLIF(spent_on, ''), date(created_at))";
+// a bill voided while merging tables is not a lost sale
+const NOT_MERGED = "AND COALESCE(note, '') NOT LIKE '%(merged →%'";
+// a voided bill put its stock back, so its moves must not count as consumption
+const NOT_VOIDED_ORDER = `AND NOT EXISTS (SELECT 1 FROM orders o
+  WHERE o.id = m.ref_id AND m.ref_type = 'order' AND o.status = 'void')`;
+
 function periodStats(from, to) {
   const args = [from, to];
   const sales = db.prepare(`
@@ -167,17 +189,13 @@ function periodStats(from, to) {
       COALESCE(SUM(total), 0) AS total
     FROM orders WHERE status = 'paid' AND date(closed_at) BETWEEN ? AND ?
   `).get(...args);
-  const cogs = int(db.prepare(`
-    SELECT COALESCE(SUM(-m.qty * COALESCE(m.unit_cost, 0)), 0) AS v
-    FROM stock_moves m
-    WHERE m.type = 'sale' AND m.deleted_at IS NULL AND date(m.created_at) BETWEEN ? AND ?
-  `).get(...args).v);
+  const cogs = menuCost(from, to);
   const expenses = int(db.prepare(
-    'SELECT COALESCE(SUM(amount), 0) AS v FROM expenses WHERE date(created_at) BETWEEN ? AND ?'
+    `SELECT COALESCE(SUM(amount), 0) AS v FROM expenses WHERE ${EXPENSE_DAY} BETWEEN ? AND ?`
   ).get(...args).v);
   const voided = db.prepare(`
     SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS v
-    FROM orders WHERE status = 'void' AND date(closed_at) BETWEEN ? AND ?
+    FROM orders WHERE status = 'void' AND date(closed_at) BETWEEN ? AND ? ${NOT_MERGED}
   `).get(...args);
   const methods = db.prepare(`
     SELECT p.method, COALESCE(m.name, p.method) AS name,
@@ -191,16 +209,20 @@ function periodStats(from, to) {
   `).all(...args);
   const revenue = int(sales.total);
   const orders = Number(sales.orders) || 0;
-  const gross = revenue - cogs;
+  // tax and service are collected on behalf of others, so profit is measured on
+  // net sales — the same basis the Reports summary uses.
+  const netSales = int(sales.subtotal) - int(sales.discount);
+  const gross = netSales - cogs;
   return {
     orders,
     subtotal: int(sales.subtotal),
     discount: int(sales.discount),
+    net_sales: netSales,
     total: revenue,
     avg_ticket: orders ? Math.round(revenue / orders) : 0,
     cogs,
     gross_profit: gross,
-    gross_margin_pct: revenue > 0 ? Math.round((gross / revenue) * 1000) / 10 : 0,
+    gross_margin_pct: netSales > 0 ? Math.round((gross / netSales) * 1000) / 10 : 0,
     expenses,
     net: gross - expenses,
     voided_orders: Number(voided.c) || 0,
@@ -234,7 +256,8 @@ function shiftDate(ymd, days) {
 
 function pctChange(cur, prev) {
   if (!Number.isFinite(cur) || !Number.isFinite(prev)) return null;
-  if (prev === 0) return cur > 0 ? 100 : null;
+  // no baseline: "+100%" would invent a comparison the shop never had
+  if (prev === 0) return null;
   return Math.round(((cur - prev) / prev) * 1000) / 10;
 }
 
@@ -288,7 +311,8 @@ analyticsRouter.get('/api/analytics/summary', (req, res) => {
     const rev = revenue(since);
     const totals = {
       ...rev,
-      cogs: usage.reduce((s, r) => s + r.cogs, 0),
+      cogs: menuCost(since, ymdLocal(new Date())),
+      shelf_cost: usage.reduce((s, r) => s + r.cogs, 0),
       waste_cost: usage.reduce((s, r) => s + r.waste_cost, 0),
       shortage_cost: usage.reduce((s, r) => s + r.shortage_cost, 0),
       loss_cost: usage.reduce((s, r) => s + r.loss_cost, 0),
@@ -298,8 +322,8 @@ analyticsRouter.get('/api/analytics/summary', (req, res) => {
       payable: int(db.prepare('SELECT COALESCE(SUM(amount), 0) AS v FROM supplier_ledger').get().v),
       items_tracked: usage.length
     };
-    totals.gross_profit = totals.revenue - totals.cogs;
-    totals.gross_margin_pct = totals.revenue > 0 ? Math.round((totals.gross_profit / totals.revenue) * 1000) / 10 : 0;
+    totals.gross_profit = totals.net_sales - totals.cogs;
+    totals.gross_margin_pct = totals.net_sales > 0 ? Math.round((totals.gross_profit / totals.net_sales) * 1000) / 10 : 0;
     totals.loss_pct_of_revenue = totals.revenue > 0 ? Math.round((totals.loss_cost / totals.revenue) * 1000) / 10 : 0;
 
     res.json({
@@ -348,16 +372,18 @@ function costsSummary(from, to) {
       COALESCE(SUM(CASE WHEN m.type = 'adjust' AND m.qty < 0 THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS shortage_cost,
       COALESCE(SUM(CASE WHEN m.type IN ('out', 'transfer') THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS other_cost
     FROM stock_moves m
-    WHERE m.deleted_at IS NULL AND date(m.created_at) BETWEEN ? AND ?
+    WHERE m.deleted_at IS NULL AND date(m.created_at) BETWEEN ? AND ? ${NOT_VOIDED_ORDER}
   `).get(...args);
-  const cogs = int(moves.cogs);
+  const cogs = menuCost(from, to);
   const wasteCost = int(moves.waste_cost);
   const shortageCost = int(moves.shortage_cost);
   const lossCost = wasteCost + shortageCost;
 
-  /* purchases: posted GRNs in the window, split paid vs on credit */
+  /* purchases: posted GRNs in the window, split paid vs on credit.
+     invoice_total is already the discounted payable, so the discount column
+     must not be subtracted a second time. */
   const purchase = db.prepare(`
-    SELECT COALESCE(SUM(invoice_total - COALESCE(discount, 0)), 0) AS total,
+    SELECT COALESCE(SUM(invoice_total), 0) AS total,
       COALESCE(SUM(paid_amount), 0) AS paid,
       COUNT(*) AS count
     FROM goods_receipts WHERE status = 'posted' AND date(received_at) BETWEEN ? AND ?
@@ -374,7 +400,7 @@ function costsSummary(from, to) {
       COALESCE(SUM(CASE WHEN m.type = 'purchase' THEN m.qty END), 0) AS purchase_qty
     FROM stock_moves m
     JOIN inventory_items i ON i.id = m.item_id
-    WHERE m.deleted_at IS NULL AND date(m.created_at) BETWEEN ? AND ?
+    WHERE m.deleted_at IS NULL AND date(m.created_at) BETWEEN ? AND ? ${NOT_VOIDED_ORDER}
     GROUP BY m.item_id
     HAVING cogs > 0 OR sale_qty != 0
     ORDER BY cogs DESC

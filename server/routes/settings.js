@@ -7,6 +7,16 @@ import { ymdLocal, getStations, getUnits, resolveStation, readSettingsList, save
 import { broadcast } from '../services/sse.js';
 import { buildReceiptText, buildKitchenText, runPrinter } from '../services/printer.js';
 import { currentShift } from './finance.js';
+import { logAudit } from '../services/audit-trail.js';
+
+const ROLE_LABEL = { owner: 'ဆိုင်ရှင်', cashier: 'ကောင်တာ', waiter: 'စားပွဲထိုး' };
+/* Only the owner-facing knobs get named; the rest are counted so the log stays Burmese. */
+const SETTING_LABEL = {
+  shop_name: 'ဆိုင်အမည်', shop_name_en: 'ဆိုင်အမည် (အင်္ဂလိပ်)', address: 'လိပ်စာ', phone: 'ဖုန်း',
+  tax_rate: 'အခွန်နှုန်း', service_rate: 'ဝန်ဆောင်ခ နှုန်း', max_discount_pct: 'အများဆုံး လျှော့ရာခိုင်',
+  point_value: 'မှတ်စု တန်ဖိုး', printer_mode: 'ပရင့်တာ နည်းလမ်း', printer_name: 'ပရင့်တာ အမည်',
+  printer_host: 'ပရင့်တာ လိပ်စာ', printer_port: 'ပရင့်တာ ပורတ်', footer: 'အောက်စာ', header: 'အပေါ်စာ'
+};
 
 export const settingsRouter = Router();
 
@@ -140,6 +150,7 @@ settingsRouter.post('/api/staff', (req, res) => {
     return res.status(409).json({ error: 'ဒီ PIN ကို အခြားဝန်ထမ်း အသုံးပြုနေပါသည်' });
   }
   const r = db.prepare('INSERT INTO staff (name, pin, role) VALUES (?, ?, ?)').run(cleanName, hashPin(cleanPin), role);
+  logAudit({ action: 'staff_edit', itemName: cleanName, reason: `ဝန်ထမ်း အသစ် ထည့် · ${ROLE_LABEL[role] || role}`, staff: req.staff });
   res.json({ id: r.lastInsertRowid });
 });
 
@@ -156,12 +167,21 @@ settingsRouter.patch('/api/staff/:id', (req, res) => {
     return res.status(409).json({ error: 'ဒီ PIN ကို အခြားဝန်ထမ်း အသုံးပြုနေပါသည်' });
   }
   const nextActive = (b.active ?? cur.active) ? 1 : 0;
+  const nextName = b.name != null ? String(b.name).trim() || cur.name : cur.name;
   db.prepare('UPDATE staff SET name=?, pin=?, role=?, active=? WHERE id=?')
-    .run(b.name != null ? String(b.name).trim() || cur.name : cur.name,
+    .run(nextName,
       pinChanged ? hashPin(cleanPin) : cur.pin,
       nextRole, nextActive, cur.id);
   if (pinChanged || !nextActive) {
     db.prepare('DELETE FROM sessions WHERE staff_id = ?').run(cur.id);
+  }
+  const changes = [];
+  if (nextName !== cur.name) changes.push('အမည် ပြောင်း');
+  if (nextRole !== cur.role) changes.push(`ရာထူး ${ROLE_LABEL[cur.role] || cur.role} → ${ROLE_LABEL[nextRole] || nextRole}`);
+  if (nextActive !== (cur.active ? 1 : 0)) changes.push(nextActive ? 'အကောင့် ပြန်ဖွင့်' : 'အကောင့် ပိတ်');
+  if (pinChanged) changes.push('PIN ပြန်သတ်မှတ်');
+  if (changes.length) {
+    logAudit({ action: 'staff_edit', itemName: nextName, reason: changes.join(' · '), staff: req.staff });
   }
   res.json({ ok: true });
 });
@@ -244,7 +264,23 @@ settingsRouter.get('/api/print/test', (req, res) => {
 
 
 settingsRouter.get('/api/settings', (req, res) => res.json(getSettings()));
-settingsRouter.patch('/api/settings', (req, res) => { setSettings(req.body || {}); broadcast('settings'); res.json({ ok: true }); });
+settingsRouter.patch('/api/settings', (req, res) => {
+  const prev = getSettings();
+  const body = req.body || {};
+  setSettings(body);
+  broadcast('settings');
+  const keys = Object.keys(body).filter((k) => String(prev[k] ?? '') !== String(body[k] ?? ''));
+  if (keys.length) {
+    const named = keys.map((k) => SETTING_LABEL[k]).filter(Boolean);
+    const rest = keys.length - named.length;
+    logAudit({
+      action: 'settings_edit', itemName: 'ဆက်တင်',
+      reason: [...named, rest > 0 ? `အခြား ${rest} ခု` : ''].filter(Boolean).join(' · '),
+      staff: req.staff
+    });
+  }
+  res.json({ ok: true });
+});
 
 /* ---------------- stations & units ---------------- */
 settingsRouter.post('/api/stations', (req, res) => {

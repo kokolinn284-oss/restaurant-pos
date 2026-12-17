@@ -749,6 +749,10 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   font-size: 12.5px; font-weight: 700; color: var(--muted);
   display: inline-flex; align-items: center; gap: 5px; min-height: 30px;
 }
+/* 7 date presets cannot sit in one line on a 320px phone — fold the pill instead of widening the page */
+@media (max-width: 520px) {
+  .seg { flex-wrap: wrap; row-gap: 2px; }
+}
 .seg button.on {
   background: var(--surface); color: var(--ink);
   box-shadow: var(--shadow-xs), 0 1px 0 var(--line);
@@ -1282,6 +1286,11 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 .tag { font-size: 10.5px; background: var(--amber-soft); color: var(--amber-ink); padding: 2px 7px; border-radius: 999px; margin-left: 6px; font-weight: 700; vertical-align: middle; }
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
 .tag.alc { background: var(--rose-soft); color: var(--alc-ink); }
+/* delta tones used by Compare / Performance / CostControl pill labels */
+.tag.grn { background: var(--ok-soft); color: var(--ok); }
+.tag.red { background: var(--rose-soft); color: var(--alc-ink); }
+.tag.amb { background: var(--amber-soft); color: var(--amber-ink); }
+.tag.gra { background: color-mix(in srgb, var(--muted) 14%, var(--surface)); color: var(--muted); }
 .alc-flag {
   display: inline-flex; align-items: center; vertical-align: 1px;
   font-size: 9.5px; font-weight: 800; letter-spacing: .3px; line-height: 1.4;
@@ -1396,7 +1405,7 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 @media (max-width: 620px) {
   .printer-help > div { grid-template-columns: 1fr; gap: 2px; }
 }
-.inline { display: flex; align-items: center; gap: 6px; }
+.inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .inline input { width: 110px; padding: 7px 10px; font-size: 13px; }
 .methods { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .method {
@@ -6719,6 +6728,10 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   flex-wrap: nowrap;
   margin-left: auto;
   min-width: 0;
+}
+/* two date inputs plus a chip cannot fit a phone row */
+@media (max-width: 520px) {
+  .toolbar-end { flex-wrap: wrap; }
 }
 .toolbar-search-submit { flex-shrink: 0; }
 .date-field { position: relative; display: flex; flex: 0 1 330px; min-width: 0; }

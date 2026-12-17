@@ -34,7 +34,7 @@ function windowFor(preset) {
 }
 
 export default function CostControl({ staff, showToast }) {
-  if (!['owner', 'cashier'].includes(staff.role)) return null;
+  const allowed = ['owner', 'cashier'].includes(staff.role);
   const { t } = useI18n();
   const [preset, setPreset] = useState('d30');
   const [range, setRange] = useState(windowFor('d30'));
@@ -47,7 +47,7 @@ export default function CostControl({ staff, showToast }) {
   }, [preset]);
 
   useEffect(() => {
-    if (!range?.from || !range?.to) return;
+    if (!allowed || !range?.from || !range?.to) return;
     let live = true;
     setBusy(true);
     api(`/analytics/costs?from=${range.from}&to=${range.to}`)
@@ -55,7 +55,7 @@ export default function CostControl({ staff, showToast }) {
       .catch((e) => showToast?.(String(e.message || e), 'bad'))
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [range?.from, range?.to]);
+  }, [allowed, range?.from, range?.to]);
 
   const d = data;
   const maxExp = Math.max(1, ...(d?.expenses?.by_category || []).map((c) => c.total));
@@ -71,6 +71,8 @@ export default function CostControl({ staff, showToast }) {
       {sub ? <div className="scm-sub"><span className="scm-desc">{sub}</span></div> : null}
     </div>
   );
+
+  if (!allowed) return <Empty text={t('ဒီလုပ်ဆောင်ချက်အတွက် ခွင့်ပြုချက် မရှိပါ')} />;
 
   return (
     <div className="cost-page">

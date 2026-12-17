@@ -5,6 +5,12 @@ import { broadcast } from '../services/sse.js';
 import { postStockMove, moveDelta, MOVE_TYPES } from '../services/stock.js';
 import { countSheet, createStockCount, countDetail, recentCounts } from '../services/counts.js';
 import { listCategories, listUnits } from './productsettings.js';
+import { logAudit } from '../services/audit-trail.js';
+
+const MOVE_LABEL = {
+  in: 'ထည့်', out: 'ထုတ်', sale: 'အရောင်း', sale_cancel: 'အရောင်း ပြန်',
+  waste: 'ဖြုန်း', adjust: 'ချိန်ညှိ', purchase: 'အဝယ်', transfer: 'လွှဲပြောင်း'
+};
 
 export const inventoryRouter = Router();
 
@@ -90,10 +96,12 @@ inventoryRouter.post('/api/inventory', (req, res) => {
 inventoryRouter.post('/api/inventory/:id/move', (req, res) => {
   const id = Number(req.params.id);
   const { type, note = '', reason = '' } = req.body || {};
+  const qty = moveDelta(type, req.body?.qty);
+  const item = db.prepare('SELECT name, cost FROM inventory_items WHERE id = ?').get(id);
   try {
     const result = runTx(() => postStockMove({
       itemId: id,
-      qty: moveDelta(type, req.body?.qty),
+      qty,
       type,
       note,
       reason,
@@ -101,6 +109,12 @@ inventoryRouter.post('/api/inventory/:id/move', (req, res) => {
       staffId: req.staff?.id
     }));
     broadcast('inventory');
+    logAudit({
+      action: 'stock_move', itemName: item?.name || `#${id}`, qty,
+      amount: Math.abs(qty) * (Number(item?.cost) || 0),
+      reason: [MOVE_LABEL[type] || type, note, reason].filter(Boolean).join(' · '),
+      staff: req.staff
+    });
     res.json({ ok: true, balance: result.balance, negative: result.negative, warning: negativeWarning(result) });
   } catch (e) { fail(res, e); }
 });
@@ -301,6 +315,11 @@ inventoryRouter.post('/api/stock-counts', (req, res) => {
     /* createStockCount owns its transaction (it posts adjust moves inside it). */
     const result = createStockCount({ items, note, location, post: post !== false, staffId: req.staff?.id });
     broadcast('inventory');
+    logAudit({
+      action: 'stock_count', itemName: `${Array.isArray(items) ? items.length : 0} ခု`,
+      reason: [post !== false ? 'ရေတွက် တင်ပြီး' : 'ဒရာဖ် သိမ်း', location, note].filter(Boolean).join(' · '),
+      staff: req.staff
+    });
     res.json({ ok: true, ...result });
   } catch (e) { fail(res, e); }
 });

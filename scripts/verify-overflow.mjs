@@ -28,9 +28,16 @@ for (const role of (process.env.OV_ROLES || 'owner,cashier,waiter').split(',')) 
   await page.waitForSelector('.bottom-nav', { timeout: 12000 });
 
   // the sheet is the single source of truth for what this role can open
-  await page.locator('.bottom-nav .bn-item[data-bn="more"]').tap();
+  await page.locator('.bottom-nav .bn-item[data-bn="menu"][aria-haspopup="dialog"]').tap();
   await page.waitForTimeout(500);
   const keys = await page.evaluate(() => [...document.querySelectorAll('.ms-tile[data-ms]')].map(b => b.dataset.ms));
+  // an empty list means the sheet moved: never let the sweep pass by checking nothing
+  if (!keys.length) {
+    note(`NAV ${role} sheet tiles`, false, 'no .ms-tile[data-ms] found — nothing would be checked');
+    await ctx.close();
+    continue;
+  }
+  note(`NAV ${role} sheet tiles`, true, keys.join(','));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
 
@@ -38,7 +45,7 @@ for (const role of (process.env.OV_ROLES || 'owner,cashier,waiter').split(',')) 
     await page.setViewportSize({ width: w, height: h });
     for (const key of keys) {
       errs.length = 0;
-      await page.locator('.bottom-nav .bn-item[data-bn="more"]').tap({ timeout: 4000 }).catch(() => { });
+      await page.locator('.bottom-nav .bn-item[data-bn="menu"][aria-haspopup="dialog"]').tap({ timeout: 4000 }).catch(() => { });
       await page.waitForTimeout(350);
       const opened = await page.locator(`.ms-tile[data-ms="${key}"]`).tap({ timeout: 4000 }).then(() => true).catch(() => false);
       await page.waitForTimeout(900);
@@ -46,6 +53,7 @@ for (const role of (process.env.OV_ROLES || 'owner,cashier,waiter').split(',')) 
       const s = await page.evaluate(() => {
         const vw = innerWidth;
         const over = document.documentElement.scrollWidth - vw;
+        const mainEl = document.querySelector('main');
         // a Latin parenthetical beside Burmese heading text is an untranslated gloss
         const heads = [...document.querySelectorAll('main h2, main h3')].map(h => h.textContent.trim());
         const gloss = heads.filter(h => {
@@ -71,13 +79,23 @@ for (const role of (process.env.OV_ROLES || 'owner,cashier,waiter').split(',')) 
             }
           }
         }
-        return { over, gloss, h2: document.querySelector('main h2, main h3')?.textContent.trim().slice(0, 26), worst };
+        // Some screens title themselves in the toolbar, not an h2/h3, so judge the
+        // screen by rendered text: an empty shell must never pass as "no overflow".
+        return {
+          over, gloss, worst,
+          mainLen: (mainEl?.innerText || '').trim().length,
+          // a deliberate "no permission / no data" panel is a rendered screen, not a blank one
+          empty: !!mainEl?.querySelector('.empty'),
+          h2: document.querySelector('main h2, main h3, main .toolbar-title')?.textContent.trim().slice(0, 26)
+        };
       });
-      note(`OV ${role}/${key} @${w}`, s.over <= 0 && !s.gloss.length && !errs.length, `over=${s.over}px head="${s.h2}"${s.gloss.length ? ` latin-gloss=${JSON.stringify(s.gloss)}` : ''}${s.worst ? ` worst=${s.worst.tag}.${s.worst.cls}[R${s.worst.right} sw${s.worst.sw}/cw${s.worst.cw}] "${s.worst.text}"` : ''}${errs.length ? ` JS:${errs[0].slice(0, 60)}` : ''}`);
+      note(`OV ${role}/${key} @${w}`, s.over <= 0 && !s.gloss.length && !errs.length && (s.mainLen >= 120 || s.empty), `over=${s.over}px len=${s.mainLen}${s.empty && s.mainLen < 120 ? ' denied/empty-panel' : ''}${s.mainLen < 120 && !s.empty ? ' BLANK-SCREEN' : ''} head="${s.h2}"${s.gloss.length ? ` latin-gloss=${JSON.stringify(s.gloss)}` : ''}${s.worst ? ` worst=${s.worst.tag}.${s.worst.cls}[R${s.worst.right} sw${s.worst.sw}/cw${s.worst.cw}] "${s.worst.text}"` : ''}${errs.length ? ` JS:${errs[0].slice(0, 60)}` : ''}`);
       if (s.over > 0) await page.screenshot({ path: `${SHOTS}/ov-${role}-${key}-${w}.png` });
     }
   }
   await ctx.close();
 }
 await browser.close();
-console.log(`\n=== OVERFLOW SWEEP: ${log.filter(l => l.startsWith('FAIL')).length}/${log.length} failing ===`);
+const bad = log.filter(l => l.startsWith('FAIL')).length;
+console.log(`\n=== OVERFLOW SWEEP: ${bad}/${log.length} failing ===`);
+process.exit(bad ? 1 : 0);

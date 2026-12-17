@@ -32,13 +32,41 @@ if (process.env.POS_TRUST_PROXY === '1') app.set('trust proxy', 1);
 
 app.use(express.json({ limit: '10mb' }));
 
+const DOC_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'"
+].join('; ');
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  // /uploads carries its own stricter CSP from the mount below.
+  if (!req.path.startsWith('/uploads')) res.setHeader('Content-Security-Policy', DOC_CSP);
+  // Only meaningful once the hoster terminates TLS; needs POS_TRUST_PROXY=1.
+  if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  next();
+});
+
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 app.use('/uploads', (req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'none'; script-src 'none'");
   next();
-}, express.static(UPLOADS_DIR));
+}, express.static(UPLOADS_DIR), (req, res) => {
+  // express.static calls next() on a miss, which used to fall through to the SPA
+  // fallback and hand back index.html with a 200 for a nonexistent image.
+  res.status(404).json({ error: 'ဖိုင် မတွေ့ရပါ' });
+});
 
 // Realtime SSE endpoints (staff authenticated + sanitized public catalog stream)
 app.get('/api/events', handleEvents);

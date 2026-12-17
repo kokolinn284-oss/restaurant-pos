@@ -6,7 +6,7 @@ import { useI18n } from '../i18n.jsx';
 const GROUPS = [
   { key: 'work', title: 'အလုပ်ခွင်', items: ['tables', 'dashboard', 'kitchen', 'catalog'] },
   { key: 'manage', title: 'စီမံခန့်ခွဲမှု', items: ['menu', 'inventory', 'purchasing', 'suppliers', 'members'] },
-  { key: 'books', title: 'စာရင်းများ', items: ['sales', 'reports', 'analytics', 'expenses', 'audit'] },
+  { key: 'books', title: 'စာရင်းများ', items: ['sales', 'reports', 'analytics', 'compare', 'costs', 'performance', 'expenses', 'audit'] },
   { key: 'system', title: 'ဆက်တင်', items: ['settings', 'settings-tables', 'settings-staff', 'settings-printer', 'product-settings', 'expensecats', 'payments'] }
 ];
 
@@ -44,7 +44,7 @@ export function MenuSheet({ items, view, inSettings, badge, onPick, onClose }) {
                   const count = badge(n.key);
                   const active = view === n.key || (n.key === 'tables' && view === 'order') || (n.key === 'settings' && inSettings);
                   return (
-                    <button key={n.key} className={`ms-tile ${active ? 'active' : ''}`} onClick={() => onPick(n.key)}>
+                    <button key={n.key} data-ms={n.key} className={`ms-tile ${active ? 'active' : ''}`} onClick={() => onPick(n.key)}>
                       <span className={`ms-ico t-${n.tone}`}><Icon name={n.icon} size={19} /></span>
                       <span className="ms-label">{t(n.label)}</span>
                       {count > 0 && <span className="ms-count">{count}</span>}

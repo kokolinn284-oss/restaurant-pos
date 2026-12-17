@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { roundQty, resolveStation } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { applyRecipe } from '../services/stock.js';
+import { logAudit } from '../services/audit-trail.js';
 
 export const menuRouter = Router();
 
@@ -52,6 +53,7 @@ menuRouter.post('/api/items', (req, res) => {
     .run(catId, cleanName, priceNum, costNum, String(unit || '').trim(), available ? 1 : 0, Number(sort) || 0,
       is_alcohol ? 1 : 0, stationValue, String(image || ''), String(code || '').trim());
   broadcast('menu');
+  logAudit({ action: 'item_create', itemName: cleanName, amount: priceNum, reason: `အသစ် ထည့် · ဈေးနှုန်း ${priceNum}`, staff: req.staff });
   res.json({ id: r.lastInsertRowid });
 });
 
@@ -72,22 +74,47 @@ menuRouter.patch('/api/items/:id', (req, res) => {
   if (!Number.isFinite(nextCost) || nextCost < 0) return res.status(400).json({ error: 'ကုန်ကျစရိတ် မမှန်ပါ' });
   const stationValue = resolveStation(b.station ?? cur.station);
   if (!stationValue) return res.status(400).json({ error: 'ဌာန မမှန်ကန်ပါ' });
+  const nextUnit = b.unit !== undefined ? String(b.unit || '').trim() : cur.unit;
+  const nextAvail = (b.available ?? cur.available) ? 1 : 0;
+  const nextSort = Number(b.sort ?? cur.sort) || 0;
+  const nextAlcohol = (b.is_alcohol ?? cur.is_alcohol) ? 1 : 0;
+  const nextImage = b.image !== undefined ? String(b.image || '') : (cur.image || '');
+  const nextCode = b.code !== undefined ? String(b.code || '').trim() : (cur.code || '');
   db.prepare(`UPDATE menu_items SET category_id=?, name=?, price=?, cost=?, unit=?, available=?, sort=?, is_alcohol=?, station=?, image=?, code=? WHERE id=?`)
     .run(
       nextCatId,
       nextName,
       nextPrice,
       nextCost,
-      b.unit !== undefined ? String(b.unit || '').trim() : cur.unit,
-      (b.available ?? cur.available) ? 1 : 0,
-      Number(b.sort ?? cur.sort) || 0,
-      (b.is_alcohol ?? cur.is_alcohol) ? 1 : 0,
+      nextUnit,
+      nextAvail,
+      nextSort,
+      nextAlcohol,
       stationValue,
-      b.image !== undefined ? String(b.image || '') : (cur.image || ''),
-      b.code !== undefined ? String(b.code || '').trim() : (cur.code || ''),
+      nextImage,
+      nextCode,
       id
     );
   broadcast('menu');
+  const edits = [];
+  if (nextName !== cur.name) edits.push('အမည်');
+  if (nextCatId !== cur.category_id) edits.push('အမျိုးအစား');
+  if (nextCost !== cur.cost) edits.push('ကုန်ကျစရိတ်');
+  if (nextUnit !== cur.unit) edits.push('ယူနစ်');
+  if (nextSort !== (Number(cur.sort) || 0)) edits.push('အစဉ်');
+  if (nextAlcohol !== (cur.is_alcohol ? 1 : 0)) edits.push('အရက်');
+  if (stationValue !== cur.station) edits.push('ဌာန');
+  if (nextImage !== (cur.image || '')) edits.push('ပုံ');
+  if (nextCode !== (cur.code || '')) edits.push('ကုဒ်');
+  if (nextPrice !== cur.price) {
+    logAudit({ action: 'item_price', itemName: nextName, amount: nextPrice, reason: `ဈေးနှုန်း ${cur.price} → ${nextPrice}`, staff: req.staff });
+  }
+  if (nextAvail !== (cur.available ? 1 : 0)) {
+    logAudit({ action: 'item_avail', itemName: nextName, reason: nextAvail ? 'ရောင်းချမှု ဖွင့်' : 'ရောင်းချမှု ပိတ်', staff: req.staff });
+  }
+  if (edits.length) {
+    logAudit({ action: 'item_edit', itemName: nextName, amount: nextPrice, reason: edits.join(' · '), staff: req.staff });
+  }
   res.json({ ok: true });
 });
 
@@ -108,6 +135,7 @@ menuRouter.post('/api/items/bulk-delete', (req, res) => {
     return res.status(500).json({ error: e.message });
   }
   broadcast('menu');
+  logAudit({ action: 'item_delete', itemName: `${ids.length} ခု`, reason: 'အစုလိုက် ဖျက်သိမ်း', staff: req.staff });
   res.json({ ok: true, count: ids.length });
 });
 
@@ -125,6 +153,10 @@ menuRouter.post('/api/items/bulk-status', (req, res) => {
     return res.status(500).json({ error: e.message });
   }
   broadcast('menu');
+  logAudit({
+    action: 'item_avail', itemName: `${ids.length} ခု`,
+    reason: val ? 'အစုလိုက် ရောင်းချမှု ဖွင့်' : 'အစုလိုက် ရောင်းချမှု ပိတ်', staff: req.staff
+  });
   res.json({ ok: true, count: ids.length });
 });
 
@@ -208,6 +240,8 @@ menuRouter.post('/api/items/bulk-import', (req, res) => {
 
 menuRouter.delete('/api/items/:id', (req, res) => {
   const id = Number(req.params.id);
+  const cur = db.prepare('SELECT name, price FROM menu_items WHERE id = ?').get(id);
+  if (!cur) return res.status(404).json({ error: 'မတွေ့ပါ' });
   db.exec('BEGIN');
   try {
     db.prepare('DELETE FROM recipe_items WHERE menu_item_id = ?').run(id);
@@ -218,6 +252,7 @@ menuRouter.delete('/api/items/:id', (req, res) => {
     return res.status(500).json({ error: e.message });
   }
   broadcast('menu');
+  logAudit({ action: 'item_delete', itemName: cur.name, amount: cur.price, reason: 'ဟင်း ဖျက်သိမ်း', staff: req.staff });
   res.json({ ok: true });
 });
 

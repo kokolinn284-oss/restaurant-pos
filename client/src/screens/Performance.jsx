@@ -54,7 +54,7 @@ function AlcBars({ series }) {
 }
 
 export default function Performance({ staff, showToast }) {
-  if (!['owner'].includes(staff.role)) return null;
+  const allowed = staff.role === 'owner';
   const { t } = useI18n();
   const [tab, setTab] = useState('staff');
   const [preset, setPreset] = useState('week');
@@ -69,7 +69,7 @@ export default function Performance({ staff, showToast }) {
   }, [preset]);
 
   useEffect(() => {
-    if (!range?.from || !range?.to) return;
+    if (!allowed || !range?.from || !range?.to) return;
     let live = true;
     setBusy(true);
     const q = `from=${range.from}&to=${range.to}`;
@@ -78,9 +78,11 @@ export default function Performance({ staff, showToast }) {
       : api(`/reports/alcohol?${q}`).then((d) => { if (live) setAlc(d); });
     load.catch((e) => showToast?.(String(e.message || e), 'bad')).finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [tab, range?.from, range?.to]);
+  }, [allowed, tab, range?.from, range?.to]);
 
   const maxTotal = Math.max(1, ...(staffRows || []).map((r) => r.total));
+
+  if (!allowed) return <Empty text={t('ဒီလုပ်ဆောင်ချက်အတွက် ခွင့်ပြုချက် မရှိပါ')} />;
 
   return (
     <div className="perf-page">
@@ -115,7 +117,7 @@ export default function Performance({ staff, showToast }) {
               <table className="table">
                 <thead><tr>
                   <th>{t('ဝန်ထမ်း')}</th><th>{t('ဘီလ်')}</th><th>{t('ရောင်းငွေ')}</th>
-                  <th>{t('ပျမ်းမျှဘီလ်')}</th><th>{t('လျှော့ငွေ')}</th><th>{t('Void')}</th><th>{t('ပယ်ဖျက်')}</th>
+                  <th>{t('ပျမ်းမျှဘီလ်')}</th><th>{t('လျှော့ငွေ')}</th><th>{t('ဘီလ်ပယ်ဖျက်')}</th><th>{t('ဟင်းပယ်ဖျက်')}</th>
                 </tr></thead>
                 <tbody>
                   {staffRows.map((r, i) => (
