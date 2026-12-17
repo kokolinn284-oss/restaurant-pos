@@ -87,6 +87,7 @@
   --r: 16px;
   --r-lg: 22px;
   --glass: rgba(248, 250, 253, .82);
+  --pos-bar-clear: 0px;
 }
 
 :root[data-theme="dark"] {
@@ -1893,6 +1894,8 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
     opacity: 0;
     pointer-events: none;
   }
+  /* every chrome'd screen must lift its bottom sheets above the bar */
+  .app { --pos-bar-clear: 80px; }
   .bn-item {
     position: relative; min-width: 0; border: 0; background: none;
     display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px;
@@ -5237,7 +5240,7 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 /* Floating Bottom Tray Bar */
 .catalog-floating-tray-bar {
   position: fixed;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(16px + var(--pos-bar-clear) + env(safe-area-inset-bottom));
   left: 0;
   right: 0;
   display: flex;
@@ -5341,7 +5344,7 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   box-shadow: 0 1px 0 #0e7490;
 }
 @media (max-width: 520px) {
-  .catalog-floating-tray-bar { bottom: calc(96px + env(safe-area-inset-bottom)); padding: 0 10px; }
+  .catalog-floating-tray-bar { padding: 0 10px; }
   .cftb-inner { border-radius: 16px; padding: 8px 10px; gap: 8px; }
   .cftb-left { gap: 9px; }
   .cftb-icon-wrap { width: 36px; height: 36px; border-radius: 11px; }
@@ -6068,7 +6071,7 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 
 .catalog-toast {
   position: fixed;
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  bottom: calc(24px + var(--pos-bar-clear) + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   background: rgba(15, 23, 42, .94);
@@ -6086,11 +6089,10 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   border: 1px solid rgba(148, 163, 184, .22);
 }
 .catalog-toast.over-tray {
-  bottom: calc(96px + env(safe-area-inset-bottom));
+  bottom: calc(88px + var(--pos-bar-clear) + env(safe-area-inset-bottom));
 }
 @media (max-width: 520px) {
   .catalog-toast { font-size: 12.5px; padding: 9px 16px; }
-  .catalog-toast.over-tray { bottom: calc(168px + env(safe-area-inset-bottom)); }
 }
 @keyframes toast-fade {
   from { opacity: 0; transform: translate(-50%, 10px); }
