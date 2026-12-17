@@ -489,26 +489,41 @@ function payOrderTx(order, { discount = 0, customerId = null, promotionId = null
   const paid = payments.reduce((s, p) => s + Math.round(Number(p.amount) || 0), 0);
   if (paid < total) throw new HttpError(400, `ငွေမလုံလောက်ပါ (လိုသေးသည် ${total - paid} ကျပ်)`);
   const change = paid - total;
-
-  /* Separate what the guest handed over from what the bill owes:
-     - cash/card/transfer rows are applied first, credit only covers the remainder;
-     - each row keeps "amount" = applied (real revenue) and "tendered" = handed over.
-       The guest's change used to be stored as payment, which inflated every ledger. */
   const handedRows = payments.map(p => ({
     method: String(p.method || 'cash'),
     ref: String(p.ref || '').slice(0, 100),
     tendered: Math.max(0, Math.round(Number(p.amount) || 0))
   }));
+
+  /* Separate what the guest handed over from what the bill owes:
+     - a QR/card/bank row is applied first, at exactly the amount the guest is being
+       charged — no refund path exists for those methods, so over-tendering is rejected;
+     - cash fills the rest and any excess becomes change (physically returnable);
+     - credit is applied last, only against what's still outstanding.
+     Each row keeps "amount" = applied (real revenue) and "tendered" = handed over.
+     Previously the guest's change could be stored against a non-cash row, inflating
+     every ledger with a phantom refund the drawer never made. */
+  const nonCash = handedRows.filter(r => r.method !== 'cash' && r.method !== 'credit');
+  const cash = handedRows.filter(r => r.method === 'cash');
+  const credit = handedRows.filter(r => r.method === 'credit');
   const applied = [];
   let remaining = total;
-  for (const row of handedRows.filter(r => r.method !== 'credit')) {
+  for (const row of nonCash) {
+    const amount = Math.min(row.tendered, remaining);
+    if (row.tendered > amount) {
+      throw new HttpError(400, `${row.method} ငွေရှင်းမှုမှာ ${row.tendered - amount} ကျပ် ပိုနေပါသည် — ပြန်အမ်းငွေကို ငွေသားဖြင့်သာ ပြန်အမ်းနိုင်ပါသည်`);
+    }
+    remaining -= amount;
+    if (amount > 0) applied.push({ ...row, amount });
+  }
+  for (const row of cash) {
     const amount = Math.min(row.tendered, remaining);
     remaining -= amount;
     if (amount > 0) applied.push({ ...row, amount });
   }
-  const creditTendered = handedRows.filter(r => r.method === 'credit').reduce((s, r) => s + r.tendered, 0);
+  const creditTendered = credit.reduce((s, r) => s + r.tendered, 0);
   if (creditTendered > remaining) throw new HttpError(400, `အကြွေးပမာဏ မမှန်ပါ (ကျန်ငွေ ${remaining} ကျပ် သာ ဖွင့်နိုင်သည်)`);
-  for (const row of handedRows.filter(r => r.method === 'credit')) {
+  for (const row of credit) {
     const amount = Math.min(row.tendered, remaining);
     remaining -= amount;
     if (amount > 0) applied.push({ ...row, amount });
@@ -545,17 +560,19 @@ function payOrderTx(order, { discount = 0, customerId = null, promotionId = null
 
 ordersRouter.post('/api/orders/:id/pay', (req, res) => {
   const id = Number(req.params.id);
+  const body = req.body || {};
   const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
   if (!order || order.status !== 'open') return res.status(400).json({ error: 'Order မဖွင့်ထားပါ' });
   if (!db.prepare('SELECT id FROM shifts WHERE closed_at IS NULL LIMIT 1').get()) {
     return res.status(400).json({ error: 'ဆိုင်မဖွင့်ရသေးပါ — ငွေရှင်းမီ ဆိုင်ဖွင့်ပါ' });
   }
-  const payments = Array.isArray(req.body.payments) ? req.body.payments : [];
+  const payments = Array.isArray(body.payments) ? body.payments : [];
+  if (!payments.length) return res.status(400).json({ error: 'ငွေပေးချေမှု အနည်းဆုံး တစ်ကြိမ် ထည့်ပါ' });
   const settings = getSettings();
   let approval;
   try {
     approval = approveDiscount({
-      orderId: id, discount: req.body.discount, settings, staff: req.staff, ownerPin: req.body.ownerPin
+      orderId: id, discount: body.discount, settings, staff: req.staff, ownerPin: body.ownerPin
     });
   } catch (e) {
     return res.status(e.status || 400).json({ error: e.message });
@@ -564,10 +581,10 @@ ordersRouter.post('/api/orders/:id/pay', (req, res) => {
   db.exec('BEGIN');
   try {
     const result = payOrderTx(order, {
-      discount: req.body.discount,
-      customerId: req.body.customerId,
-      promotionId: req.body.promotionId,
-      pointsUsed: req.body.pointsUsed,
+      discount: body.discount,
+      customerId: body.customerId,
+      promotionId: body.promotionId,
+      pointsUsed: body.pointsUsed,
       payments,
       staffId: req.staff.id
     });

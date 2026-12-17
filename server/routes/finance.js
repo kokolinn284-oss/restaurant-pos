@@ -20,13 +20,14 @@ financeRouter.get('/api/credits', (req, res) => {
 
 financeRouter.post('/api/credits/:id/pay', (req, res) => {
   const id = Number(req.params.id);
+  const body = req.body || {};
   const cur = db.prepare('SELECT * FROM credits WHERE id = ?').get(id);
   if (!cur) return res.status(404).json({ error: 'မတွေ့ပါ' });
   if (cur.settled_at) return res.status(400).json({ error: 'အကြွေး ရှင်းပြီးသားပါ' });
   const remaining = cur.amount - cur.paid;
-  const amount = Math.min(remaining, Math.max(0, Math.round(Number(req.body.amount) || 0)));
+  const amount = Math.min(remaining, Math.max(0, Math.round(Number(body.amount) || 0)));
   if (amount <= 0) return res.status(400).json({ error: 'ဖြတ်မည့်ငွေ ထည့်ပါ' });
-  const method = String(req.body.method || 'cash');
+  const method = String(body.method || 'cash');
   const paid = cur.paid + amount;
   db.exec('BEGIN');
   try {
@@ -198,7 +199,7 @@ financeRouter.get('/api/expenses', (req, res) => {
 });
 
 financeRouter.post('/api/expenses', (req, res) => {
-  const { category = '', amount, note = '', spent_on, method = 'cash', vendor = '' } = req.body;
+  const { category = '', amount, note = '', spent_on, method = 'cash', vendor = '' } = req.body || {};
   const amt = Math.round(Number(amount) || 0);
   if (amt <= 0) return res.status(400).json({ error: 'ပမာဏ ထည့်ပါ' });
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(spent_on || '')) ? spent_on : ymdLocal();
@@ -336,8 +337,9 @@ financeRouter.get('/api/shifts', (req, res) => {
 financeRouter.post('/api/shifts/open', (req, res) => {
   const open = db.prepare('SELECT id FROM shifts WHERE closed_at IS NULL LIMIT 1').get();
   if (open) return res.status(400).json({ error: 'ဆိုင် ဖွင့်ထားပြီးသားပါ' });
+  const body = req.body || {};
   const r = db.prepare('INSERT INTO shifts (staff_id, opening_cash) VALUES (?, ?)')
-    .run(req.staff.id, Math.round(Number(req.body.opening_cash) || 0));
+    .run(req.staff.id, Math.round(Number(body.opening_cash) || 0));
   broadcast('shifts');
   res.json({ id: r.lastInsertRowid });
 });
@@ -345,9 +347,10 @@ financeRouter.post('/api/shifts/open', (req, res) => {
 financeRouter.post('/api/shifts/close', (req, res) => {
   const shift = db.prepare('SELECT * FROM shifts WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1').get();
   if (!shift) return res.status(400).json({ error: 'ဖွင့်ထားသော ဆိုင် မရှိပါ' });
-  const closing = Math.round(Number(req.body.closing_cash) || 0);
+  const body = req.body || {};
+  const closing = Math.round(Number(body.closing_cash) || 0);
   db.prepare("UPDATE shifts SET closed_at = datetime('now','localtime'), closing_cash = ?, note = ? WHERE id = ?")
-    .run(closing, req.body.note || '', shift.id);
+    .run(closing, body.note || '', shift.id);
   const summary = shiftSummary(db.prepare('SELECT * FROM shifts WHERE id = ?').get(shift.id));
   broadcast('shifts');
   res.json(summary);
