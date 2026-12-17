@@ -2,6 +2,7 @@ import net from 'node:net';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { db, getSettings, orderWithItems } from '../db.js';
 import { stationTitle, resolveStation } from '../utils/helpers.js';
@@ -98,9 +99,9 @@ export function runPrinter(text) {
     });
   }
   if (mode === 'windows') {
-    const file = path.join(os.tmpdir(), `pos-print-${Date.now()}.txt`);
+    const file = path.join(os.tmpdir(), `pos-print-${crypto.randomUUID()}.txt`);
     fs.writeFileSync(file, text, 'utf8');
-    const name = (s.printer_name || '').replace(/'/g, "''");
+    const name = String(s.printer_name || '').replace(/[\r\n\u2018\u2019\u201a\u201b]/g, '').replace(/'/g, "''");
     const cmd = name
       ? `Get-Content -LiteralPath '${file.replace(/'/g, "''")}' -Encoding UTF8 | Out-Printer -Name '${name}'`
       : `Get-Content -LiteralPath '${file.replace(/'/g, "''")}' -Encoding UTF8 | Out-Printer`;

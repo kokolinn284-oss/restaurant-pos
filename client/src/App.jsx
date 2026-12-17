@@ -48,7 +48,7 @@ const NAV = [
   { key: 'catalog', label: 'အွန်လိုင်း ကတ်တလောက်', short: 'ကတ်တလောက်', icon: 'menu', tone: 'emerald' },
   { key: 'kitchen', label: 'မီးဖိုချောင်', short: 'မီးဖို', icon: 'fire', tone: 'orange' },
   // management
-  { key: 'menu', label: 'မီနူးစာရင်း', short: 'မီနူး', icon: 'tag', tone: 'emerald' },
+  { key: 'menu', label: 'မီနူးစာရင်း', short: 'စာရင်း', icon: 'tag', tone: 'emerald' },
   { key: 'inventory', label: 'ဂိုဒေါင်း', short: 'ဂိုဒေါင်း', icon: 'box', tone: 'amber' },
   { key: 'purchasing', label: 'အဝယ်', short: 'အဝယ်', icon: 'cart', tone: 'emerald' },
   { key: 'suppliers', label: 'ကုန်သည်', short: 'ကုန်သည်', icon: 'users', tone: 'cyan' },
@@ -60,7 +60,7 @@ const NAV = [
   { key: 'performance', label: 'စွမ်းဆောင်ရည်', short: 'စွမ်း', icon: 'users', tone: 'cyan' },
   { key: 'reports', label: 'အစီရင်ခံစာ', short: 'စာရင်း', icon: 'chart', tone: 'violet' },
   { key: 'analytics', label: 'ခွဲခြမ်းစိတ်ဖြာ', short: 'ခွဲခြမ်း', icon: 'chart', tone: 'violet' },
-  { key: 'expenses', label: 'အသုံးစရိတ်', short: 'စရိတ်', icon: 'cash', tone: 'rose' },
+  { key: 'expenses', label: 'အသုံးစရိတ်', short: 'အသုံးစရိတ်', icon: 'cash', tone: 'rose' },
   { key: 'audit', label: 'မှတ်တမ်း', short: 'မှတ်တမ်း', icon: 'shield', tone: 'rose' },
   // settings
   { key: 'settings', label: 'ဆက်တင်', short: 'ဆက်တင်', icon: 'gear', tone: 'slate' }
@@ -80,7 +80,7 @@ const SETTINGS_LINKS = [
 // (reports, inventory, purchasing…) stays inside the menu sheet
 const MOBILE_NAV = {
   owner: ['tables', 'kitchen', 'sales', 'expenses'],
-  cashier: ['tables', 'kitchen', 'sales', 'dashboard'],
+  cashier: ['tables', 'kitchen', 'sales', 'menu'],
   waiter: ['tables', 'kitchen']
 };
 const ROLE_KEY = { owner: 'ပိုင်ရှင်', cashier: 'ကောင်တာ', waiter: 'စားပွဲထိုး' };
@@ -284,18 +284,18 @@ export default function App() {
   }, [data, online, staff, runSync]);
 
   useEffect(() => {
-    if (!staff) return;
+    if (!staff || !session?.token) return;
     let alive = true;
     const tick = () => { if (alive) reload(); };
     tick();
     const timer = setInterval(tick, 25000);
     let es;
     try {
-      es = new EventSource('/api/events');
+      es = new EventSource(`/api/events?token=${encodeURIComponent(session.token)}`);
       es.onmessage = () => tick();
     } catch {}
     return () => { alive = false; clearInterval(timer); if (es) es.close(); };
-  }, [staff, reload]);
+  }, [staff, session?.token, reload]);
 
   useEffect(() => {
     if (!staff || !data) return;
@@ -386,8 +386,6 @@ export default function App() {
   const shopSub = isEn ? (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်') : (settings.shop_name_en || 'Si Daw Gyi Restaurant');
   const pageNav = view === 'order' ? NAV[0] : ([...NAV, ...SETTINGS_LINKS].find(n => n.key === view) || NAV[0]);
   const inSettings = SETTINGS_LINKS.some(s => s.key === view);
-  const barKeys = MOBILE_NAV[staff.role] || MOBILE_NAV.cashier;
-  const barOwnsView = barKeys.includes(view) || view === 'order';
   const roleLabel = t(ROLE_KEY[staff.role] || 'ကောင်တာ');
   const badge = (key) => {
     if (!data) return 0;
@@ -650,13 +648,15 @@ export default function App() {
 
         <main className="content">
           <div className="view-anim" key={`${view}-${orderId || ''}`}>
-            <Suspense fallback={<AppSkeleton />}>{renderView()}</Suspense>
+            <ScreenErrorBoundary resetKey={`${view}-${orderId || ''}`}>
+              <Suspense fallback={<AppSkeleton />}>{renderView()}</Suspense>
+            </ScreenErrorBoundary>
           </div>
         </main>
       </div>
 
       <nav className={`bottom-nav ${navHidden ? 'nav-hidden' : ''}`}>
-        {barKeys
+        {(MOBILE_NAV[staff.role] || MOBILE_NAV.cashier)
           .map(k => navItems.find(x => x.key === k))
           .filter(Boolean).map(n => (
           <button key={n.key} data-bn={n.key}
@@ -667,10 +667,10 @@ export default function App() {
             {badge(n.key) > 0 && <span className="nav-count">{badge(n.key)}</span>}
           </button>
         ))}
-        <button data-bn="more" className={`bn-item t-slate ${!barOwnsView || inSettings ? 'active' : ''}`}
-          onClick={() => setMenuOpen(true)} aria-label={t('ပိုမို')} aria-haspopup="dialog" aria-expanded={menuOpen}>
+        <button data-bn="menu" className={`bn-item t-slate ${menuOpen || inSettings || !navItems.some(x => x.key === view && (MOBILE_NAV[staff.role] || MOBILE_NAV.cashier).includes(view)) ? 'active' : ''}`}
+          onClick={() => setMenuOpen(true)} aria-label={t('Menu')} aria-haspopup="dialog" aria-expanded={menuOpen}>
           <span className="bi"><Icon name="menu" size={20} /></span>
-          <span className="bl">{t('ပိုမို')}</span>
+          <span className="bl">{t('Menu')}</span>
         </button>
       </nav>
 
@@ -753,6 +753,33 @@ function SyncPanel({ drafts, online, syncing, onSync, onClose, onOpen, onRemove 
       )}
     </Modal>
   );
+}
+
+class ScreenErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidUpdate(prevProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="panel" style={{ padding: '24px', textAlign: 'center', margin: '16px auto', maxWidth: 420 }}>
+          <h3 style={{ marginTop: 0 }}>စာမျက်နှာ ဖွင့်ရာတွင် အမှားဖြစ်ပွားပါသည်</h3>
+          <p className="hint">အင်တာနက် ပြတ်တောက်ခြင်း သို့မဟုတ် ဗားရှင်းအသစ် ပြောင်းလဲခြင်းကြောင့် ဖြစ်နိုင်ပါသည်။</p>
+          <button className="btn" onClick={() => window.location.reload()}>စာမျက်နှာ ပြန်ဖွင့်မည်</button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function AppSkeleton() {

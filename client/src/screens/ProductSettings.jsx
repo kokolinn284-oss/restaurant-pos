@@ -40,7 +40,7 @@ export default function ProductSettings({ showToast }) {
     const needle = q.trim().toLowerCase();
     if (!needle) return rows;
     return rows.filter((r) =>
-      r.name.toLowerCase().includes(needle) ||
+      (r.name || '').toLowerCase().includes(needle) ||
       (r.short || '').toLowerCase().includes(needle));
   }, [rows, q]);
 

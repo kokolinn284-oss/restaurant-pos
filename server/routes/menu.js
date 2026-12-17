@@ -1,13 +1,13 @@
 import { Router } from 'express';
 import { db } from '../db.js';
-import { roundQty } from '../utils/helpers.js';
+import { roundQty, resolveStation } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { applyRecipe } from '../services/stock.js';
 
 export const menuRouter = Router();
 
 menuRouter.post('/api/categories', (req, res) => {
-  const { name, sort } = req.body;
+  const { name, sort } = req.body || {};
   if (!name) return res.status(400).json({ error: 'အမည် ထည့်ပါ' });
   const r = db.prepare('INSERT INTO categories (name, sort) VALUES (?, ?)').run(name, Number(sort) || 0);
   broadcast('menu');
@@ -15,7 +15,7 @@ menuRouter.post('/api/categories', (req, res) => {
 });
 
 menuRouter.patch('/api/categories/:id', (req, res) => {
-  const { name, sort } = req.body;
+  const { name, sort } = req.body || {};
   db.prepare('UPDATE categories SET name = COALESCE(?, name), sort = COALESCE(?, sort) WHERE id = ?')
     .run(name ?? null, sort ?? null, Number(req.params.id));
   broadcast('menu');
@@ -32,13 +32,25 @@ menuRouter.delete('/api/categories/:id', (req, res) => {
 
 /* ---------------- menu items ---------------- */
 menuRouter.post('/api/items', (req, res) => {
-  const { category_id, name, price, cost, unit, available, sort, is_alcohol = 0, station = 'kitchen', image = '', code = '' } = req.body;
-  if (!category_id || !name || price == null) return res.status(400).json({ error: 'အချက်အလက် မပြည့်စုံပါ' });
+  const { category_id, name, price, cost = 0, unit = '', available = 1, sort = 0, is_alcohol = 0, station = 'kitchen', image = '', code = '' } = req.body || {};
+  const cleanName = String(name || '').trim();
+  const catId = Number(category_id);
+  const priceNum = Math.round(Number(price));
+  const costNum = Math.round(Number(cost) || 0);
+  if (!catId || !cleanName || price == null || price === '' || !Number.isFinite(priceNum) || priceNum < 0) {
+    return res.status(400).json({ error: 'အချက်အလက် မပြည့်စုံပါ သို့မဟုတ် စျေးနှုန်း မမှန်ပါ' });
+  }
+  if (!Number.isFinite(costNum) || costNum < 0) {
+    return res.status(400).json({ error: 'ကုန်ကျစရိတ် မမှန်ပါ' });
+  }
+  if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(catId)) {
+    return res.status(400).json({ error: 'အမျိုးအစား မတွေ့ပါ' });
+  }
   const stationValue = resolveStation(station);
   if (!stationValue) return res.status(400).json({ error: 'ဌာန မမှန်ကန်ပါ' });
   const r = db.prepare('INSERT INTO menu_items (category_id, name, price, cost, unit, available, sort, is_alcohol, station, image, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(Number(category_id), name, Math.round(Number(price)), Math.round(Number(cost) || 0), unit || '', available ? 1 : 0, Number(sort) || 0,
-      is_alcohol ? 1 : 0, stationValue, image || '', code || '');
+    .run(catId, cleanName, priceNum, costNum, String(unit || '').trim(), available ? 1 : 0, Number(sort) || 0,
+      is_alcohol ? 1 : 0, stationValue, String(image || ''), String(code || '').trim());
   broadcast('menu');
   res.json({ id: r.lastInsertRowid });
 });
@@ -47,22 +59,32 @@ menuRouter.patch('/api/items/:id', (req, res) => {
   const id = Number(req.params.id);
   const cur = db.prepare('SELECT * FROM menu_items WHERE id = ?').get(id);
   if (!cur) return res.status(404).json({ error: 'မတွေ့ပါ' });
-  const b = req.body;
+  const b = req.body || {};
+  const nextCatId = Number(b.category_id ?? cur.category_id);
+  if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(nextCatId)) {
+    return res.status(400).json({ error: 'အမျိုးအစား မတွေ့ပါ' });
+  }
+  const nextName = b.name !== undefined ? String(b.name).trim() : cur.name;
+  if (!nextName) return res.status(400).json({ error: 'ဟင်း အမည် ထည့်ပါ' });
+  const nextPrice = b.price !== undefined ? Math.round(Number(b.price)) : cur.price;
+  const nextCost = b.cost !== undefined ? Math.round(Number(b.cost) || 0) : cur.cost;
+  if (!Number.isFinite(nextPrice) || nextPrice < 0) return res.status(400).json({ error: 'စျေးနှုန်း မမှန်ပါ' });
+  if (!Number.isFinite(nextCost) || nextCost < 0) return res.status(400).json({ error: 'ကုန်ကျစရိတ် မမှန်ပါ' });
   const stationValue = resolveStation(b.station ?? cur.station);
   if (!stationValue) return res.status(400).json({ error: 'ဌာန မမှန်ကန်ပါ' });
   db.prepare(`UPDATE menu_items SET category_id=?, name=?, price=?, cost=?, unit=?, available=?, sort=?, is_alcohol=?, station=?, image=?, code=? WHERE id=?`)
     .run(
-      Number(b.category_id ?? cur.category_id),
-      b.name ?? cur.name,
-      Math.round(Number(b.price ?? cur.price)),
-      Math.round(Number(b.cost ?? cur.cost)),
-      b.unit ?? cur.unit,
+      nextCatId,
+      nextName,
+      nextPrice,
+      nextCost,
+      b.unit !== undefined ? String(b.unit || '').trim() : cur.unit,
       (b.available ?? cur.available) ? 1 : 0,
-      Number(b.sort ?? cur.sort),
+      Number(b.sort ?? cur.sort) || 0,
       (b.is_alcohol ?? cur.is_alcohol) ? 1 : 0,
       stationValue,
-      b.image !== undefined ? b.image : (cur.image || ''),
-      b.code !== undefined ? b.code : (cur.code || ''),
+      b.image !== undefined ? String(b.image || '') : (cur.image || ''),
+      b.code !== undefined ? String(b.code || '').trim() : (cur.code || ''),
       id
     );
   broadcast('menu');
@@ -202,7 +224,7 @@ menuRouter.delete('/api/items/:id', (req, res) => {
 menuRouter.get('/api/promotions', (req, res) => res.json(db.prepare('SELECT * FROM promotions ORDER BY active DESC, id').all()));
 
 menuRouter.post('/api/promotions', (req, res) => {
-  const { name, type = 'percent', value = 0, min_subtotal = 0, start_time = '', end_time = '', active = 1 } = req.body;
+  const { name, type = 'percent', value = 0, min_subtotal = 0, start_time = '', end_time = '', active = 1 } = req.body || {};
   if (!name) return res.status(400).json({ error: 'အမည် ထည့်ပါ' });
   const r = db.prepare(`INSERT INTO promotions (name, type, value, min_subtotal, start_time, end_time, active)
     VALUES (?, ?, ?, ?, ?, ?, ?)`)
@@ -214,7 +236,7 @@ menuRouter.post('/api/promotions', (req, res) => {
 menuRouter.patch('/api/promotions/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM promotions WHERE id = ?').get(Number(req.params.id));
   if (!cur) return res.status(404).json({ error: 'မတွေ့ပါ' });
-  const b = req.body;
+  const b = req.body || {};
   db.prepare(`UPDATE promotions SET name=?, type=?, value=?, min_subtotal=?, start_time=?, end_time=?, active=? WHERE id=?`)
     .run(b.name ?? cur.name, b.type ?? cur.type, Math.round(Number(b.value ?? cur.value)), Math.round(Number(b.min_subtotal ?? cur.min_subtotal)),
       b.start_time ?? cur.start_time, b.end_time ?? cur.end_time, (b.active ?? cur.active) ? 1 : 0, cur.id);

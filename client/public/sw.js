@@ -10,7 +10,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || req.url.includes('/api/')) return;
+  if (req.method !== 'GET' || !req.url.startsWith(self.location.origin) || req.url.includes('/api/')) return;
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req).then(resp => {

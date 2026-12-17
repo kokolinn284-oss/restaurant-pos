@@ -115,7 +115,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
     // Search query
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      const matchName = i.name.toLowerCase().includes(q);
+      const matchName = (i.name || '').toLowerCase().includes(q);
       const matchCode = (i.code || '').toLowerCase().includes(q);
       const catName = (data.categories.find((c) => c.id === i.category_id)?.name || '').toLowerCase();
       if (!matchName && !matchCode && !catName.includes(q)) return false;
@@ -196,11 +196,15 @@ export default function MenuAdmin({ data, reload, showToast }) {
   // Actions
   const saveItem = async () => {
     try {
-      if (!edit.name || !edit.price) return showToast(t('အမည်နှင့် စျေးနှုန်း ထည့်ပါ'));
+      const cleanName = String(edit.name || '').trim();
+      const priceNum = Number(edit.price);
+      if (!cleanName || edit.price === '' || edit.price == null || !Number.isFinite(priceNum) || priceNum < 0) {
+        return showToast(t('အမည်နှင့် စျေးနှုန်း ထည့်ပါ'));
+      }
       const payload = {
-        category_id: Number(edit.category_id || edit.categoryId || data.categories[0]?.id),
-        name: edit.name,
-        price: Number(edit.price),
+        category_id: Number(edit.categoryId || edit.category_id || data.categories[0]?.id),
+        name: cleanName,
+        price: priceNum,
         cost: Number(edit.cost) || 0,
         unit: edit.unit || '',
         available: edit.available ? 1 : 0,
@@ -943,7 +947,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
               {[...data.categories]
                 .filter((c) =>
                   catSearch.trim()
-                    ? c.name.toLowerCase().includes(catSearch.trim().toLowerCase())
+                    ? (c.name || '').toLowerCase().includes(catSearch.trim().toLowerCase())
                     : true
                 )
                 .sort((a, b) => (a.sort || 0) - (b.sort || 0))
@@ -1184,8 +1188,8 @@ export default function MenuAdmin({ data, reload, showToast }) {
 
             <Field label={t('အမျိုးအစား')}>
               <AddableSelect
-                value={edit.categoryId || edit.category_id}
-                onChange={(v) => setEdit({ ...edit, categoryId: Number(v) })}
+                value={edit.categoryId || edit.category_id || data.categories[0]?.id || ''}
+                onChange={(v) => setEdit({ ...edit, category_id: Number(v), categoryId: Number(v) })}
                 onAdd={async (name) => {
                   const maxSort = data.categories.reduce((m, c) => Math.max(m, Number(c.sort) || 0), 0);
                   const created = await api('/categories', {

@@ -6,7 +6,7 @@ import { DATA_DIR, db } from './db.js';
 
 // Middleware & Services
 import { authMiddleware } from './middleware/auth.js';
-import { clients, handleEvents } from './services/sse.js';
+import { clients, publicClients, handleEvents, handleCatalogEvents } from './services/sse.js';
 import { startHousekeeping } from './services/cleanup.js';
 
 // Modular Routes
@@ -34,10 +34,15 @@ app.use(express.json({ limit: '10mb' }));
 
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-app.use('/uploads', express.static(UPLOADS_DIR));
+app.use('/uploads', (req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'none'; script-src 'none'");
+  next();
+}, express.static(UPLOADS_DIR));
 
-// Realtime SSE endpoint
+// Realtime SSE endpoints (staff authenticated + sanitized public catalog stream)
 app.get('/api/events', handleEvents);
+app.get('/api/catalog/events', handleCatalogEvents);
 
 // Public / Unauthenticated routes & customer catalog
 app.use(authRouter);
@@ -73,6 +78,19 @@ if (fs.existsSync(dist)) {
   });
 }
 
+// Global JSON error handler (prevents HTML stack traces on malformed JSON or uncaught errors)
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    return res.status(400).json({ error: 'JSON ဒေတာ ပုံစံ မမှန်ပါ' });
+  }
+  const status = Number(err?.status) || 500;
+  console.error('[server error]', err?.stack || err);
+  res.status(status).json({
+    error: status >= 500 ? 'ဆာဗာ အမှား ဖြစ်ပွားပါသည်' : (err?.message || 'တောင်းဆိုမှု မအောင်မြင်ပါ')
+  });
+});
+
 const server = app.listen(PORT, '0.0.0.0', () => {
   const nets = os.networkInterfaces();
   const ips = [];
@@ -90,6 +108,8 @@ function shutdown(signal) {
   console.log(`${signal} received — closing server…`);
   for (const res of clients) { try { res.end(); } catch {} }
   clients.clear();
+  for (const res of publicClients) { try { res.end(); } catch {} }
+  publicClients.clear();
   server.close(() => {
     try { db.close(); } catch {}
     process.exit(0);

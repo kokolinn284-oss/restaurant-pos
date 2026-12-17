@@ -7,7 +7,7 @@ const FILE_RE = /^(\d{3})_.*\.sql$/;
 /* Split on ';' — the DDL here is plain, no triggers or string literals with ';'. */
 function splitStatements(sql) {
   return sql
-    .split('\n')
+    .split(/\r?\n/)
     .map(line => line.replace(/--.*$/, ''))
     .join('\n')
     .split(';')

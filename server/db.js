@@ -260,6 +260,20 @@ export function verifyPin(pin, stored) {
   return candidate.length === known.length && crypto.timingSafeEqual(candidate, known);
 }
 
+export function verifyPinAsync(pin, stored) {
+  if (!stored) return Promise.resolve(false);
+  if (!String(stored).startsWith(PIN_PREFIX)) return Promise.resolve(String(stored) === String(pin));
+  const [, salt, hash] = String(stored).split('$');
+  if (!salt || !hash) return Promise.resolve(false);
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(String(pin), salt, 32, (err, candidate) => {
+      if (err) return reject(err);
+      const known = Buffer.from(hash, 'hex');
+      resolve(candidate.length === known.length && crypto.timingSafeEqual(candidate, known));
+    });
+  });
+}
+
 /* Versioned migrations (PRAGMA user_version + server/migrations/*.sql).
    Runs before everything else so every later step — indexes, repair, seeding —
    can assume the latest schema, including the columns consolidated from the
