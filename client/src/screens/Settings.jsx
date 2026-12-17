@@ -22,6 +22,7 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
   const [ble, setBle] = useState(() => savedBle());
   const [bleConn, setBleConn] = useState(false);
   const [bleBusy, setBleBusy] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
   const page = PAGES[section] || PAGES.shop;
   const isBluetooth = (form.printer_mode || 'browser') === 'bluetooth';
 
@@ -75,17 +76,26 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
   };
 
   const downloadBackup = async () => {
+    setBackupBusy(true);
     try {
       const res = await fetch('/api/backup', { headers: { Authorization: `Bearer ${getToken()}` } });
-      if (!res.ok) throw new Error(t('Backup မရယူနိုင်ပါ'));
+      if (!res.ok) {
+        const detail = await res.json().catch(() => null);
+        throw new Error(detail?.error || t('Backup မရယူနိုင်ပါ'));
+      }
       const blob = await res.blob();
+      // a truncated body or a JSON error page is a few dozen bytes, never a ledger
+      if (blob.size < 1024) throw new Error(t('Backup ဖိုင် မပြည့်စုံပါ'));
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `pos-backup-${today()}.db`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(a.href);
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       showToast(t('ဒေတာ Backup ရယူပြီးပါပြီ'));
-    } catch (e) { showToast(e.message); }
+    } catch (e) { showToast(String(e?.message || e)); }
+    setBackupBusy(false);
   };
 
   const pairBle = async () => {
@@ -160,10 +170,10 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
           </div>
           <div className="panel-actions">
             <button className="btn danger" onClick={onLogout}><Icon name="logout" size={16} /> {t('အကောင့် ထွက်')}</button>
-            <button className="btn ghost" onClick={downloadBackup}><Icon name="box" size={16} /> {t('ဒေတာ Backup ရယူ')}</button>
+            <button className="btn ghost" disabled={backupBusy} onClick={downloadBackup}><Icon name="box" size={16} /> {backupBusy ? '…' : t('ဒေတာ Backup ရယူ')}</button>
           </div>
           <p className="hint mt-12">
-            {t('Backup ဖိုင် (.db) ကို ဖုန်း/ကွန်ပြူတာထဲ သိမ်းထားပါ။ နေ့စဉ် အလိုအလျောက် backup ကို backups ဖိုဒါထဲ သိမ်းပေးထားပါတယ်။')}
+            {t('Backup ဖိုင် (.db) ကို ဖုန်း/ကွန်ပြူတာထဲ သိမ်းထားပါ။ ဟင်းပုံများသည် uploads ဖိုဒါထဲမှာသာ ရှိတဲ့အတွက် .db နဲ့အတူ ကူးထားပါ။ နေ့စဉ် အလိုအလျောက် backup ကို backups ဖိုဒါထဲ သိမ်းပေးထားပါတယ်။')}
           </p>
         </section>
       )}

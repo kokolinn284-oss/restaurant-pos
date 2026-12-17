@@ -2,7 +2,7 @@ import { Router } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { db, DB_PATH, DATA_DIR, getSettings, setSettings, tableStatus, hashPin, verifyPin } from '../db.js';
+import { db, DATA_DIR, getSettings, setSettings, tableStatus, hashPin, verifyPin, createSnapshot, removeSnapshot } from '../db.js';
 import { ymdLocal, getStations, getUnits, resolveStation, readSettingsList, saveSettingsList } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { buildReceiptText, buildKitchenText, runPrinter } from '../services/printer.js';
@@ -56,7 +56,18 @@ settingsRouter.post('/api/upload', (req, res) => {
   res.json({ url: `/uploads/${safeName}` });
 });
 
-settingsRouter.get('/api/health', (req, res) => res.json({ ok: true }));
+settingsRouter.get('/api/health', (req, res) => {
+  // a probe that only proves Express is listening reports "healthy" while the till cannot
+  // save a single bill. BEGIN IMMEDIATE takes the write lock (rolled back at once, so it
+  // changes nothing) — that is what actually fails when the ledger is stuck or unreadable.
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    db.exec('ROLLBACK');
+    res.json({ ok: true, db: 'up', uptime: Math.round(process.uptime()) });
+  } catch (e) {
+    res.status(503).json({ ok: false, error: 'database မဖတ်ရနိုင်ပါ' });
+  }
+});
 
 
 settingsRouter.get('/api/bootstrap', (req, res) => {
@@ -194,18 +205,35 @@ const BACKUP_KEEP = 30;
 if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
 
 settingsRouter.get('/api/backup', (req, res) => {
+  let snap;
   try {
-    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-    res.download(DB_PATH, `pos-backup-${ymdLocal()}.db`);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+    snap = createSnapshot('dl');
+  } catch (e) {
+    return res.status(500).json({ error: `Backup မဖန်တီးနိုင်ပါ — ${e.message}` });
+  }
+  const cleanup = () => removeSnapshot(snap);
+  // a full sales export must never sit in a shared till PC or a proxy cache
+  res.setHeader('Cache-Control', 'no-store');
+  res.once('finish', cleanup);
+  res.once('close', cleanup);
+  res.download(snap, `pos-backup-${ymdLocal()}.db`, (err) => {
+    if (err && !res.headersSent) res.status(500).json({ error: `Backup မပို့နိုင်ပါ — ${err.message}` });
+    cleanup();
+  });
 });
 
 function dailyBackup() {
   try {
     const file = path.join(BACKUP_DIR, `pos-${ymdLocal()}.db`);
-    if (!fs.existsSync(file)) {
-      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-      fs.copyFileSync(DB_PATH, file);
+    // one file per day, but refreshed on every tick: writing only once left the whole
+    // trading day unprotected if the till PC died before the next day's first tick.
+    const snap = createSnapshot('daily');
+    try {
+      fs.renameSync(snap, file);
+    } catch (e) {
+      if (e.code !== 'EXDEV') throw e;
+      fs.copyFileSync(snap, file);
+      removeSnapshot(snap);
     }
     const old = fs.readdirSync(BACKUP_DIR)
       .filter(f => /^pos-\d{4}-\d{2}-\d{2}\.db$/.test(f))

@@ -792,3 +792,42 @@ export function tableStatus() {
     ORDER BY t.zone, t.id
   `).all();
 }
+
+/* A live WAL-mode .db file is not a backup: the newest commits still sit in `pos.db-wal`,
+   and `wal_checkpoint(TRUNCATE)` silently stops early whenever another connection holds an
+   older read snapshot — so a copy of the main file can lose the last bill paid. VACUUM INTO
+   reads the newest committed snapshot through the WAL and writes one self-contained file
+   (already journal_mode=delete, so no sidecar is ever needed to restore it). */
+const SNAPSHOT_CHECK_LIMIT = 64 * 1024 * 1024;
+
+export function createSnapshot(tag = 'snap') {
+  // no leading dot: express res.download() rejects dotfile path segments with a 404
+  const file = path.join(DATA_DIR, `pos-snapshot-${tag}-${process.pid}-${Date.now()}.db`);
+  removeSnapshot(file);
+  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  if (!fs.existsSync(file) || fs.statSync(file).size < 512) {
+    removeSnapshot(file);
+    throw new Error('snapshot file မဖန်တီးနိုင်ပါ');
+  }
+  if (fs.statSync(file).size <= SNAPSHOT_CHECK_LIMIT) {
+    const probe = new DatabaseSync(file, { readOnly: true });
+    let verdict = '';
+    try {
+      verdict = probe.prepare('PRAGMA integrity_check').get().integrity_check;
+    } finally {
+      probe.close();
+    }
+    if (verdict !== 'ok') {
+      removeSnapshot(file);
+      throw new Error(`integrity_check: ${verdict}`);
+    }
+  }
+  return file;
+}
+
+export function removeSnapshot(file) {
+  if (!file) return;
+  for (const f of [file, `${file}-wal`, `${file}-shm`]) {
+    try { fs.rmSync(f, { force: true }); } catch {}
+  }
+}
