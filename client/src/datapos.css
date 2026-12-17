@@ -212,17 +212,17 @@
 .qbar {
   display: flex; align-items: center; gap: 8px;
   flex-wrap: nowrap; overflow-x: auto; overflow-y: visible;
-  padding: 2px 0 4px; scrollbar-width: none;
+  padding: 4px 3px 6px; scrollbar-width: none;
 }
 .qbar::-webkit-scrollbar { display: none; }
 .qbar > * { flex: none; }
 .qbar .qbar-search { flex: 1 1 200px; min-width: 0; }
-.qbar .qbar-spacer { flex: 1 0 auto; }
+.qbar .qbar-spacer { flex: 1 1 12px; min-width: 8px; }
 
 /* ---------------- Search field — flat catalog style (matches .catalog-search-input) ---------------- */
 .search-box {
   height: 40px;
-  border-radius: 11px;
+  border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface);
   padding: 0 10px 0 12px;
@@ -256,7 +256,7 @@
 
 /* Collapsed mobile toggle — same flat shape */
 .search-toggle {
-  width: 44px; height: 40px; border-radius: 11px;
+  width: 44px; height: 40px; border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--muted);
@@ -495,25 +495,27 @@
 /* ---------------- Mobile: expanded search floats OVER the toolbar, full width ---------------- */
 @media (max-width: 720px) {
   .data-toolbar { position: relative; }
+  .data-toolbar.qbar:has(.search-box.expanded) { overflow: visible; }
   .toolbar-search-group:has(> .search-box.expanded) {
     position: absolute;
-    top: -8px; left: -6px; right: -6px; bottom: -8px;
+    inset: 0;
     z-index: 60;
     display: flex;
     align-items: center;
     background: var(--bg);
-    padding: 0;
-    border-radius: 0;
+    padding: 0 2px;
+    border-radius: 12px;
     box-shadow: none;
   }
   .toolbar-search-group:has(> .search-box.expanded) > .search-box {
     flex: 1 1 auto;
-    width: auto;
+    width: 100%;
     min-width: 0;
-    height: 40px;
-    border-radius: 11px;
+    height: 42px;
+    min-height: 42px;
+    border-radius: 12px;
     background: var(--surface);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 2px 10px -3px rgba(16, 24, 40, .18), 0 1px 2px rgba(0, 0, 0, 0.05);
   }
 }
 
@@ -711,6 +713,15 @@
 .toolbar-row > .search-box { flex: 1 1 260px; min-width: 0; max-width: 420px; }
 .toolbar-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
 .toolbar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* Put every page-toolbar control on the shared 40px/12px line so the search
+   field, filter chips and the primary +Add button align like .data-toolbar.qbar. */
+.page-toolbar .toolbar-end .btn,
+.page-toolbar .toolbar-end .icon-btn,
+.page-toolbar .toolbar-meta .dchip,
+.page-toolbar .toolbar-meta .btn {
+  height: 40px; min-height: 40px; padding: 0 14px; border-radius: 12px;
+}
+.page-toolbar .toolbar-end .icon-btn { width: 40px; min-width: 40px; padding: 0; justify-content: center; }
 .toolbar-row > .date-range,
 .toolbar-row > .seg,
 .toolbar-row > .chips { flex: 0 1 auto; min-width: 0; }
@@ -732,10 +743,15 @@
 @media (max-width: 720px) {
   .toolbar-row { gap: 8px; row-gap: 8px; }
   .toolbar-search-field { flex: 0 0 auto; }
-  .toolbar-search-field > .search-toggle { width: 44px; height: 44px; }
+  .toolbar-search-field > .search-toggle { width: 42px; height: 42px; border-radius: 12px; }
   .toolbar-meta { flex: 1 1 auto; width: auto; }
   .toolbar-end { margin-left: auto; }
-  .check-line { padding: 0 12px; height: 44px; }
+  .page-toolbar .toolbar-end .btn,
+  .page-toolbar .toolbar-end .icon-btn,
+  .page-toolbar .toolbar-meta .dchip,
+  .page-toolbar .toolbar-meta .btn { height: 42px; min-height: 42px; border-radius: 12px; }
+  .page-toolbar .toolbar-end .icon-btn { width: 42px; min-width: 42px; }
+  .check-line { padding: 0 12px; height: 42px; border-radius: 12px; }
 }
 /* ---------------- Purchase order / receipt cards (phone-first) ---------------- */
 .po-cards { display: grid; gap: 10px; }
@@ -1017,8 +1033,10 @@
 }
 
 /* ---------------- Shared query bar slots ---------------- */
-.qbar .qbar-start, .qbar .qbar-end { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-.qbar .qbar-start > .btn, .qbar .qbar-end > .btn { height: var(--dchip-h, 44px); }
+.qbar .qbar-start, .qbar .qbar-end, .qbar .qbar-tools { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.qbar .qbar-start > .btn,
+.qbar .qbar-end > .btn,
+.qbar .qbar-tools > .btn { height: var(--dchip-h, 40px); min-height: var(--dchip-h, 40px); border-radius: var(--dchip-r, 12px); }
 @media (max-width: 760px) {
   .qbar .qbar-start > .btn.ghost { padding: 0 12px; }
 }
@@ -1026,9 +1044,9 @@
 .qbar .dchip[data-tone="filter"] { max-width: 220px; }
 .qbar .dchip[data-tone="filter"] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Toolbar tools: on phones the labelled buttons turn icon-only so one row fits. */
+/* Toolbar tools: on tablets/phones the labelled buttons turn icon-only so one row fits. */
 @media (max-width: 1180px) {
-  .qbar .qbar-tools > .btn { width: 44px; min-width: 44px; height: 44px; padding: 0; justify-content: center; flex: 0 0 auto; }
+  .qbar .qbar-tools > .btn { width: var(--dchip-h, 40px); min-width: var(--dchip-h, 40px); height: var(--dchip-h, 40px); padding: 0; justify-content: center; flex: 0 0 auto; }
   .qbar .qbar-tools > .btn > span, .qbar .qbar-tools > .btn > .lbl { display: none; }
   .qbar .qbar-tools { gap: 6px; }
   .qbar .qbar-tools > .badge { display: none; }

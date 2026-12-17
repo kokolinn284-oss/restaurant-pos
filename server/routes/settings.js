@@ -2,7 +2,7 @@ import { Router } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { db, DB_PATH, DATA_DIR, getSettings, setSettings, tableStatus, hashPin } from '../db.js';
+import { db, DB_PATH, DATA_DIR, getSettings, setSettings, tableStatus, hashPin, verifyPin } from '../db.js';
 import { ymdLocal, getStations, getUnits, resolveStation, readSettingsList, saveSettingsList } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { buildReceiptText, buildKitchenText, runPrinter } from '../services/printer.js';
@@ -13,15 +13,34 @@ export const settingsRouter = Router();
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
+const ALLOWED_UPLOAD_EXT = new Set(['png', 'jpg', 'jpeg', 'webp']);
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+function matchesImageMagic(buf, ext) {
+  if (buf.length < 12) return false;
+  if (ext === 'png') return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  if (ext === 'jpg') return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (ext === 'webp') return buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP';
+  return false;
+}
+
 settingsRouter.post('/api/upload', (req, res) => {
-  const { data, filename } = req.body || {};
+  const { data } = req.body || {};
   if (!data) return res.status(400).json({ error: 'ပုံဒေတာ မပါရှိပါ' });
-  const match = String(data).match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+  const match = String(data).match(/^data:image\/([a-zA-Z0-9]+);base64,([A-Za-z0-9+/=\r\n]+)$/);
   if (!match) return res.status(400).json({ error: 'မှားယွင်းသော ပုံဖော်မတ် ဖြစ်နေပါသည်' });
   let ext = match[1].toLowerCase();
+  if (!ALLOWED_UPLOAD_EXT.has(ext)) {
+    return res.status(400).json({ error: 'PNG, JPG, WebP ပုံများကိုသာ တင်နိုင်ပါသည်' });
+  }
   if (ext === 'jpeg') ext = 'jpg';
-  else if (ext.includes('svg')) ext = 'svg';
   const buf = Buffer.from(match[2], 'base64');
+  if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
+    return res.status(400).json({ error: 'ပုံအရွယ်အစား 5MB ထက် မကျော်ရပါ' });
+  }
+  if (!matchesImageMagic(buf, ext)) {
+    return res.status(400).json({ error: 'ပုံဖိုင် အစစ်အမှန် မဟုတ်ပါ' });
+  }
   const safeName = `img_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
   fs.writeFileSync(path.join(UPLOADS_DIR, safeName), buf);
   res.json({ url: `/uploads/${safeName}` });
@@ -79,7 +98,7 @@ settingsRouter.get('/api/customers', (req, res) => {
 });
 
 settingsRouter.post('/api/customers', (req, res) => {
-  const { name, phone = '', note = '' } = req.body;
+  const { name, phone = '', note = '' } = req.body || {};
   if (!name) return res.status(400).json({ error: 'အမည် ထည့်ပါ' });
   const r = db.prepare('INSERT INTO customers (name, phone, note) VALUES (?, ?, ?)').run(name, phone, note);
   res.json({ id: r.lastInsertRowid });
@@ -88,7 +107,7 @@ settingsRouter.post('/api/customers', (req, res) => {
 settingsRouter.patch('/api/customers/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM customers WHERE id = ?').get(Number(req.params.id));
   if (!cur) return res.status(404).json({ error: 'မတွေ့ပါ' });
-  const b = req.body;
+  const b = req.body || {};
   db.prepare('UPDATE customers SET name=?, phone=?, points=?, tier=?, note=? WHERE id=?')
     .run(b.name ?? cur.name, b.phone ?? cur.phone, Math.round(Number(b.points ?? cur.points)), b.tier ?? cur.tier, b.note ?? cur.note, cur.id);
   res.json({ ok: true });
@@ -97,20 +116,53 @@ settingsRouter.patch('/api/customers/:id', (req, res) => {
 /* ---------------- staff ---------------- */
 settingsRouter.get('/api/staff', (req, res) => res.json(db.prepare('SELECT id, name, role, active FROM staff ORDER BY id').all()));
 
+const VALID_ROLES = new Set(['owner', 'cashier', 'waiter']);
+// The login keypad accepts exactly 4 digits, so a staff PIN must match that
+// or the account can never be signed into from the POS screen.
+const PIN_RE = /^\d{4}$/;
+const PIN_ERR = 'PIN သည် ဂဏန်း ၄ လုံး ဖြစ်ရပါမည်';
+
+function isDuplicatePin(rawPin, excludeStaffId = null) {
+  const others = excludeStaffId
+    ? db.prepare('SELECT id, pin FROM staff WHERE active = 1 AND id != ?').all(excludeStaffId)
+    : db.prepare('SELECT id, pin FROM staff WHERE active = 1').all();
+  return others.some(s => verifyPin(rawPin, s.pin));
+}
+
 settingsRouter.post('/api/staff', (req, res) => {
-  const { name, pin, role = 'cashier' } = req.body;
-  if (!name || !pin) return res.status(400).json({ error: 'အမည်/PIN ထည့်ပါ' });
-  const r = db.prepare('INSERT INTO staff (name, pin, role) VALUES (?, ?, ?)').run(name, hashPin(String(pin)), role);
+  const { name, pin, role = 'cashier' } = req.body || {};
+  const cleanName = String(name || '').trim();
+  const cleanPin = String(pin || '').trim();
+  if (!cleanName || !cleanPin) return res.status(400).json({ error: 'အမည်/PIN ထည့်ပါ' });
+  if (!VALID_ROLES.has(role)) return res.status(400).json({ error: 'ရာထူး မမှန်ပါ' });
+  if (!PIN_RE.test(cleanPin)) return res.status(400).json({ error: PIN_ERR });
+  if (isDuplicatePin(cleanPin)) {
+    return res.status(409).json({ error: 'ဒီ PIN ကို အခြားဝန်ထမ်း အသုံးပြုနေပါသည်' });
+  }
+  const r = db.prepare('INSERT INTO staff (name, pin, role) VALUES (?, ?, ?)').run(cleanName, hashPin(cleanPin), role);
   res.json({ id: r.lastInsertRowid });
 });
 
 settingsRouter.patch('/api/staff/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM staff WHERE id = ?').get(Number(req.params.id));
   if (!cur) return res.status(404).json({ error: 'မတွေ့ပါ' });
-  const b = req.body;
+  const b = req.body || {};
+  const nextRole = b.role ?? cur.role;
+  if (!VALID_ROLES.has(nextRole)) return res.status(400).json({ error: 'ရာထူး မမှန်ပါ' });
+  const pinChanged = b.pin != null && String(b.pin).trim() !== '';
+  const cleanPin = pinChanged ? String(b.pin).trim() : '';
+  if (pinChanged && !PIN_RE.test(cleanPin)) return res.status(400).json({ error: PIN_ERR });
+  if (pinChanged && isDuplicatePin(cleanPin, cur.id)) {
+    return res.status(409).json({ error: 'ဒီ PIN ကို အခြားဝန်ထမ်း အသုံးပြုနေပါသည်' });
+  }
+  const nextActive = (b.active ?? cur.active) ? 1 : 0;
   db.prepare('UPDATE staff SET name=?, pin=?, role=?, active=? WHERE id=?')
-    .run(b.name ?? cur.name, b.pin != null && b.pin !== '' ? hashPin(String(b.pin)) : cur.pin,
-      b.role ?? cur.role, (b.active ?? cur.active) ? 1 : 0, cur.id);
+    .run(b.name != null ? String(b.name).trim() || cur.name : cur.name,
+      pinChanged ? hashPin(cleanPin) : cur.pin,
+      nextRole, nextActive, cur.id);
+  if (pinChanged || !nextActive) {
+    db.prepare('DELETE FROM sessions WHERE staff_id = ?').run(cur.id);
+  }
   res.json({ ok: true });
 });
 

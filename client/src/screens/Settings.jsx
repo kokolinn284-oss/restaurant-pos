@@ -64,6 +64,7 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
     try {
       if (!staffEdit.name) return showToast(t('အမည် ထည့်ပါ'));
       if (!staffEdit.id && !staffEdit.pin) return showToast(t('PIN ထည့်ပါ'));
+      if (staffEdit.pin && !/^\d{4}$/.test(String(staffEdit.pin))) return showToast(t('PIN သည် ဂဏန်း ၄ လုံး ဖြစ်ရပါမည်'));
       const payload = { name: staffEdit.name, role: staffEdit.role, active: staffEdit.active ? 1 : 0 };
       if (staffEdit.pin) payload.pin = String(staffEdit.pin);
       if (staffEdit.id) await api(`/staff/${staffEdit.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -271,7 +272,8 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
         </>}>
           <Field label={t('အမည်')}><input value={staffEdit.name} onChange={e => setStaffEdit({ ...staffEdit, name: e.target.value })} /></Field>
           <Field label={t('PIN (၄ လုံး)')} hint={staffEdit.id ? t('မပြောင်းလိုလျှင် ဗလာထားပါ') : ''}>
-            <input type="password" value={staffEdit.pin ?? ''} maxLength={6} onChange={e => setStaffEdit({ ...staffEdit, pin: e.target.value })} />
+            <input type="password" inputMode="numeric" autoComplete="off" value={staffEdit.pin ?? ''} maxLength={4}
+              onChange={e => setStaffEdit({ ...staffEdit, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
           </Field>
           <Field label={t('ရာထူး')}>
             <select value={staffEdit.role} onChange={e => setStaffEdit({ ...staffEdit, role: e.target.value })}>
