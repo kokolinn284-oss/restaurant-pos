@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Modal, Field, Empty } from './ui.jsx';
+import { Modal, Field, Empty, useMediaQuery } from './ui.jsx';
 
 const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
 
@@ -13,6 +13,9 @@ export default function StockCountModal({ onClose, onDone, showToast }) {
   const [search, setSearch] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  /* A four column ledger cannot fit a phone, and the counted figure would sit off
+     screen — under the counting width the sheet becomes a row-per-item list. */
+  const narrow = useMediaQuery('(max-width: 560px)');
 
   useEffect(() => {
     let alive = true;
@@ -24,13 +27,14 @@ export default function StockCountModal({ onClose, onDone, showToast }) {
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return q ? (rows || []).filter((r) => r.name.toLowerCase().includes(q)) : rows || [];
+    return q ? (rows || []).filter((r) => (r.name || '').toLowerCase().includes(q)) : rows || [];
   }, [rows, search]);
 
   const touched = (rows || []).filter((r) => r.counted !== '');
   const diffOf = (r) =>
     r.counted === '' ? 0 : Math.round((Number(r.counted) - r.system_qty) * 1000) / 1000;
   const diffValue = touched.reduce((s, r) => s + diffOf(r) * (Number(r.unit_cost) || 0), 0);
+  const setCounted = (id, v) => setRows((prev) => prev.map((x) => (x.item_id === id ? { ...x, counted: v } : x)));
 
   const submit = async () => {
     if (!touched.length) return showToast(t('အနည်းဆုံး ပစ္စည်း တစ်မျိုး ချိန်ညှိပါ'));
@@ -82,6 +86,35 @@ export default function StockCountModal({ onClose, onDone, showToast }) {
         <Empty text={t('ချိန်ညှိမည့် စာရင်း ရယူနေသည်…')} />
       ) : visible.length === 0 ? (
         <Empty text={t('ပစ္စည်း မတွေ့ပါ')} />
+      ) : narrow ? (
+        <div className="sc-list">
+          {visible.map((r) => {
+            const diff = diffOf(r);
+            return (
+              <div className="sc-row" key={r.item_id}>
+                <div className="sc-name">
+                  <strong>{r.name}</strong>
+                  <small className="muted"> ({r.unit})</small>
+                </div>
+                <div className="sc-ctrl">
+                  <span className="sc-sys">{t('စနစ် လက်ကျန်')} {fmtQty(r.system_qty)}</span>
+                  <input
+                    className="sc-input"
+                    type="number"
+                    step="0.001"
+                    inputMode="decimal"
+                    value={r.counted}
+                    placeholder={fmtQty(r.system_qty)}
+                    onChange={(e) => setCounted(r.item_id, e.target.value)}
+                  />
+                  <span className={`sc-diff ${diff < 0 ? 'neg' : diff > 0 ? 'pos' : ''}`}>
+                    {r.counted === '' ? '—' : `${diff > 0 ? '+' : ''}${fmtQty(diff)}`}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
           <table className="table">
@@ -110,10 +143,7 @@ export default function StockCountModal({ onClose, onDone, showToast }) {
                         style={{ width: 110, textAlign: 'right' }}
                         value={r.counted}
                         placeholder={fmtQty(r.system_qty)}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setRows((prev) => prev.map((x) => (x.item_id === r.item_id ? { ...x, counted: v } : x)));
-                        }}
+                        onChange={(e) => setCounted(r.item_id, e.target.value)}
                       />
                     </td>
                     <td className="right" style={{ color: diff === 0 ? 'inherit' : diff < 0 ? '#dc2626' : '#059669' }}>

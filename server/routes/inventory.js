@@ -66,7 +66,7 @@ inventoryRouter.get('/api/inventory', (req, res) => {
 });
 
 inventoryRouter.post('/api/inventory', (req, res) => {
-  const { name, unit, reorder_level, cost } = req.body;
+  const { name, unit, reorder_level, cost } = req.body || {};
   if (!name) return res.status(400).json({ error: 'အမည် ထည့်ပါ' });
   try {
     const id = runTx(() => {

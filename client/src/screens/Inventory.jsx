@@ -159,7 +159,7 @@ export default function Inventory({ reload, showToast, go }) {
   const filteredItems = (inv.items || []).filter((it) => {
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      const matchName = it.name.toLowerCase().includes(q);
+      const matchName = (it.name || '').toLowerCase().includes(q);
       const matchSku = (it.sku || '').toLowerCase().includes(q);
       const matchCat = (it.category || '').toLowerCase().includes(q);
       if (!matchName && !matchSku && !matchCat) return false;
@@ -303,7 +303,7 @@ export default function Inventory({ reload, showToast, go }) {
     ...catRows,
     // ဇယားမရှိသေးဘဲ ပစ္စည်းပေါ်တွင် ရိုက်ထည့်ထားသော စာသားများ (အနည်းဆုံး ပြရန်)
     ...Array.from(new Set((inv.items || []).map((it) => (it.category || '').trim()).filter(Boolean)))
-      .filter((name) => !catRows.some((c) => c.name.toLowerCase() === name.toLowerCase()))
+      .filter((name) => !catRows.some((c) => (c.name || '').toLowerCase() === String(name || '').toLowerCase()))
       .map((name) => ({ id: `legacy-${name}`, name, count: 0 })),
   ];
   const invCategories = catList.map((c) => c.name).sort((a, b) => a.localeCompare(b));

@@ -19,6 +19,23 @@ function nextNo(table, column, prefix) {
 export const nextPoNo = () => nextNo('purchase_orders', 'po_no', 'PO');
 export const nextGrnNo = () => nextNo('goods_receipts', 'grn_no', 'GRN');
 
+/* A discount bigger than the order is a slip of the finger, not a deal. Clamping it
+   to a zero total would hide the mistake from the owner, so it is rejected instead. */
+function poDiscount(discount, subtotal) {
+  const disc = int(discount);
+  if (disc < 0) throw new HttpError(400, 'လျှော့ငွေ အနုတ် မဖြစ်ရပါ');
+  if (disc > subtotal) throw new HttpError(400, 'လျှော့ငွေသည် စုစုပေါင်းထက် မကျော်ရပါ');
+  return disc;
+}
+
+/* A negative cost typed in the hurry of a delivery would quietly become a free
+   line, so it is refused rather than rounded up to zero. */
+function unitCostOf(raw) {
+  const value = Number(raw);
+  if (Number.isFinite(value) && value < 0) throw new HttpError(400, 'ကုန်ရင်း အနုတ် မဖြစ်ရပါ');
+  return Math.max(0, int(raw));
+}
+
 export function getSupplier(id) {
   const s = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(Number(id));
   if (!s) throw new HttpError(404, 'ကုန်သည်ကို မတွေ့ပါ');
@@ -40,12 +57,15 @@ function cleanPoItems(items) {
   for (const raw of items.slice(0, 500)) {
     const itemId = Number(raw?.item_id);
     const qty = roundQty(raw?.qty);
-    if (!Number.isInteger(itemId) || seen.has(itemId)) continue;
+    if (seen.has(itemId)) continue;
+    /* A line for an item that no longer exists must be refused, not forgotten —
+       otherwise the order silently ships short of what was typed. */
+    if (!Number.isInteger(itemId) || itemId <= 0) throw new HttpError(400, 'ပစ္စည်း မတွေ့ပါ');
     if (qty <= 0) throw new HttpError(400, 'အရေအတွက်သည် သုညထက် ကြီးရမည်');
     const item = db.prepare('SELECT id, name, unit, purchase_unit, convert_factor FROM inventory_items WHERE id = ? AND deleted_at IS NULL').get(itemId);
     if (!item) throw new HttpError(400, 'ပစ္စည်း မတွေ့ပါ');
     seen.add(itemId);
-    const unitCost = Math.max(0, int(raw?.unit_cost));
+    const unitCost = unitCostOf(raw?.unit_cost);
     out.push({
       item_id: itemId,
       name: item.name,
@@ -64,9 +84,9 @@ export function createPo({ supplier_id, items, note = '', expected_date = null, 
   const supplier = db.prepare('SELECT id FROM suppliers WHERE id = ?').get(Number(supplier_id));
   if (!supplier) throw new HttpError(400, 'ကုန်သည် ရွေးပါ');
   const lines = cleanPoItems(items);
-  const subtotal = lines.reduce((s, l) => s + l.qty * l.unit_cost, 0);
-  const disc = Math.max(0, int(discount));
-  const total = Math.max(0, int(subtotal) - disc);
+  const subtotal = int(lines.reduce((s, l) => s + l.qty * l.unit_cost, 0));
+  const disc = poDiscount(discount, subtotal);
+  const total = subtotal - disc;
   const poNo = nextPoNo();
 
   db.exec('BEGIN');
@@ -74,7 +94,7 @@ export function createPo({ supplier_id, items, note = '', expected_date = null, 
     const head = db.prepare(`
       INSERT INTO purchase_orders (po_no, supplier_id, status, expected_date, subtotal, discount, total, note, created_by)
       VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?)
-    `).run(poNo, Number(supplier_id), expected_date || null, int(subtotal), disc, total, String(note || '').slice(0, 300), staffId ?? null);
+    `).run(poNo, Number(supplier_id), expected_date || null, subtotal, disc, total, String(note || '').slice(0, 300), staffId ?? null);
     const poId = Number(head.lastInsertRowid);
     const ins = db.prepare('INSERT INTO po_items (po_id, item_id, qty, unit, unit_cost, note) VALUES (?, ?, ?, ?, ?, ?)');
     for (const l of lines) ins.run(poId, l.item_id, l.qty, l.unit, l.unit_cost, l.note);
@@ -110,9 +130,15 @@ export function updatePo(id, { items, note, expected_date, discount } = {}, { dr
       const ins = db.prepare('INSERT INTO po_items (po_id, item_id, qty, unit, unit_cost, note) VALUES (?, ?, ?, ?, ?, ?)');
       for (const l of lines) ins.run(po.id, l.item_id, l.qty, l.unit, l.unit_cost, l.note);
       const subtotal = int(lines.reduce((s, l) => s + l.qty * l.unit_cost, 0));
-      const disc = discount === undefined ? po.discount : Math.max(0, int(discount));
+      /* A discount kept from before can outgrow a shrunken order — say so instead
+         of writing a total of zero. */
+      const disc = poDiscount(discount === undefined ? po.discount : discount, subtotal);
       db.prepare('UPDATE purchase_orders SET subtotal = ?, discount = ?, total = ? WHERE id = ?')
-        .run(subtotal, disc, Math.max(0, subtotal - disc), po.id);
+        .run(subtotal, disc, subtotal - disc, po.id);
+    } else if (discount !== undefined) {
+      const disc = poDiscount(discount, int(po.subtotal));
+      db.prepare('UPDATE purchase_orders SET discount = ?, total = ? WHERE id = ?')
+        .run(disc, int(po.subtotal) - disc, po.id);
     }
     if (note !== undefined) db.prepare('UPDATE purchase_orders SET note = ? WHERE id = ?').run(String(note).slice(0, 300), po.id);
     if (expected_date !== undefined) db.prepare('UPDATE purchase_orders SET expected_date = ? WHERE id = ?').run(expected_date || null, po.id);
@@ -200,9 +226,11 @@ export function postGrn({
   const lines = [];
   for (const raw of items.slice(0, 500)) {
     const qty = roundQty(raw?.qty);
+    /* A minus sign among otherwise good lines must not drop that line in silence. */
+    if (qty < 0) throw new HttpError(400, 'အရေအတွက် အနုတ် မဖြစ်ရပါ');
     if (qty <= 0) continue;
     let itemId = Number(raw?.item_id);
-    let unitCost = Math.max(0, int(raw?.unit_cost));
+    let unitCost = unitCostOf(raw?.unit_cost);
     let unit = String(raw?.unit || '');
     let factor = 1;
     let poItemId = null;
@@ -215,8 +243,9 @@ export function postGrn({
       unitCost = raw?.unit_cost === undefined ? poLine.unit_cost : unitCost;
       factor = num(poLine.convert_factor) || 1;
     } else {
+      if (!Number.isInteger(itemId) || itemId <= 0) throw new HttpError(400, 'ပစ္စည်း မတွေ့ပါ');
       const item = db.prepare('SELECT id, unit, purchase_unit, convert_factor FROM inventory_items WHERE id = ? AND deleted_at IS NULL').get(itemId);
-      if (!item) continue;
+      if (!item) throw new HttpError(400, 'ပစ္စည်း မတွေ့ပါ');
       unit = unit || item.purchase_unit || item.unit;
       factor = num(item.convert_factor) || 1;
     }
