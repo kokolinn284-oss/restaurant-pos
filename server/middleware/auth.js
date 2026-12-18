@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { db } from '../db.js';
+import { canRoleAccess } from '../services/permissions.js';
 
 export const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 export const bearer = (req) => {
@@ -57,13 +58,7 @@ export const CASHIER_DENY = [
   ['DELETE', /^\/(items|categories|tables|promotions|expenses|inventory|product-categories|product-units)(\/|$)/]
 ];
 export function canAccess(role, method, reqPath) {
-  if (role === 'owner') return true;
-  const rules = role === 'waiter' ? WAITER_DENY : CASHIER_DENY;
-  for (const [methods, re] of rules) {
-    if (!re.test(reqPath)) continue;
-    if (methods === '*' || methods.split('|').includes(method)) return false;
-  }
-  return true;
+  return canRoleAccess(role, method, reqPath);
 }
 
 export const PUBLIC_API = new Set(['/health', '/auth/login', '/shop', '/catalog/events', '/catalog/menu', '/catalog/tables', '/catalog/order', '/catalog/orders']);

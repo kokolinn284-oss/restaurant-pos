@@ -29,6 +29,7 @@ const AlcoholReport = lazy(() => import('./screens/AlcoholReport.jsx'));
 const SettingsShop = lazy(() => import('./screens/SettingsShop.jsx'));
 const SettingsTables = lazy(() => import('./screens/SettingsTables.jsx'));
 const SettingsStaff = lazy(() => import('./screens/SettingsStaff.jsx'));
+const SettingsRoles = lazy(() => import('./screens/SettingsRoles.jsx'));
 const SettingsPrinter = lazy(() => import('./screens/SettingsPrinter.jsx'));
 const ProductCategories = lazy(() => import('./screens/ProductCategories.jsx'));
 const ProductUnits = lazy(() => import('./screens/ProductUnits.jsx'));
@@ -44,8 +45,8 @@ import CalculatorModal from './components/CalculatorModal.jsx';
 import { Icon, ThemeToggle, LangToggle, Modal, Field, Empty, ConfirmDialog } from './components/ui.jsx';
 import { MenuSheet } from './components/MenuSheet.jsx';
 import {
-  NAV, SETTINGS_LINKS, MOBILE_NAV, ROLE_KEY, ROLE_NAV,
-  navFor, groupsFor, findNav, isActive, isSettingsKey, dedupeFirst
+  NAV, SETTINGS_LINKS, MOBILE_NAV, ROLE_KEY,
+  navFor, groupsFor, findNav, isActive, isSettingsKey, dedupeFirst, keyAllowed
 } from './nav.js';
 import {
   getDrafts, subscribeDrafts, pendingCount, syncDrafts, cacheBootstrap, getCachedBootstrap, removeDraft
@@ -67,6 +68,13 @@ export default function App() {
   const [navOpen, setNavOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('pos_nav_groups') || 'null');
+      if (saved && typeof saved === 'object') return saved;
+    } catch {}
+    return { work: true, menu_cust: true, stock: false, books: false, system: true };
+  });
   const [sideCollapsed, setSideCollapsed] = useState(() => localStorage.getItem('pos_side_collapsed') === '1');
   const [userOpen, setUserOpen] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
@@ -290,9 +298,9 @@ export default function App() {
 
   useEffect(() => {
     if (!staff) return;
-    const allowed = ROLE_NAV[staff.role] || ROLE_NAV.cashier;
-    if (view !== 'order' && !allowed.includes(view)) setView('tables');
-  }, [staff, view]);
+    const perms = data?.role_permissions || null;
+    if (view !== 'order' && !keyAllowed(staff.role, perms, view)) setView('tables');
+  }, [staff, view, data]);
 
   const [route, setRoute] = useState(() => {
     const h = window.location.hash || '';
@@ -345,8 +353,14 @@ export default function App() {
   });
 
   const settings = data?.settings || {};
-  const navItems = navFor(staff.role);
-  const navGroups = groupsFor(staff.role);
+  const rolePermissions = data?.role_permissions || null;
+  const navItems = navFor(staff.role, rolePermissions);
+  const navGroups = groupsFor(staff.role, rolePermissions);
+  const toggleGroup = (gKey) => setOpenGroups((prev) => {
+    const next = { ...prev, [gKey]: !prev[gKey] };
+    try { localStorage.setItem('pos_nav_groups', JSON.stringify(next)); } catch {}
+    return next;
+  });
   const shopName = isEn ? (settings.shop_name_en || 'Si Daw Gyi Restaurant') : (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်');
   const shopSub = isEn ? (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်') : (settings.shop_name_en || 'Si Daw Gyi Restaurant');
   const pageNav = view === 'order' ? NAV[0] : (findNav(view) || NAV[0]);
@@ -419,6 +433,7 @@ export default function App() {
       case 'settings': return <SettingsShop data={data} reload={reload} showToast={showToast} onLogout={logout} />;
       case 'settings-tables': return <SettingsTables data={data} reload={reload} showToast={showToast} onLogout={logout} />;
       case 'settings-staff': return <SettingsStaff data={data} reload={reload} showToast={showToast} onLogout={logout} />;
+      case 'settings-roles': return <SettingsRoles data={data} reload={reload} showToast={showToast} />;
       case 'settings-printer': return <SettingsPrinter data={data} reload={reload} showToast={showToast} onLogout={logout} />;
       default:
         return <Tables data={data} openOrder={openOrder} reload={reload} showToast={showToast} staff={staff}
@@ -452,10 +467,20 @@ export default function App() {
         </div>
 
         <nav id="sidebar-nav" ref={navRef}>
-          {navGroups.map((g, i) => (
+          {navGroups.map((g, i) => {
+            const groupHasActive = g.items.some((n) => isActive(view, n.key, inSettings));
+            const isGroupOpen = sideCollapsed || g.key === 'work' || g.key === 'system' || groupHasActive || openGroups[g.key] !== false;
+            return (
             <div className={`nav-group ${g.key} ${i === navGroups.length - 1 ? 'nav-group-last' : ''} ${g.key === 'system' && settingsOpen ? 'is-open' : ''}`} key={g.key}>
-              <div className="nav-cap">{t(g.title)}</div>
-              {g.items.map(n => (
+              {g.key === 'work' || g.key === 'system' ? (
+                <div className="nav-cap">{t(g.title)}</div>
+              ) : (
+                <button type="button" className="nav-cap-btn" aria-expanded={isGroupOpen} onClick={() => toggleGroup(g.key)}>
+                  <span>{t(g.title)}</span>
+                  <span className="nav-cap-chev" aria-hidden="true"><Icon name="chevronRight" size={12} /></span>
+                </button>
+              )}
+              {isGroupOpen && g.items.map(n => (
                 <React.Fragment key={n.key}>
                   <button data-nav={n.key}
                     className={`nav-btn ${isActive(view, n.key, inSettings) ? 'active' : ''}`}
@@ -475,7 +500,7 @@ export default function App() {
                   </button>
                   {n.key === 'settings' && settingsOpen && (
                     <div className="nav-sub">
-                      {SETTINGS_LINKS.map(s => (
+                      {SETTINGS_LINKS.filter(s => keyAllowed(staff.role, rolePermissions, s.key)).map(s => (
                         <button key={s.key} data-nav={s.key}
                           className={`nav-sub-btn ${view === s.key ? 'active' : ''}`}
                           onClick={() => goto(s.key)} title={t(s.label)}>
@@ -488,7 +513,8 @@ export default function App() {
                 </React.Fragment>
               ))}
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="sidebar-foot">
@@ -646,7 +672,7 @@ export default function App() {
 
       {menuOpen && (
         <MenuSheet
-          items={dedupeFirst([...NAV, ...SETTINGS_LINKS]).filter(n => (ROLE_NAV[staff.role] || ROLE_NAV.cashier).includes(n.key))}
+          items={dedupeFirst([...NAV, ...SETTINGS_LINKS]).filter(n => keyAllowed(staff.role, rolePermissions, n.key))}
           view={view}
           inSettings={inSettings}
           badge={badge}

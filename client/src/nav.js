@@ -19,7 +19,7 @@ export const NAV = [
   { key: 'menu', label: 'မီနူးစာရင်း', short: 'စာရင်း', icon: 'tag', tone: 'emerald' },
   { key: 'menu-categories', label: 'ဟင်းပွဲ အမျိုးအစားများ', short: 'အမျိုးအစား', icon: 'tag', tone: 'violet' },
   { key: 'promotions', label: 'ပရိုမိုးရှင်း', short: 'ပရိုမိုးရှင်း', icon: 'spark', tone: 'emerald' },
-  { key: 'members', label: 'အဖွဲ့ဝင်', short: 'အဖွဲ့ဝင်', icon: 'users', tone: 'cyan' },
+  { key: 'members', label: 'ဖောက်သည်များ', short: 'ဖောက်သည်', icon: 'users', tone: 'cyan' },
   { key: 'credits', label: 'အကြွေး', short: 'အကြွေး', icon: 'wallet', tone: 'rose' },
   // stock & purchasing
   { key: 'inventory', label: 'ဂိုဒေါင်း', short: 'ဂိုဒေါင်း', icon: 'box', tone: 'amber' },
@@ -39,7 +39,7 @@ export const NAV = [
   { key: 'performance', label: 'စွမ်းဆောင်ရည်', short: 'စွမ်း', icon: 'users', tone: 'cyan' },
   { key: 'alcohol', label: 'အရက်/ဘီယာ အစီရင်ခံစာ', short: 'အရက်/ဘီယာ', icon: 'beer', tone: 'amber' },
   { key: 'analytics', label: 'ခွဲခြမ်းစိတ်ဖြာ', short: 'ခွဲခြမ်း', icon: 'chart', tone: 'violet' },
-  { key: 'audit', label: 'မှတ်တမ်း (Audit Log)', short: 'မှတ်တမ်း (Audit Log)', icon: 'shield', tone: 'rose' },
+  { key: 'audit', label: 'လုပ်ဆောင်မှုမှတ်တမ်း', short: 'မှတ်တမ်း', icon: 'shield', tone: 'rose' },
   // settings (flyout parent; SETTINGS_LINKS[0] is shop info)
   { key: 'settings', label: 'ဆက်တင်', short: 'ဆက်တင်', icon: 'gear', tone: 'slate' }
 ];
@@ -48,6 +48,7 @@ export const SETTINGS_LINKS = [
   { key: 'settings', label: 'ဆိုင် အချက်အလက်', short: 'ဆိုင်', icon: 'gear', tone: 'slate' },
   { key: 'settings-tables', label: 'စားပွဲများ', short: 'စားပွဲ', icon: 'table', tone: 'sky' },
   { key: 'settings-staff', label: 'ဝန်ထမ်း', short: 'ဝန်ထမ်း', icon: 'users', tone: 'cyan' },
+  { key: 'settings-roles', label: 'ရာထူး ခွင့်ပြုချက်များ', short: 'ခွင့်ပြုချက်', icon: 'shield', tone: 'violet' },
   { key: 'settings-printer', label: 'ပရင့်တာ', short: 'ပရင့်တာ', icon: 'print', tone: 'indigo' },
   { key: 'product-categories', label: 'ကုန်ပစ္စည်း အမျိုးအစားများ', short: 'ပစ္စည်းအမျိုးအစား', icon: 'tag', tone: 'amber' },
   { key: 'product-units', label: 'ကုန်ပစ္စည်း ယူနစ်များ', short: 'ပစ္စည်းယူနစ်', icon: 'list', tone: 'sky' },
@@ -57,18 +58,61 @@ export const SETTINGS_LINKS = [
 
 export const SETTINGS_KEYS = new Set(SETTINGS_LINKS.map(s => s.key));
 
+// Maps each screen key to its permission module in server/services/permissions.js
+export const NAV_TO_MODULE = {
+  tables: 'tables',
+  order: 'tables',
+  dashboard: 'tables',
+  catalog: 'tables',
+  kitchen: 'kitchen',
+  menu: 'menu',
+  'menu-categories': 'menu',
+  promotions: 'menu',
+  members: 'members',
+  credits: 'credits',
+  inventory: 'inventory',
+  'stock-moves': 'inventory',
+  reorder: 'inventory',
+  expiring: 'inventory',
+  purchasing: 'purchasing',
+  'purchase-history': 'purchasing',
+  suppliers: 'suppliers',
+  sales: 'sales',
+  shifts: 'shifts',
+  expenses: 'expenses',
+  reports: 'reports',
+  alcohol: 'reports',
+  compare: 'analytics',
+  costs: 'analytics',
+  performance: 'analytics',
+  analytics: 'analytics',
+  audit: 'audit',
+  settings: 'settings',
+  'settings-tables': 'settings',
+  'settings-staff': 'settings',
+  'settings-roles': 'settings',
+  'settings-printer': 'settings',
+  'product-categories': 'settings',
+  'product-units': 'settings',
+  expensecats: 'settings',
+  payments: 'settings'
+};
+
 // mobile bar = the few things a shop touches every day; everything else
 // (reports, inventory, purchasing…) stays inside the menu sheet
 export const MOBILE_NAV = {
   owner: ['tables', 'kitchen', 'sales', 'expenses'],
-  cashier: ['tables', 'kitchen', 'sales', 'menu'],
+  cashier: ['tables', 'kitchen', 'sales', 'expenses'],
   waiter: ['tables', 'kitchen']
 };
 export const ROLE_KEY = { owner: 'ပိုင်ရှင်', cashier: 'ကောင်တာ', waiter: 'စားပွဲထိုး' };
 
+// Safe defaults: reports, compare, costs, performance, alcohol, analytics, audit & settings are Owner-only
+const OWNER_DEFAULT_ONLY = new Set(['reports', 'compare', 'costs', 'performance', 'alcohol', 'analytics', 'audit', 'settings']);
+
 export const ROLE_NAV = {
   owner: [...new Set([...NAV.map(n => n.key), ...SETTINGS_LINKS.map(n => n.key)])],
-  cashier: NAV.map(n => n.key).filter(k => k !== 'settings' && k !== 'audit'),
+  cashier: NAV.map(n => n.key).filter(k => !OWNER_DEFAULT_ONLY.has(k)),
   waiter: ['tables', 'kitchen']
 };
 
@@ -100,9 +144,27 @@ export function isActive(view, key, inSettings = false) {
   return view === key;
 }
 
-export function navFor(role) {
-  const allowed = ROLE_NAV[role] || ROLE_NAV.cashier;
-  return NAV.filter(n => allowed.includes(n.key));
+// Screens backed by never-delegatable endpoints (server/services/permissions.js → STRICT_OWNER_ONLY)
+export const OWNER_ONLY_KEYS = new Set(['settings-roles', 'settings-staff']);
+
+// A screen key is reachable when the role owns it statically or the module view is granted.
+export function keyAllowed(role, rolePermissions, key) {
+  if (role === 'owner') return true;
+  if (OWNER_ONLY_KEYS.has(key)) return false;
+  const matrix = rolePermissions?.[role];
+  if (!matrix) return (ROLE_NAV[role] || ROLE_NAV.cashier).includes(key);
+  const mod = NAV_TO_MODULE[key];
+  if (!mod) return false;
+  // Waiter shouldn't get dashboard/catalog clutter unless sales or reports is also granted
+  if (role === 'waiter' && (key === 'dashboard' || key === 'catalog')) {
+    return Boolean(matrix.sales?.view || matrix.reports?.view);
+  }
+  return Boolean(matrix[mod]?.view);
+}
+
+export function navFor(role, rolePermissions = null) {
+  if (role === 'owner') return NAV;
+  return NAV.filter(n => keyAllowed(role, rolePermissions, n.key));
 }
 
 export function groupItems(items, { expandSystem = false } = {}) {
@@ -117,6 +179,6 @@ export function groupItems(items, { expandSystem = false } = {}) {
     .filter(g => g.items.length);
 }
 
-export function groupsFor(role) {
-  return groupItems(navFor(role));
+export function groupsFor(role, rolePermissions = null) {
+  return groupItems(navFor(role, rolePermissions));
 }

@@ -6,7 +6,7 @@ const PINS = { owner: '1234', cashier: '1111', waiter: '2222' };
 const NEW_KEYS = [
   'stock-moves', 'reorder', 'expiring', 'shifts', 'credits', 'promotions', 'menu-categories',
   'purchase-history', 'alcohol', 'product-categories', 'product-units',
-  'settings-tables', 'settings-staff', 'settings-printer'
+  'settings-tables', 'settings-staff', 'settings-printer', 'settings-roles'
 ];
 const OWNER_KEYS = [
   'tables', 'dashboard', 'kitchen', 'catalog',
@@ -15,8 +15,12 @@ const OWNER_KEYS = [
   'sales', 'shifts', 'expenses', 'reports', 'compare', 'costs', 'performance', 'alcohol', 'analytics', 'audit',
   'settings'
 ];
-const CASHIER_KEYS = OWNER_KEYS.filter(k => k !== 'settings' && k !== 'audit');
+// Dynamic Role Permissions: these modules are owner-only until granted on the Role Permissions screen
+const OWNER_ONLY_KEYS = ['reports', 'compare', 'costs', 'performance', 'alcohol', 'analytics', 'audit', 'settings'];
+const CASHIER_KEYS = OWNER_KEYS.filter(k => !OWNER_ONLY_KEYS.includes(k));
 const WAITER_KEYS = ['tables', 'kitchen'];
+const SETTINGS_EXTRA = ['settings-tables', 'settings-staff', 'settings-roles', 'settings-printer',
+  'expensecats', 'payments', 'product-categories', 'product-units'];
 const viewports = [
   { name: 'desktop', width: 1280, height: 800 },
   { name: 'tablet', width: 768, height: 1024 },
@@ -75,6 +79,8 @@ async function newPage({ width, height, role = 'owner', lang = 'my', theme = 'li
     localStorage.setItem('pos_auth', JSON.stringify(auth));
     localStorage.setItem('pos_lang', lang);
     localStorage.setItem('pos_theme', theme);
+    // sidebar groups are collapsible now — keep every group open so the sweep can reach each page
+    localStorage.setItem('pos_nav_groups', JSON.stringify({ work: true, menu_cust: true, stock: true, books: true, system: true }));
   }, { auth, lang, theme });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
@@ -151,7 +157,7 @@ async function snapshot(page) {
     const info = await page.evaluate(() => ({
       keys: [...document.querySelectorAll('.sidebar .nav-btn[data-nav]')].map(b => b.dataset.nav),
       groups: [...document.querySelectorAll('.sidebar .nav-group')].map(g => ({
-        cap: (g.querySelector('.nav-cap')?.textContent || '').trim(),
+        cap: (g.querySelector('.nav-cap')?.textContent || g.querySelector('.nav-cap-btn')?.textContent || '').trim(),
         n: g.querySelectorAll('.nav-btn[data-nav]').length
       }))
     }));
@@ -166,7 +172,8 @@ async function snapshot(page) {
         info.groups.map(g => g.cap).join(','));
     }
     if (role === 'cashier') {
-      note('cashier has no settings/audit', !info.keys.includes('settings') && !info.keys.includes('audit'), info.keys.join(','));
+      const leaked = info.keys.filter(k => OWNER_ONLY_KEYS.includes(k));
+      note('cashier hides every owner-only module by default', leaked.length === 0, leaked.join(','));
     }
     note(`console clean (${role} structure)`, errs.length === 0, errs.slice(0, 2).join(' ; '));
     // mobile tiles for this role
@@ -176,7 +183,7 @@ async function snapshot(page) {
     await page.waitForSelector('.ms-tile[data-ms]');
     const tiles = await page.evaluate(() => [...document.querySelectorAll('.ms-tile[data-ms]')].map(b => b.dataset.ms));
     const missing = expected[role].filter(k => !tiles.includes(k));
-    const extra = tiles.filter(k => !expected[role].includes(k) && !['settings-tables', 'settings-staff', 'settings-printer', 'expensecats', 'payments', 'product-categories', 'product-units'].includes(k));
+    const extra = tiles.filter(k => !expected[role].includes(k) && !SETTINGS_EXTRA.includes(k));
     note(`${role} mobile sheet tiles cover role nav`, missing.length === 0 && (role === 'waiter' ? tiles.length === 2 : extra.length === 0),
       `tiles=${tiles.length} missing=${missing.join(',')} extra=${extra.join(',')}`);
     await ctx.close();
@@ -391,11 +398,12 @@ for (const vp of viewports) {
     JSON.stringify({ bars: alcInfo.bars, stats: alcInfo.stats }));
 
   const settingsPages = {};
-  for (const key of ['settings', 'settings-tables', 'settings-staff', 'settings-printer']) {
+  for (const key of ['settings', 'settings-tables', 'settings-staff', 'settings-roles', 'settings-printer']) {
     await gotoKey(page, key, 1280);
     settingsPages[key] = await page.evaluate(() => ({
       hero: !!document.querySelector('main .shop-hero'),
       printerHelp: !!document.querySelector('main .printer-help'),
+      permToggles: document.querySelectorAll('main .perm-toggle').length,
       text: document.querySelector('main')?.innerText || ''
     }));
   }
@@ -404,8 +412,9 @@ for (const vp of viewports) {
     !settingsPages.settings.text.includes('စားပွဲ စီမံ') && !settingsPages.settings.text.includes('ဝန်ထမ်း စီမံ') &&
     !settingsPages['settings-tables'].hero && settingsPages['settings-tables'].text.includes('စားပွဲ စီမံ') &&
     !settingsPages['settings-staff'].hero && settingsPages['settings-staff'].text.includes('ဝန်ထမ်း စီမံ') &&
-    !settingsPages['settings-printer'].hero && settingsPages['settings-printer'].printerHelp,
-    JSON.stringify(Object.fromEntries(Object.entries(settingsPages).map(([k, v]) => [k, { hero: v.hero, printerHelp: v.printerHelp }]))));
+    !settingsPages['settings-printer'].hero && settingsPages['settings-printer'].printerHelp &&
+    !settingsPages['settings-roles'].hero && settingsPages['settings-roles'].permToggles === 60,
+    JSON.stringify(Object.fromEntries(Object.entries(settingsPages).map(([k, v]) => [k, { hero: v.hero, printerHelp: v.printerHelp, t: v.permToggles }]))));
 
   note('console clean (removals/sanity)', errs.length === 0, errs.slice(0, 2).join(' ; '));
   await ctx.close();

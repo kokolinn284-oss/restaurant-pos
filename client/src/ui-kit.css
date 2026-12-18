@@ -1,0 +1,368 @@
+/* ============================================================
+   Unified UI Kit — Full-Width Borderless · Mobile 2px Full-Bleed
+   Standardized Breakpoints:
+     Phone   <= 720px
+     Tablet   721px – 1024px
+     Desktop >= 1025px
+   Loaded LAST in main.jsx so tokens & layout stay consistent everywhere.
+   ============================================================ */
+
+:root {
+  --kit-add: #10b981;
+  --kit-add-dark: #059669;
+  --kit-edit: #2563eb;
+  --kit-edit-soft: color-mix(in srgb, #2563eb 12%, transparent);
+  --kit-warn: #d97706;
+  --kit-warn-soft: color-mix(in srgb, #d97706 14%, transparent);
+  --kit-export: #0d9488;
+  --kit-export-soft: color-mix(in srgb, #0d9488 12%, transparent);
+  --kit-danger: #e11d48;
+  --kit-danger-soft: color-mix(in srgb, #e11d48 12%, transparent);
+  --kit-ctrl-h: 40px;
+  --kit-ctrl-r: 11px;
+  --kit-card-r: 14px;
+  --kit-hairline: color-mix(in srgb, var(--line) 72%, transparent);
+}
+
+/* ---------------- 1. Full-Width, Clean, Borderless Shell ---------------- */
+.content {
+  width: 100%;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 12px 16px 36px;
+  min-width: 0;
+}
+
+.panel,
+.cmp-panel {
+  border: 1px solid var(--kit-hairline);
+  box-shadow: none;
+  border-radius: var(--kit-card-r);
+}
+
+/* Guarantee every table scrolls inside its own wrapper, never breaking page width */
+.table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Myanmar-safe line-height so tall diacritics never clip inside selects/inputs */
+input, select, textarea, .btn, .dchip {
+  line-height: 1.45;
+}
+select {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+/* ---------------- 2. Semantic Button Palette (Consistent Across All Screens) ---------------- */
+.btn.btn-add,
+.qbar-add .btn {
+  background: linear-gradient(180deg, var(--kit-add), var(--kit-add-dark));
+  color: #fff;
+  border: 1px solid color-mix(in srgb, var(--kit-add-dark) 75%, #000);
+  box-shadow: 0 1px 0 var(--kit-add-dark);
+}
+.btn.btn-edit {
+  background: var(--kit-edit-soft);
+  color: var(--kit-edit);
+  border: 1px solid color-mix(in srgb, var(--kit-edit) 35%, transparent);
+}
+.btn.btn-edit:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--kit-edit) 18%, transparent);
+}
+.btn.btn-warn {
+  background: var(--kit-warn-soft);
+  color: var(--kit-warn);
+  border: 1px solid color-mix(in srgb, var(--kit-warn) 38%, transparent);
+}
+.btn.btn-export {
+  background: var(--kit-export-soft);
+  color: var(--kit-export);
+  border: 1px solid color-mix(in srgb, var(--kit-export) 38%, transparent);
+}
+.btn.btn-danger,
+.btn.danger {
+  background: var(--kit-danger);
+  color: #fff;
+  border: 1px solid color-mix(in srgb, var(--kit-danger) 75%, #000);
+}
+
+/* Unified toolbar control height & radius on Desktop / Tablet (>= 721px) */
+@media (min-width: 721px) {
+  .data-toolbar.qbar {
+    --dchip-h: var(--kit-ctrl-h);
+    --dchip-r: var(--kit-ctrl-r);
+    gap: 8px;
+  }
+  .data-toolbar .btn,
+  .data-toolbar .dchip,
+  .data-toolbar .search-box,
+  .data-toolbar .icon-btn,
+  .qbar-add .btn,
+  .qbar .qbar-start > .btn,
+  .qbar .qbar-end > .btn,
+  .qbar .qbar-tools > .btn {
+    height: var(--kit-ctrl-h);
+    min-height: var(--kit-ctrl-h);
+    border-radius: var(--kit-ctrl-r);
+  }
+}
+
+/* ---------------- 3. Collapsible Sidebar Groups ---------------- */
+.nav-cap-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 6px 10px 4px;
+  margin: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: color .14s ease, background .14s ease;
+}
+.nav-cap-btn:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface-3) 65%, transparent);
+}
+.nav-cap-chev {
+  display: inline-flex;
+  transition: transform .16s ease;
+  opacity: .75;
+}
+.nav-cap-btn[aria-expanded="true"] .nav-cap-chev {
+  transform: rotate(90deg);
+}
+.app.side-collapsed .nav-cap-btn {
+  display: none;
+}
+
+/* ---------------- 4. Tablet Breakpoint (721px – 1024px) ---------------- */
+@media (min-width: 721px) and (max-width: 1024px) {
+  .content {
+    padding: 8px 8px 88px !important;
+  }
+  .panel,
+  .cmp-panel {
+    padding: 12px;
+  }
+  .topbar {
+    padding: 0 10px;
+    min-height: 54px;
+  }
+}
+
+/* ---------------- 5. Phone Breakpoint (<= 720px) — 2px Full-Bleed ---------------- */
+@media (max-width: 720px) {
+  :root {
+    --page-pad: 2px;
+    --kit-ctrl-h: 42px;
+    --kit-ctrl-r: 10px;
+  }
+  .content {
+    padding: 4px 2px 84px !important;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  .app.in-order .content {
+    padding: 2px 2px 92px !important;
+  }
+  .topbar {
+    padding: 0 6px !important;
+    min-height: 50px !important;
+    gap: 6px !important;
+  }
+  .stack,
+  .cmp-page,
+  .cost-page,
+  .perf-page {
+    gap: 6px !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  /* Clean, borderless full-bleed panels on phones */
+  .panel,
+  .cmp-panel {
+    border-radius: 10px;
+    padding: 10px 8px !important;
+    border: 1px solid var(--kit-hairline);
+    box-shadow: none !important;
+  }
+  .stat-grid,
+  .stats-grid {
+    gap: 6px !important;
+  }
+  .dish-card-grid,
+  .inv-grid,
+  .item-grid {
+    gap: 6px !important;
+  }
+  .data-toolbar.qbar {
+    --dchip-h: 42px;
+    --dchip-r: 10px;
+    padding: 3px 2px 4px;
+    gap: 6px;
+  }
+  .data-toolbar .btn,
+  .data-toolbar .dchip,
+  .data-toolbar .search-box,
+  .data-toolbar .search-toggle,
+  .qbar-add .btn {
+    height: 42px;
+    min-height: 42px;
+    border-radius: 10px;
+  }
+  .modal {
+    border-radius: 14px;
+  }
+}
+
+/* ---------------- 6. Role Permissions Screen (SettingsRoles.jsx) ---------------- */
+.roles-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.roles-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.roles-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .15s ease, background .15s ease;
+}
+.roles-tab small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.roles-tab.on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.roles-owner-note {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.roles-table th.center,
+.roles-table td.center {
+  text-align: center;
+}
+
+/* Switch toggle */
+.perm-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-3);
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.perm-toggle .perm-knob {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+  transition: transform .15s ease;
+}
+.perm-toggle.on .perm-knob {
+  transform: translateX(20px);
+}
+.perm-toggle.on.tone-blue { background: var(--kit-edit); border-color: var(--kit-edit); }
+.perm-toggle.on.tone-emerald { background: var(--kit-add); border-color: var(--kit-add); }
+.perm-toggle.on.tone-amber { background: var(--kit-warn); border-color: var(--kit-warn); }
+.perm-toggle.on.tone-rose { background: var(--kit-danger); border-color: var(--kit-danger); }
+
+.roles-mobile {
+  display: none;
+  gap: 8px;
+}
+.role-mcard {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--kit-hairline);
+  background: var(--surface);
+}
+.role-mcard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.role-mcard-head strong {
+  display: block;
+  font-size: 13.5px;
+}
+.role-mcard-pills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.perm-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.perm-pill.on.tone-blue { background: var(--kit-edit-soft); color: var(--kit-edit); border-color: color-mix(in srgb, var(--kit-edit) 45%, transparent); }
+.perm-pill.on.tone-emerald { background: color-mix(in srgb, var(--kit-add) 14%, transparent); color: var(--kit-add-dark); border-color: color-mix(in srgb, var(--kit-add) 45%, transparent); }
+.perm-pill.on.tone-amber { background: var(--kit-warn-soft); color: var(--kit-warn); border-color: color-mix(in srgb, var(--kit-warn) 45%, transparent); }
+.perm-pill.on.tone-rose { background: var(--kit-danger-soft); color: var(--kit-danger); border-color: color-mix(in srgb, var(--kit-danger) 45%, transparent); }
+
+@media (max-width: 720px) {
+  .roles-desktop { display: none; }
+  .roles-mobile { display: grid; }
+  .roles-tab { flex: 1 1 45%; padding: 8px 10px; }
+  .roles-owner-note { width: 100%; margin-left: 0; }
+  .roles-head-actions { width: 100%; }
+  .roles-head-actions .btn { flex: 1 1 auto; justify-content: center; }
+}

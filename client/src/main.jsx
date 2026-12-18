@@ -5,6 +5,7 @@ import { I18nProvider } from './i18n.jsx';
 import { initTheme } from './theme.js';
 import './styles.css';
 import './datapos.css';
+import './ui-kit.css';
 
 initTheme();
 

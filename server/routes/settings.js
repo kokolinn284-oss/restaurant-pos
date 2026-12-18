@@ -8,6 +8,7 @@ import { broadcast } from '../services/sse.js';
 import { buildReceiptText, buildKitchenText, runPrinter } from '../services/printer.js';
 import { currentShift } from './finance.js';
 import { logAudit } from '../services/audit-trail.js';
+import { PERMISSION_MODULES, DEFAULT_ROLE_PERMISSIONS, getRolePermissions, saveRolePermissions, resetRolePermissions } from '../services/permissions.js';
 
 const ROLE_LABEL = { owner: 'ဆိုင်ရှင်', cashier: 'ကောင်တာ', waiter: 'စားပွဲထိုး' };
 /* Only the owner-facing knobs get named; the rest are counted so the log stays Burmese. */
@@ -109,6 +110,7 @@ settingsRouter.get('/api/bootstrap', (req, res) => {
       GROUP BY COALESCE(m.station, 'kitchen')
     `).all(),
     me: req.staff,
+    role_permissions: getRolePermissions(),
     // stored timestamps are server-local wall time; the client needs this to show shop time
     server_tz_offset_minutes: -new Date().getTimezoneOffset()
   });
@@ -296,7 +298,8 @@ settingsRouter.get('/api/print/test', (req, res) => {
 settingsRouter.get('/api/settings', (req, res) => res.json(getSettings()));
 settingsRouter.patch('/api/settings', (req, res) => {
   const prev = getSettings();
-  const body = req.body || {};
+  const body = { ...(req.body || {}) };
+  delete body.role_permissions;
   setSettings(body);
   broadcast('settings');
   const keys = Object.keys(body).filter((k) => String(prev[k] ?? '') !== String(body[k] ?? ''));
@@ -341,3 +344,40 @@ settingsRouter.post('/api/menu-units', (req, res) => {
   res.json({ value: name });
 });
 
+
+/* ---------------- role permissions (owner-only) ---------------- */
+settingsRouter.get('/api/role-permissions', (req, res) => {
+  if (req.staff?.role !== 'owner') return res.status(403).json({ error: 'ဆိုင်ရှင်သာ ကြည့်ရှုနိုင်ပါသည်' });
+  res.json({
+    modules: PERMISSION_MODULES,
+    defaults: DEFAULT_ROLE_PERMISSIONS,
+    permissions: getRolePermissions()
+  });
+});
+
+settingsRouter.put('/api/role-permissions', (req, res) => {
+  if (req.staff?.role !== 'owner') return res.status(403).json({ error: 'ဆိုင်ရှင်သာ ပြင်ဆင်နိုင်ပါသည်' });
+  const body = req.body || {};
+  const saved = saveRolePermissions(body.permissions || body);
+  broadcast('settings');
+  logAudit({
+    action: 'settings_edit',
+    itemName: 'ရာထူး ခွင့်ပြုချက်များ',
+    reason: 'Role permissions updated',
+    staff: req.staff
+  });
+  res.json({ ok: true, permissions: saved });
+});
+
+settingsRouter.post('/api/role-permissions/reset', (req, res) => {
+  if (req.staff?.role !== 'owner') return res.status(403).json({ error: 'ဆိုင်ရှင်သာ ပြင်ဆင်နိုင်ပါသည်' });
+  const saved = resetRolePermissions();
+  broadcast('settings');
+  logAudit({
+    action: 'settings_edit',
+    itemName: 'ရာထူး ခွင့်ပြုချက်များ',
+    reason: 'Reset role permissions to safe defaults',
+    staff: req.staff
+  });
+  res.json({ ok: true, permissions: saved });
+});

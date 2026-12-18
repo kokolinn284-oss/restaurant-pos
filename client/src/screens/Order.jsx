@@ -152,11 +152,16 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
   const settings = data.settings;
   const categories = data.categories;
   const saleItems = useMemo(() => (data.items || []).filter(i => i.available), [data.items]);
-  const items = useMemo(() => saleItems.filter(i => (cat === 'all' || i.category_id === cat)
-    && (!q || (i.name || '').toLowerCase().includes(q.toLowerCase()))), [saleItems, cat, q]);
+  const validCatIds = useMemo(() => new Set((categories || []).map(c => c.id)), [categories]);
+  const uncatCount = useMemo(() => saleItems.filter(i => !validCatIds.has(i.category_id)).length, [saleItems, validCatIds]);
+  const items = useMemo(() => saleItems.filter(i => (
+    cat === 'all' || (cat === '__uncat' ? !validCatIds.has(i.category_id) : i.category_id === cat)
+  ) && (!q || (i.name || '').toLowerCase().includes(q.toLowerCase()))), [saleItems, validCatIds, cat, q]);
   const catCount = (id) => id === 'all'
     ? saleItems.length
-    : saleItems.filter(i => i.category_id === id).length;
+    : id === '__uncat'
+      ? uncatCount
+      : saleItems.filter(i => i.category_id === id).length;
 
   const activeItems = order?.items?.filter(i => i.status !== 'cancelled') || [];
   const voidedItems = order?.items?.filter(i => i.status === 'cancelled') || [];
@@ -462,6 +467,15 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
                   </button>
                 );
               })}
+              {uncatCount > 0 && (
+                <button aria-pressed={cat === '__uncat'}
+                  className={`pos-chip ${cat === '__uncat' ? 'on' : ''}`}
+                  onClick={() => setCat('__uncat')}>
+                  <span className="pos-chip-dot" />
+                  <span className="pos-chip-name">{t('အမျိုးအစားမသတ်မှတ်')}</span>
+                  <span className="pos-chip-n">{uncatCount}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

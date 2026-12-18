@@ -105,7 +105,7 @@ export default function AuditLog({ showToast }) {
     <div className="stack">
       <div className="page-head">
         <div>
-          <h2>{t('မှတ်တမ်း (Audit Log)')}</h2>
+          <h2>{t('လုပ်ဆောင်မှုမှတ်တမ်း')}</h2>
         </div>
         <div className="row gap wrap">
           <button type="button" className="btn ghost" onClick={exportCsv}>
@@ -198,15 +198,15 @@ export default function AuditLog({ showToast }) {
           <Empty text={t('ဒီကာလအတွင်း မှတ်တမ်း မရှိပါ')} />
         ) : (
           <div className="table-wrap">
-            <table className="table" style={{ tableLayout: 'fixed', width: '100%' }}>
+            <table className="table" style={{ width: '100%' }}>
               <colgroup>
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '15%' }} />
-                <col style={{ width: '8%' }} />
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '25%' }} />
-                <col style={{ width: '10%' }} />
-                <col style={{ width: '16%' }} />
+                <col style={{ minWidth: '152px', width: '15%' }} />
+                <col style={{ minWidth: '132px', width: '15%' }} />
+                <col style={{ minWidth: '76px', width: '9%' }} />
+                <col style={{ minWidth: '110px', width: '12%' }} />
+                <col style={{ minWidth: '180px', width: '23%' }} />
+                <col style={{ minWidth: '92px', width: '10%' }} />
+                <col style={{ minWidth: '130px', width: '16%' }} />
               </colgroup>
               <thead>
                 <tr>

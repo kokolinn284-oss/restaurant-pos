@@ -64,7 +64,7 @@ export default function Members({ data, reload, showToast, go }) {
     <div className="stack members-page">
       <div className="page-head inline">
         <div>
-          <h2>{t('အဖွဲ့ဝင်')}</h2>
+          <h2>{t('ဖောက်သည်များ')}</h2>
         </div>
         <div className="row gap">
           <button className="btn ghost" onClick={() => go('credits')}>
