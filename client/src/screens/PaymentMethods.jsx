@@ -68,7 +68,7 @@ export default function PaymentMethods({ staff, showToast }) {
 
       <DataTableToolbar
         search={q} setSearch={setQ} searchPlaceholder={t('ငွေချေနည်း ရှာဖွေပါ...')}
-        primaryAction={canManage ? <button type="button" className="btn btn-add" data-action="add-payment-method" onClick={() => { setNewName(''); setAddOpen(true); }}><Icon name="plus" size={15} /> {t('ငွေချေနည်း အသစ်')}</button> : null}
+        primaryAction={canManage ? <button type="button" className="btn btn-add" data-action="add-payment-method" onClick={() => { setNewName(''); setAddOpen(true); }}><Icon name="plus" size={15} /> <span className="lbl">{t('ငွေချေနည်း အသစ်')}</span></button> : null}
       />
 
       <div className="stat-grid compact">

@@ -69,7 +69,7 @@ export default function SettingsPrinter({ data, reload, showToast }) {
         tools={(form.printer_mode || 'browser') !== 'browser'
           ? [{ key: 'test', icon: 'print', label: testing ? '…' : t('စမ်းသပ် ပရင့်'), onClick: testPrint }]
           : []}
-        primaryAction={<button type="button" className="btn btn-add" onClick={saveSettings}><Icon name="check" size={15} /> {t('သိမ်းမည်')}</button>}
+        primaryAction={<button type="button" className="btn btn-add" onClick={saveSettings}><Icon name="check" size={15} /> <span className="lbl">{t('သိမ်းမည်')}</span></button>}
       />
 
       <section className="panel">

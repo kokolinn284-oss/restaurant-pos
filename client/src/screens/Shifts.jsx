@@ -54,9 +54,9 @@ export default function Shifts({ showToast }) {
       </div>
 
       <ActionBar primaryAction={shift ? (
-        <button type="button" className="btn btn-add" onClick={() => { setCash(''); setNote(''); setModal('close'); }}>{t('ဆိုင်ပိတ်')}</button>
+        <button type="button" className="btn btn-add" onClick={() => { setCash(''); setNote(''); setModal('close'); }}><Icon name="check" size={15} /> <span className="lbl">{t('ဆိုင်ပိတ်')}</span></button>
       ) : (
-        <button type="button" className="btn btn-add" onClick={() => { setCash(''); setModal('open'); }}>{t('ဆိုင်ဖွင့်')}</button>
+        <button type="button" className="btn btn-add" onClick={() => { setCash(''); setModal('open'); }}><Icon name="cash" size={15} /> <span className="lbl">{t('ဆိုင်ဖွင့်')}</span></button>
       )} />
 
       <section className="panel">

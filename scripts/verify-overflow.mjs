@@ -26,6 +26,9 @@ for (const role of (process.env.OV_ROLES || 'owner,cashier,waiter').split(',')) 
   await page.evaluate(() => localStorage.setItem('pos_lang', 'my'));
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.bottom-nav', { timeout: 12000 });
+  // the auto "Shift ဖွင့်" prompt on a shop with no open shift blocks every tap
+  await page.waitForSelector('.overlay [aria-label="close"]', { timeout: 2500 }).catch(() => {});
+  await page.locator('.overlay [aria-label="close"]').first().click({ timeout: 2000 }).catch(() => {});
 
   // the sheet is the single source of truth for what this role can open
   await page.locator('.bottom-nav .bn-item[data-bn="more"][aria-haspopup="dialog"]').tap();

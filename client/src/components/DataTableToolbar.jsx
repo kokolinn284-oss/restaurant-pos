@@ -395,7 +395,7 @@ function QBar({
   const moreChip = (
     <Chip3D
       tone="more"
-      icon="more"
+      icon="grid"
       iconOnly={!phone}
       label={phone ? t('ပိုမို') : undefined}
       onClick={() => setSheet('more')}
@@ -405,7 +405,7 @@ function QBar({
 
   /* ---- More sheet: every control the row cannot show ---- */
   const moreSheet = (
-    <QuerySheet title={t('ပိုမို ရွေးချယ်ရန်')} tone="more" icon="more" onClose={closeSheet}>
+    <QuerySheet title={t('ပိုမို ရွေးချယ်ရန်')} tone="more" icon="grid" onClose={closeSheet}>
       {range && !rangeInBar && (
         <SheetOption
           label={rangeSummary(range) || t('ရက်လွှာ ရွေးချယ်ရန်')}
@@ -500,9 +500,13 @@ function QBar({
     ? [rangeInlineNodes, searchNode]
     : [searchNode, rangeInBar ? rangeChip : null];
 
+  /* Action-only bars carry nothing on the left, so the row has room for the
+     primary CTA label even at phone widths — they opt out of the label fold. */
+  const sparse = !search && !range && !groups.length && !advanced && !sort && !view;
+
   return (
     <div className="data-toolbar-wrapper">
-      <div className="data-toolbar qbar">
+      <div className={`data-toolbar qbar${sparse ? ' qbar-sparse' : ''}`}>
         {leftCluster}
         {phone ? (
           <>
@@ -711,12 +715,13 @@ export function ReportToolbar({
 
 /* ---------------- public: action-only screens (dashboard, kitchen, settings) ---------------- */
 
-export function ActionBar({ tools = [], primaryAction, moreRows = null }) {
+export function ActionBar({ tools = [], primaryAction, summary = null, moreRows = null }) {
   const bp = useToolbarBreakpoint();
   return (
     <QBar
       bp={bp}
       tools={tools}
+      summary={summary}
       primary={primaryAction}
       moreRows={moreRows}
     />

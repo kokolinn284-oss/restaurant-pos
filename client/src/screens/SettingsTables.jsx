@@ -37,7 +37,7 @@ export default function SettingsTables({ data, reload, showToast }) {
         </div>
       </div>
 
-      <ActionBar primaryAction={<button type="button" className="btn btn-add" data-action="add-table" onClick={() => setTableEdit({ name: '', zone: 'အပြင်', seats: 4 })}><Icon name="plus" size={15} /> {t('စားပွဲ အသစ်')}</button>} />
+      <ActionBar primaryAction={<button type="button" className="btn btn-add" data-action="add-table" onClick={() => setTableEdit({ name: '', zone: 'အပြင်', seats: 4 })}><Icon name="plus" size={15} /> <span className="lbl">{t('စားပွဲ အသစ်')}</span></button>} />
 
       <section className="panel">
         <div className="panel-head"><h3><Icon name="table" size={16} /> {t('စားပွဲ စီမံ')}</h3></div>

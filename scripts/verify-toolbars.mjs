@@ -110,6 +110,10 @@ async function newPage({ width, height, theme }) {
   });
   await page.goto(APP, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.app', { timeout: 15000 });
+  // a shop with no open shift auto-prompts "Shift ဖွင့်" on boot, and that overlay
+  // swallows every sidebar click — dismiss it so the gate needs no seeded shift
+  await page.waitForSelector('.overlay [aria-label="close"]', { timeout: 2500 }).catch(() => {});
+  await page.locator('.overlay [aria-label="close"]').first().click({ timeout: 2000 }).catch(() => {});
   await page.waitForTimeout(300);
   return { ctx, page, errs };
 }
@@ -184,6 +188,7 @@ const measure = () => {
   const add = bar.querySelector('.qbar-add .btn');
   const moreChip = bar.querySelector('.dchip[data-tone="more"]');
   out.rows = tops.size;
+  out.tops = kids.map((el) => `${tag(el)}@${Math.round(R(el).top)}/${Math.round(R(el).height)}`);
   out.kidCls = allKids.map(tag);
   // a spacer legitimately separates the left query cluster from the right action cluster
   out.gaps = allKids.slice(1).map((el, i) => (
@@ -223,7 +228,13 @@ const measure = () => {
   const named = (el) => (el.getAttribute('title') || el.textContent || el.className).trim().replace(/\s+/g, ' ').slice(0, 20);
   const labelled = [...bar.querySelectorAll('.dchip, .qbar-tools > .btn, .qbar-add .btn')]
     .filter((el) => R(el).height > 0)
-    .filter((el) => !el.matches('.dchip[data-tone="more"], .dchip[data-tone="summary"]'));
+    // More and Summary are icon-only by design, and so is a screen that opts the
+    // CTA out of words (.icon-cta) — it must stay a wide, named target instead.
+    .filter((el) => !el.matches('.dchip[data-tone="more"], .dchip[data-tone="summary"], .qbar-add .btn.icon-cta'));
+  const iconCta = bar.querySelector('.qbar-add .btn.icon-cta');
+  out.iconCta = iconCta
+    ? { w: Math.round(R(iconCta).width), named: !!(iconCta.getAttribute('aria-label') || iconCta.getAttribute('title')) }
+    : null;
   out.labelless = [];
   out.truncated = [];
   for (const el of labelled) {
@@ -254,11 +265,15 @@ for (const vpName of wantViewports) {
       if (m.pageHeadCtrl) fails.push(`page-head-controls=${m.pageHeadCtrl}`);
       if (m.over > 0) fails.push(`page-overflow=${m.over}px`);
       if (!m.bars) { note(`TB ${screen.key}/${vpName}/${theme}`, false, fails.join(' ')); if (KEEP) await page.screenshot({ path: `${SHOTS}/tb-${screen.key}-${vpName}-${theme}.png` }); continue; }
-      if (m.rows !== 1) fails.push(`rows=${m.rows}`);
+      if (m.rows !== 1) fails.push(`rows=${m.rows} [${(m.tops || []).join(' ')}]`);
       if (m.heights.length !== 1) fails.push(`heights=${m.heights.join('/')}`);
       else if (Math.abs(m.heights[0] - vp.h) > 1) fails.push(`height=${m.heights[0]} want ${vp.h}`);
       if (m.radius.length !== 1) fails.push(`radius=${m.radius.join('/')}`);
       else if (m.radius[0] !== vp.r) fails.push(`radius=${m.radius[0]} want ${vp.r}`);
+      if (m.iconCta) {
+        if (!m.iconCta.named) fails.push('icon-cta-unlabelled');
+        if (m.iconCta.w < 56) fails.push(`icon-cta-width=${m.iconCta.w}`);
+      }
       if (vp.labels) {
         if (!m.labelled) fails.push('no-labelled-controls');
         if (m.labelless.length) fails.push(`wide-labels=${m.labelless.join(',')}`);

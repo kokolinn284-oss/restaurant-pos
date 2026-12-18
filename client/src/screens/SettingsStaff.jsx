@@ -34,7 +34,7 @@ export default function SettingsStaff({ data, reload, showToast }) {
         </div>
       </div>
 
-      <ActionBar primaryAction={<button type="button" className="btn btn-add" data-action="add-staff" onClick={() => setStaffEdit({ name: '', pin: '', role: 'cashier', active: 1 })}><Icon name="plus" size={15} /> {t('ဝန်ထမ်း အသစ်')}</button>} />
+      <ActionBar primaryAction={<button type="button" className="btn btn-add" data-action="add-staff" onClick={() => setStaffEdit({ name: '', pin: '', role: 'cashier', active: 1 })}><Icon name="plus" size={15} /> <span className="lbl">{t('ဝန်ထမ်း အသစ်')}</span></button>} />
 
       <section className="panel">
         <div className="panel-head"><h3><Icon name="users" size={16} /> {t('ဝန်ထမ်း စီမံ')}</h3></div>

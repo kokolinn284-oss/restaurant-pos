@@ -226,21 +226,32 @@ Every screen renders **one** unified query/action row — `.data-toolbar.qbar` i
 
 | Screen kind | Component | Slot order (LTR, one row) |
 |---|---|---|
-| List / CRUD (`MenuAdmin`, `Inventory`, `Suppliers`, `DailySales`, `AuditLog`, …) | `DataTableToolbar` | `[🔍 Search][📅 Range][filter chips ≤2][⚙ Advanced][↕ Sort][▦ View][▾ Summary]` → spacer → `[secondary tools][⬇ Export][⬆ Import][➕ Emerald Add]` → `[··· More]` |
-| Report / analytics (`Reports`, `Analytics`, `Compare`, `CostControl`, `Performance`, `AlcoholReport`) | `ReportToolbar` | `[ဒီနေ့][၇ ရက်][၃၀ ရက်][ဒီလ][ရွေး…]` → spacer → `[tools][⬇ Export][➕][··· More]` |
-| Action-only (`Dashboard`, `Kitchen`, `Purchasing`, `Shifts`, `Settings*`, `Tables`) | `ActionBar` | `[tools]` → spacer → `[➕ / 💾 Emerald]` → `[··· More]` |
+| List / CRUD (`MenuAdmin`, `Inventory`, `Suppliers`, `DailySales`, `AuditLog`, …) | `DataTableToolbar` | `[🔍 Search][📅 Range][filter chips ≤2][⚙ Advanced][↕ Sort][▦ View][▾ Summary]` → spacer → `[secondary tools][⬇ Export][⬆ Import][➕ Emerald Add]` → `[⊞ More]` |
+| Report / analytics (`Reports`, `Analytics`, `Compare`, `CostControl`, `Performance`, `AlcoholReport`) | `ReportToolbar` | `[ဒီနေ့][၇ ရက်][၃၀ ရက်][ဒီလ][ရွေး…]` → spacer → `[tools][⬇ Export][➕][⊞ More]` |
+| Action-only (`Dashboard`, `Kitchen`, `Purchasing`, `Shifts`, `Settings*`, `Tables`) | `ActionBar` | `[▾ Summary]` → spacer → `[tools][➕ / 💾 Emerald]` → `[⊞ More]` |
 
 Non-negotiables the gate checks: Search (or date presets) is always the leftmost slot and no
-action button ever sits to its left; `[➕]` and `[··· More]` are always the last two; one row only
+action button ever sits to its left; `[➕]` and `[⊞ More]` are always the last two; one row only
 (no stacked toolbars, no controls left in `.page-head`); identical height + radius for every control
 (`40px`/`11px` desktop & tablet, `42px`/`10px` phone) from `--kit-ctrl-h` / `--kit-ctrl-r` in
 `client/src/ui-kit.css`; 8 px gaps; no bar scroll, no clipped tail, no page overflow; zero
 console/page/network errors. Labels collapse to icon-only from the bar's own width
 (`@container qbar (max-width: 1000px)`) plus the `1421px` tool-label rule, because the sidebar eats
-~260 px that a viewport media query cannot see. `useToolbarBreakpoint()`
+~260 px that a viewport media query cannot see — **except the emerald primary action**, which is the
+one control meant to be read: `.qbar .qbar-add .btn` keeps `white-space: nowrap` and its label until
+the bar itself drops under `700px`. Bars that carry nothing on the left get `.qbar-sparse` (the QBar
+derives it when there is no search / range / group / advanced / sort / view slot), and a sparse bar
+keeps its CTA label at every width because the row has the space for it. That is why every
+`primaryAction` label must be wrapped in `<span className="lbl">` — a bare text node is invisible to
+those collapse rules and gets squeezed into the icon-only square instead of hidden.
+A screen whose heading already states the action may drop the words instead: give the button
+`className="btn btn-add icon-cta"` and an `aria-label` + `title` (`Dashboard` does this). `.icon-cta`
+holds a fixed `64px` width — wider than the bare `42px` square, so the primary action still reads as
+the main target — and the gate rejects an icon-only CTA that is unnamed or narrower than `56px`.
+`useToolbarBreakpoint()`
 (`client/src/components/useToolbarBreakpoint.js`) returns `phone | tablet | desktop | wide` and is
 the only JS mirror of those CSS tiers. Phones fold Advanced / Sort / Export / tools / Summary into the
-`··· More` bottom sheet (`QuerySheet` in `client/src/components/datapos.jsx`).
+`⊞ More` bottom sheet (`QuerySheet` in `client/src/components/datapos.jsx`).
 
 ```bash
 npm run dev & node server/index.js &   # :5173 + :3000
@@ -258,7 +269,10 @@ visible and un-truncated**. `measure()` probes each `.dchip`, `.qbar-tools > .bt
 (via `Range.getBoundingClientRect()` so a `display:none` label measures `0`) and fails with
 `wide-labels=…` / `wide-truncated=…` if text is hidden or ellipsised. That is what proves the label
 collapse at `≤1420px` / `@container qbar ≤1000px` is deliberate tiering rather than a styling bug —
-run `TB_VIEWPORTS=wide node scripts/verify-toolbars.mjs` after touching any qbar CSS.
+run `TB_VIEWPORTS=wide node scripts/verify-toolbars.mjs` after touching any qbar CSS. Icon-only by
+design and therefore exempt from that probe: `[⊞ More]`, `[▾ Summary]`, and a `.qbar-add .btn.icon-cta`;
+the exempt CTA is instead checked at every viewport for an accessible name and `≥56px` width
+(`icon-cta-unlabelled` / `icon-cta-width=…`).
 
 ```bash
 OV_WIDTHS=320x568,390x844 node scripts/verify-overflow.mjs   # 0/76 for owner,waiter

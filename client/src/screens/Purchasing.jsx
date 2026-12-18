@@ -192,7 +192,7 @@ export default function Purchasing({ staff, showToast, go }) {
 
       <ActionBar
         tools={[{ key: 'history', icon: 'receipt', label: t('အဝယ်မှတ်တမ်း'), onClick: () => go('purchase-history') }]}
-        primaryAction={<button type="button" className="btn btn-add" data-action="add-supplier" onClick={() => setSupNew({ ...BLANK_SUP })}><Icon name="plus" size={15} /> {t('ကုန်သည်အသစ်')}</button>}
+        primaryAction={<button type="button" className="btn btn-add" data-action="add-supplier" onClick={() => setSupNew({ ...BLANK_SUP })}><Icon name="plus" size={15} /> <span className="lbl">{t('ကုန်သည်အသစ်')}</span></button>}
       />
 
       <div className="pe-grid">

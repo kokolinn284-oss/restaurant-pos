@@ -74,7 +74,7 @@ export default function SettingsShop({ data, reload, showToast, onLogout }) {
         </div>
       </div>
 
-      <ActionBar primaryAction={<button type="button" className="btn btn-add" onClick={saveSettings}><Icon name="check" size={15} /> {t('သိမ်းမည်')}</button>} />
+      <ActionBar primaryAction={<button type="button" className="btn btn-add" onClick={saveSettings}><Icon name="check" size={15} /> <span className="lbl">{t('သိမ်းမည်')}</span></button>} />
 
       <section className="panel shop-hero">
         <div className={`logo-preview${form.logo_url ? ' is-custom' : ''}`} role="button" tabIndex={0}

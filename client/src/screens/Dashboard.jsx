@@ -4,7 +4,7 @@ import { api, money, today, METHOD_KEY, METHOD_COLORS } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { shopTime } from '../time.js';
 import { Icon, ModalFrame, stationLabel } from '../components/ui.jsx';
-import { SummarySection, SummaryChip } from '../components/datapos.jsx';
+import { SummarySection } from '../components/datapos.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { AlinnThitPromo } from '../components/AlinnThitPromo.jsx';
 
@@ -118,14 +118,14 @@ export default function Dashboard({ data, go }) {
 
       <ActionBar
         tools={[{ key: 'catalog', icon: 'menu', label: t('အွန်လိုင်းမီနူး'), onClick: () => setCatalogModalOpen(true) }]}
-        primaryAction={<button type="button" className="btn btn-add" onClick={() => go('tables')}><Icon name="plus" size={15} /> {t('အရောင်း စတင်')}</button>}
+        summary={{ open: dashSummary, onToggle: () => setDashSummary(v => !v), label: t('ယနေ့ အရောင်းအကျဉ်း') }}
+        primaryAction={<button type="button" className="btn btn-add icon-cta" aria-label={t('အရောင်း စတင်')} title={t('အရောင်း စတင်')} onClick={() => go('tables')}><Icon name="plus" size={18} /></button>}
       />
 
       {/* 6 Primary Metric KPI Cards */}
       <section className="dash-kpi-section">
         <div className="dash-section-title">
           <h3><Icon name="chart" size={17} /> {t('ယနေ့ အရောင်းအကျဉ်း')}</h3>
-          <SummaryChip open={dashSummary} onToggle={() => setDashSummary(v => !v)} title={t('ယနေ့ အရောင်းအကျဉ်း')} />
         </div>
 
         <SummarySection bare open={dashSummary}>
