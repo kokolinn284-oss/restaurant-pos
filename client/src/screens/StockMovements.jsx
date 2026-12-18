@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Empty } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { useDatePreset } from '../reportRange.js';
 import { downloadCsv } from '../csv.js';
 import { shopDateTime12 } from '../time.js';
@@ -33,6 +34,7 @@ const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
 
 export default function StockMovements({ showToast }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('stock-moves');
   const range = useDatePreset('d7');
   const { from, to } = range;
   const [type, setType] = useState('');
@@ -67,6 +69,9 @@ export default function StockMovements({ showToast }) {
 
   const typeLabel = (k) => (MOVE_LABEL[k] ? t(MOVE_LABEL[k]) : k);
   const typeTotal = (data.types || []).reduce((s, x) => s + Number(x.n || 0), 0);
+  const topTypes = [...(data.types || [])]
+    .sort((a, b) => Number(b.n) - Number(a.n))
+    .slice(0, 3);
 
   const exportCsv = () => {
     downloadCsv(`stock-moves-${from}-${to}.csv`,
@@ -109,7 +114,25 @@ export default function StockMovements({ showToast }) {
         }]}
         onExportExcel={(data.rows || []).length ? exportCsv : null}
         exportLabel="CSV"
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('လှုပ်ရှားမှု အနှစ်ချုပ်') }}
       />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
+      <div className="stat-grid compact">
+        <div className="stat-card">
+          <span>{t('စုစုပေါင်း လှုပ်ရှားမှု')}</span>
+          <strong>{data.total}</strong>
+          <small className="muted">{from} → {to}</small>
+        </div>
+        {topTypes.map((x) => (
+          <div key={x.type} className="stat-card indigo">
+            <span>{typeLabel(x.type)}</span>
+            <strong>{x.n}</strong>
+            <small className="muted">{Math.round((Number(x.n) / (typeTotal || 1)) * 100)}%</small>
+          </div>
+        ))}
+      </div>
+      </SummarySection>
 
       <section className="panel">
         <div className="panel-head">

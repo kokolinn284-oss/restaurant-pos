@@ -4,6 +4,7 @@ import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty, SelectAdd, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
 import CardActionMenu from '../components/CardMenu.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import StockCountModal from '../components/StockCountModal.jsx';
 import { downloadCsv } from '../csv.js';
 
@@ -12,6 +13,7 @@ const fmtQty = (value) => String(Math.round((Number(value) || 0) * 1000) / 1000)
 
 export default function Inventory({ reload, showToast, go }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('inventory');
   const [inv, setInv] = useState({ items: [] });
   const [moveItem, setMoveItem] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -293,6 +295,9 @@ export default function Inventory({ reload, showToast, go }) {
   ];
 
   const lowCount = (inv.items || []).filter((it) => it.qty <= it.reorder_level).length;
+  const outCount = (inv.items || []).filter((it) => Number(it.qty) <= 0).length;
+  const stockValue = (inv.items || [])
+    .reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.cost) || 0), 0);
 
   // အမျိုးအစား စာရင်း — inventory_categories ဇယားမှ (စီမံရန် id ပါသည်)
   const catRows = inv.categories || [];
@@ -353,6 +358,7 @@ export default function Inventory({ reload, showToast, go }) {
         onImportExcel={handleImportExcel}
         sampleTemplate={sampleInventoryTemplate}
         activeFilterCount={activeFilterCount}
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('စတော့ အနှစ်ချုပ်') }}
         secondaryTools={[
           { key: 'expenses', icon: 'cash', label: t('အသုံးစရိတ်'), onClick: () => go('expenses') },
           {
@@ -376,6 +382,31 @@ export default function Inventory({ reload, showToast, go }) {
           </button>
         }
       />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
+      <div className="stat-grid compact">
+        <div className="stat-card">
+          <span>{t('ပစ္စည်း စုစုပေါင်း')}</span>
+          <strong>{(inv.items || []).length}</strong>
+          <small className="muted">{filteredItems.length} / {(inv.items || []).length}</small>
+        </div>
+        <div className="stat-card amber">
+          <span>{t('ပြတ်တော့မည် / သတိပေးအဆင့်')}</span>
+          <strong>{lowCount}</strong>
+          <small className="muted">{t('လက်ကျန်')}</small>
+        </div>
+        <div className="stat-card rose">
+          <span>{t('ကုန်သွားသည် (0)')}</span>
+          <strong>{outCount}</strong>
+          <small className="muted">{t('လက်ကျန်')}</small>
+        </div>
+        <div className="stat-card indigo">
+          <span>{t('စတော့ ခန့်မှန်းတန်ဖိုး')}</span>
+          <strong>{money(stockValue)}</strong>
+          <small className="muted">{t('ကုန်ကျစရိတ်')}</small>
+        </div>
+      </div>
+      </SummarySection>
 
       {sortedItems.length === 0 ? (
         <Empty text={search.trim() || activeFilterCount ? t('ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ') : t('ပစ္စည်း စာရင်း မရှိသေးပါ')} />

@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Empty } from '../components/ui.jsx';
 import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { downloadCsv } from '../csv.js';
 
 const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
@@ -16,6 +17,7 @@ const FILTERS = [
 
 export default function ExpiringItems({ showToast }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('expiring');
   const [days, setDays] = useState(30);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -105,7 +107,33 @@ export default function ExpiringItems({ showToast }) {
         ]}
         onExportExcel={list.length ? exportCsv : null}
         exportLabel="CSV"
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('သက်တမ်း အနှစ်ချုပ်') }}
       />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
+      <div className="stat-grid compact">
+        <div className="stat-card">
+          <span>{t('သက်တမ်း နီးကပ်')}</span>
+          <strong>{counts.all}</strong>
+          <small className="muted">{days} {t('ရက်')}</small>
+        </div>
+        <div className="stat-card rose">
+          <span>{t('လွန်ပြီး')}</span>
+          <strong>{counts.overdue}</strong>
+          <small className="muted">{t('ပစ္စည်း')}</small>
+        </div>
+        <div className="stat-card amber">
+          <span>{t('၇ ရက်အတွင်း')}</span>
+          <strong>{counts['7']}</strong>
+          <small className="muted">{t('ပစ္စည်း')}</small>
+        </div>
+        <div className="stat-card indigo">
+          <span>{t('၃၀ ရက်အတွင်း')}</span>
+          <strong>{counts['30']}</strong>
+          <small className="muted">{t('ပစ္စည်း')}</small>
+        </div>
+      </div>
+      </SummarySection>
 
       <section className="panel">
         <div className="panel-head">

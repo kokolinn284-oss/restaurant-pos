@@ -3,6 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty, Switch, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 
 const emptyPromo = {
   name: '',
@@ -22,6 +23,7 @@ const STATUS_FILTERS = [
 
 export default function Promotions({ reload, showToast }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('promotions');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
@@ -48,6 +50,7 @@ export default function Promotions({ reload, showToast }) {
     all: rows.length,
     on: rows.filter(p => p.active).length,
     off: rows.filter(p => !p.active).length,
+    percent: rows.filter(p => p.type === 'percent').length,
   }), [rows]);
 
   const list = useMemo(() => {
@@ -139,12 +142,38 @@ export default function Promotions({ reload, showToast }) {
           options: STATUS_FILTERS.filter((f) => f.key !== 'all')
             .map((f) => ({ value: f.key, label: t(f.label), count: counts[f.key] })),
         }]}
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('ပရိုမိုးရှင်း အနှစ်ချုပ်') }}
         primaryAction={
           <button type="button" className="btn btn-add" data-action="add-promotion" onClick={() => setPromoEdit({ ...emptyPromo })}>
             <Icon name="plus" size={16} /> <span className="lbl">{t('ပရိုမိုးရှင်း အသစ်')}</span>
           </button>
         }
       />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
+      <div className="stat-grid compact">
+        <div className="stat-card">
+          <span>{t('အားလုံး')}</span>
+          <strong>{counts.all}</strong>
+          <small className="muted">{t('ပရိုမိုးရှင်း')}</small>
+        </div>
+        <div className="stat-card amber">
+          <span>{t('အသက်ဝင်နေသည်')}</span>
+          <strong>{counts.on}</strong>
+          <small className="muted">{t('ပရိုမိုးရှင်း')}</small>
+        </div>
+        <div className="stat-card indigo">
+          <span>{t('ပိတ်ထားသည်')}</span>
+          <strong>{counts.off}</strong>
+          <small className="muted">{t('ပရိုမိုးရှင်း')}</small>
+        </div>
+        <div className="stat-card rose">
+          <span>{t('ရာခိုင်နှုန်း')}</span>
+          <strong>{counts.percent}</strong>
+          <small className="muted">{counts.all - counts.percent} {t('လျှော့ငွေ')}</small>
+        </div>
+      </div>
+      </SummarySection>
 
       {loading ? (
         <div className="empty">{t('ဖတ်နေသည်…')}</div>

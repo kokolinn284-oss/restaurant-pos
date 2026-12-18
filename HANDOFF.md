@@ -275,6 +275,9 @@ the block. One deliberate exception: `DataTableToolbar` swaps the whole row for 
 `.bulk-actions-bar` while rows are selected, so the chip disappears with it — that is the selection
 state, not the screen, and the gate never selects rows. Entry forms count too: `Purchasing` folds its
 live `pe-totals` block behind the chip (default open) rather than keeping the totals uncollapsible.
+Summary cards use the house pattern — `<div className="stat-grid compact">` of `.stat-card` tiles with
+an `amber | indigo | rose` tone accent (`styles.css`) — as on `Inventory`, `StockMovements`,
+`ExpiringItems` and `Promotions`, whose cards are derived only from data the screen already loads.
 
 ```bash
 npm run dev & node server/index.js &   # :5173 + :3000
