@@ -257,7 +257,10 @@ the main target — and the gate rejects an icon-only CTA that is unnamed or nar
 `useToolbarBreakpoint()`
 (`client/src/components/useToolbarBreakpoint.js`) returns `phone | tablet | desktop | wide`. Phones fold
 Advanced / Sort / Export / tools / Summary into the `⊞ More` bottom sheet (`QuerySheet` in
-`client/src/components/datapos.jsx`).
+`client/src/components/datapos.jsx`). Excel **Import** is the one control that never competes for
+desktop room: it keeps its More-sheet option on every tier and only earns a `[⬆ Import]` chip at `wide`,
+because `MenuAdmin`'s desktop row (search + 2 filters + sort + view + summary + export + add + more)
+has no space for a 106 px chip inside its 1020 px bar.
 
 **Any screen that renders a summary block must drive it from the toolbar chip**, not from a
 `useState(true)` next to the section. Pass `summary={{ open, onToggle, label }}` to the bar and render
@@ -277,7 +280,9 @@ state, not the screen, and the gate never selects rows. Entry forms count too: `
 live `pe-totals` block behind the chip (default open) rather than keeping the totals uncollapsible.
 Summary cards use the house pattern — `<div className="stat-grid compact">` of `.stat-card` tiles with
 an `amber | indigo | rose` tone accent (`styles.css`) — as on `Inventory`, `StockMovements`,
-`ExpiringItems` and `Promotions`, whose cards are derived only from data the screen already loads.
+`ExpiringItems`, `Promotions`, `MenuAdmin`, `Kitchen`, `AuditLog` and `Performance`, whose cards are
+derived only from data the screen already loads. `29` of the `34` toolbar screens carry a chip; the
+five `settings*` screens are forms and masters with nothing to summarise.
 
 ```bash
 npm run dev & node server/index.js &   # :5173 + :3000

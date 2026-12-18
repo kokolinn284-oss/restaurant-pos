@@ -3,6 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Empty } from '../components/ui.jsx';
 import { ReportToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { useDatePreset } from '../reportRange.js';
 
 /* စွမ်းဆောင်ရည် — who sold, who discounted, who voided (per staff).
@@ -11,6 +12,7 @@ import { useDatePreset } from '../reportRange.js';
 export default function Performance({ staff, showToast }) {
   const allowed = staff.role === 'owner';
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('performance');
   const range = useDatePreset('d7');
   const [staffRows, setStaffRows] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -29,6 +31,14 @@ export default function Performance({ staff, showToast }) {
 
   const maxTotal = Math.max(1, ...(staffRows || []).map((r) => r.total));
 
+  const perfTotals = (staffRows || []).reduce((s, r) => ({
+    orders: s.orders + (Number(r.orders) || 0),
+    revenue: s.revenue + (Number(r.total) || 0),
+    voided: s.voided + (Number(r.void_orders) || 0),
+    disc: s.disc + (Number(r.discount) || 0),
+    lost: s.lost + (Number(r.void_amount) || 0) + (Number(r.cancel_amount) || 0),
+  }), { orders: 0, revenue: 0, voided: 0, disc: 0, lost: 0 });
+
   if (!allowed) return <Empty text={t('ဒီလုပ်ဆောင်ချက်အတွက် ခွင့်ပြုချက် မရှိပါ')} />;
 
   return (
@@ -38,7 +48,35 @@ export default function Performance({ staff, showToast }) {
         <div className="page-sub">{t('ဝန်ထမ်းအလိုက် လုပ်ဆောင်ချက်')}</div>
       </div>
 
-      <ReportToolbar range={range} />
+      <ReportToolbar
+        range={range}
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('စွမ်းဆောင်ရည် အနှစ်ချုပ်') }}
+      />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
+      <div className="stat-grid compact">
+        <div className="stat-card">
+          <span>{t('ဝန်ထမ်း')}</span>
+          <strong>{(staffRows || []).length}</strong>
+          <small className="muted">{range?.from} → {range?.to}</small>
+        </div>
+        <div className="stat-card indigo">
+          <span>{t('ဘီလ်')}</span>
+          <strong>{perfTotals.orders}</strong>
+          <small className="muted">{perfTotals.orders ? money(Math.round(perfTotals.revenue / perfTotals.orders)) : '—'}</small>
+        </div>
+        <div className="stat-card amber">
+          <span>{t('ရောင်းငွေ')}</span>
+          <strong>{money(perfTotals.revenue)}</strong>
+          <small className="muted">{t('လျှော့ငွေ')} {money(perfTotals.disc)}</small>
+        </div>
+        <div className="stat-card rose">
+          <span>{t('ပယ်ဖျက် ငွေ')}</span>
+          <strong>{money(perfTotals.lost)}</strong>
+          <small className="muted">{perfTotals.voided} {t('ဘီလ်')}</small>
+        </div>
+      </div>
+      </SummarySection>
 
       {busy && !staffRows ? <Empty text={t('ဖတ်နေသည်…')} /> : null}
 

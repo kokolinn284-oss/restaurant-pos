@@ -4,10 +4,12 @@ import { printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, stationLabel } from '../components/ui.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { agoFromNow } from '../time.js';
 
 export default function Kitchen({ data, liveTick, reload, showToast }) {
   const { t, isEn, isMy } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('kitchen');
   const stations = data.stations?.length
     ? data.stations
     : [
@@ -103,6 +105,19 @@ export default function Kitchen({ data, liveTick, reload, showToast }) {
     return mins < 1 ? t('ယခုလေးတင်') : `${mins} ${t('မိနစ်')}`;
   };
 
+  let oldestMins = -1;
+  let oldestOrder = '';
+  for (const r of rows) {
+    const mins = agoFromNow(r.sent_at ?? r.created_at);
+    if (mins != null && mins > oldestMins) {
+      oldestMins = mins;
+      oldestOrder = r.order_no || '';
+    }
+  }
+  const otherPending = stations
+    .filter((st) => st.value !== station)
+    .reduce((s, st) => s + countOf(st.value), 0);
+
   return (
     <div className="stack">
       <div className="page-head">
@@ -112,7 +127,33 @@ export default function Kitchen({ data, liveTick, reload, showToast }) {
         <span className="conn"><i className="dot ok" /> {rows.length} {t('ချက်နေသည်')}</span>
       </div>
 
-      <ActionBar tools={[{ key: 'refresh', icon: 'clock', label: t('ပြန်လည်'), onClick: load }]} />
+      <ActionBar
+        tools={[{ key: 'refresh', icon: 'clock', label: t('ပြန်လည်'), onClick: load }]}
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('မီးဖိုချောင် အနှစ်ချုပ်') }}
+      />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
+      <div className="stat-grid compact">
+        <div className="stat-card">
+          <span>{t('ချက်နေသည်')}</span>
+          <strong>{rows.length}</strong>
+          <small className="muted">{Object.keys(groups).length} {t('အော်ဒါ')}</small>
+        </div>
+        <div className="stat-card amber">
+          <span>{t('အရှည်ဆုံး စောင့်ချိန်')}</span>
+          <strong>{oldestMins < 0 ? '—' : `${oldestMins} ${t('မိနစ်')}`}</strong>
+          <small className="muted">{oldestOrder ? `#${oldestOrder}` : stationName}</small>
+        </div>
+        <div className="stat-card indigo">
+          <span>{t('အခြား စခန်း')}</span>
+          <strong>{otherPending}</strong>
+          <small className="muted">
+            {stations.filter((st) => st.value !== station)
+              .map((st) => stationLabel(stations, st.value, !isMy)).join(' · ') || '—'}
+          </small>
+        </div>
+      </div>
+      </SummarySection>
 
       <div className="tabs">
         {stations.map((st) => (

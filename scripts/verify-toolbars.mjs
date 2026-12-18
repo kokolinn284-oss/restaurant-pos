@@ -31,7 +31,7 @@ const note = (label, ok, detail = '') => {
    add: screen owns a primary emerald action · range: date slot is filled
    summary: screen renders a summary block, so the bar must carry its toggle */
 const SCREENS = [
-  { key: 'menu', bar: 'query', add: true, range: false },
+  { key: 'menu', bar: 'query', add: true, range: false, summary: true },
   { key: 'inventory', bar: 'query', add: true, range: false, summary: true },
   { key: 'purchase-history', bar: 'query', add: false, range: true, summary: true },
   { key: 'suppliers', bar: 'query', add: true, range: true, summary: true },
@@ -46,15 +46,15 @@ const SCREENS = [
   { key: 'expiring', bar: 'query', add: false, range: true, summary: true },
   { key: 'sales', bar: 'query', add: false, range: true, summary: true },
   { key: 'expenses', bar: 'query', add: true, range: true, summary: true },
-  { key: 'audit', bar: 'query', add: false, range: true },
+  { key: 'audit', bar: 'query', add: false, range: true, summary: true },
   { key: 'reports', bar: 'range', add: false, range: true, summary: true },
   { key: 'analytics', bar: 'range', add: false, range: true, summary: true },
   { key: 'compare', bar: 'range', add: false, range: true, summary: true },
   { key: 'costs', bar: 'range', add: false, range: true, summary: true },
-  { key: 'performance', bar: 'range', add: false, range: true },
+  { key: 'performance', bar: 'range', add: false, range: true, summary: true },
   { key: 'alcohol', bar: 'range', add: false, range: true, summary: true },
   { key: 'dashboard', bar: 'action', add: false, range: false, summary: true },
-  { key: 'kitchen', bar: 'action', add: false, range: false },
+  { key: 'kitchen', bar: 'action', add: false, range: false, summary: true },
   { key: 'purchasing', bar: 'action', add: true, range: false, summary: true },
   { key: 'shifts', bar: 'action', add: true, range: false, summary: true },
   { key: 'expensecats', bar: 'query', add: true, range: false, summary: true },

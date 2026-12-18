@@ -3,6 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Empty } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { useDatePreset } from '../reportRange.js';
 import { downloadCsv } from '../csv.js';
 import { shopDateTime12 } from '../time.js';
@@ -49,6 +50,7 @@ const ACTION_LABEL = {
 
 export default function AuditLog({ showToast }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('audit');
   const range = useDatePreset('d7');
   const { from, to } = range;
   const [action, setAction] = useState('');
@@ -87,6 +89,11 @@ export default function AuditLog({ showToast }) {
 
   const actionLabel = (a) => t(ACTION_LABEL[a] || a);
   const totalActions = useMemo(() => (data.actions || []).reduce((s, a) => s + a.n, 0), [data.actions]);
+
+  const topActions = [...(data.actions || [])]
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 3);
+  const cardTone = (a) => ({ amber: 'amber', indigo: 'indigo', bad: 'rose' }[ACTION_TONE[a]] || 'indigo');
 
   const exportCsv = () => {
     downloadCsv(`audit-${from}-${to}.csv`,
@@ -136,7 +143,25 @@ export default function AuditLog({ showToast }) {
         ]}
         onExportExcel={exportCsv}
         exportLabel="CSV"
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('မှတ်တမ်း အနှစ်ချုပ်') }}
       />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
+      <div className="stat-grid compact">
+        <div className="stat-card">
+          <span>{t('မှတ်တမ်း စုစုပေါင်း')}</span>
+          <strong>{data.total}</strong>
+          <small className="muted">{from} → {to}</small>
+        </div>
+        {topActions.map((a) => (
+          <div key={a.action} className={`stat-card ${cardTone(a.action)}`}>
+            <span>{actionLabel(a.action)}</span>
+            <strong>{a.n}</strong>
+            <small className="muted">{Math.round((a.n / (totalActions || 1)) * 100)}%</small>
+          </div>
+        ))}
+      </div>
+      </SummarySection>
 
       <section className="panel">
 

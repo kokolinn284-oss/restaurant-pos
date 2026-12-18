@@ -4,6 +4,7 @@ import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty, AddableSelect, stationLabel, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
 import CardActionMenu from '../components/CardMenu.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { ImagePickerModal } from '../components/FoodPresetPicker.jsx';
 import { getFoodImage } from '../foodPresets.js';
 import { downloadCsv } from '../csv.js';
@@ -25,6 +26,7 @@ const compactMoney = (n) => Number(n || 0).toLocaleString('en-US');
 
 export default function MenuAdmin({ data, reload, showToast }) {
   const { t, isEn, isMy } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('menu');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [catId, setCatId] = useState('all');
 
@@ -408,6 +410,12 @@ export default function MenuAdmin({ data, reload, showToast }) {
     },
   ];
 
+  const offSaleCount = data.items.filter((i) => !i.available).length;
+  const alcoholCount = data.items.filter((i) => i.is_alcohol).length;
+  const perCategory = data.categories.length
+    ? Math.round(data.items.length / data.categories.length)
+    : 0;
+
   return (
     <div className="stack">
           {/* Advanced Enhanced Toolbar with Dropdown Category Filter */}
@@ -454,6 +462,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
             onImportExcel={handleImportExcel}
             sampleTemplate={sampleMenuTemplate}
             activeFilterCount={activeFilterCount}
+            summary={{ open: sumOpen, onToggle: toggleSum, label: t('မီနူး အနှစ်ချုပ်') }}
             primaryAction={
               <button
                 type="button"
@@ -470,6 +479,31 @@ export default function MenuAdmin({ data, reload, showToast }) {
               </button>
             }
           />
+
+          <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
+          <div className="stat-grid compact">
+            <div className="stat-card">
+              <span>{t('ဟင်း စုစုပေါင်း')}</span>
+              <strong>{data.items.length}</strong>
+              <small className="muted">{filteredItems.length} / {data.items.length}</small>
+            </div>
+            <div className="stat-card amber">
+              <span>{t('ပိတ်ထားသည်')}</span>
+              <strong>{offSaleCount}</strong>
+              <small className="muted">{data.items.length - offSaleCount} {t('ရောင်းချနေသည်')}</small>
+            </div>
+            <div className="stat-card indigo">
+              <span>{t('အမျိုးအစား')}</span>
+              <strong>{data.categories.length}</strong>
+              <small className="muted">≈ {perCategory} {t('ဟင်း')}</small>
+            </div>
+            <div className="stat-card rose">
+              <span>{t('အရက် ၁၈+')}</span>
+              <strong>{alcoholCount}</strong>
+              <small className="muted">{data.items.length - alcoholCount} {t('ပုံမှန်')}</small>
+            </div>
+          </div>
+          </SummarySection>
 
           {/* Empty State */}
           {sortedItems.length === 0 ? (

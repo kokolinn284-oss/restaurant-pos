@@ -381,7 +381,9 @@ function QBar({
     />
   );
 
-  const importChip = exportImport?.onImport && !phone && (
+  /* Import is the rarest action on the row, so it keeps its More-sheet entry and
+     only earns a chip when the bar has room for words as well. */
+  const importChip = exportImport?.onImport && roomy && (
     <Chip3D
       tone="excel"
       icon="upload"
