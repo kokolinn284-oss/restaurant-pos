@@ -3,6 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Empty } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { downloadCsv } from '../csv.js';
 
 const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
@@ -10,6 +11,7 @@ const RANGES = [7, 14, 30];
 
 export default function ReorderSuggestions({ showToast, go }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('reorder');
   const [days, setDays] = useState(7);
   const [data, setData] = useState({ rows: [], totalCost: 0, coverDays: 7 });
   const [loading, setLoading] = useState(true);
@@ -79,22 +81,6 @@ export default function ReorderSuggestions({ showToast, go }) {
         </div>
       </div>
 
-      <div className="stats-grid">
-        <div className="stat-card">
-          <span><Icon name="cart" size={14} /> {t('မှာယူရန် အကြံပြုချက်')}</span>
-          <strong>{rows.length}</strong>
-          <small className="muted">{t('ပစ္စည်း')}</small>
-        </div>
-        <div className="stat-card amber">
-          <span><Icon name="cash" size={14} /> {t('ခန့်မှန်း ကုန်ကျစရိတ်')}</span>
-          <strong>{money(data.totalCost || 0)}</strong>
-        </div>
-        <div className="stat-card indigo">
-          <span><Icon name="calendar" size={14} /> {t('ဖုံးလွှမ်းရက်')}</span>
-          <strong>{data.coverDays} {t('ရက်')}</strong>
-        </div>
-      </div>
-
       <DataTableToolbar
         search={q}
         setSearch={setQ}
@@ -115,7 +101,26 @@ export default function ReorderSuggestions({ showToast, go }) {
         ]}
         onExportExcel={list.length ? exportCsv : null}
         exportLabel="CSV"
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('မှာယူရန် အနှစ်ချုပ်') }}
       />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
+      <div className="stats-grid">
+        <div className="stat-card">
+          <span><Icon name="cart" size={14} /> {t('မှာယူရန် အကြံပြုချက်')}</span>
+          <strong>{rows.length}</strong>
+          <small className="muted">{t('ပစ္စည်း')}</small>
+        </div>
+        <div className="stat-card amber">
+          <span><Icon name="cash" size={14} /> {t('ခန့်မှန်း ကုန်ကျစရိတ်')}</span>
+          <strong>{money(data.totalCost || 0)}</strong>
+        </div>
+        <div className="stat-card indigo">
+          <span><Icon name="calendar" size={14} /> {t('ဖုံးလွှမ်းရက်')}</span>
+          <strong>{data.coverDays} {t('ရက်')}</strong>
+        </div>
+      </div>
+      </SummarySection>
 
       <section className="panel">
         <div className="panel-head">

@@ -694,6 +694,7 @@ export function ReportToolbar({
   exportLabel,
   onExportExcel,
   primaryAction,
+  summary = null,
   moreRows = null,
 }) {
   const bp = useToolbarBreakpoint();
@@ -706,6 +707,7 @@ export function ReportToolbar({
       groups={filterGroups || []}
       sort={sortOptions?.length ? { options: sortOptions, value: sortField, order: sortOrder, onChange: setSortField, onOrder: setSortOrder } : null}
       tools={tools}
+      summary={summary}
       exportImport={onExportExcel ? { onExport: onExportExcel, exportLabel } : null}
       primary={primaryAction}
       moreRows={moreRows}

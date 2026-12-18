@@ -3,6 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Empty } from '../components/ui.jsx';
 import { ReportToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { useDatePreset } from '../reportRange.js';
 
 /* ကုန်ကျစရိတ် & စတော့ အနှစ်ချုပ် — where the money went between purchase and plate.
@@ -13,6 +14,7 @@ import { useDatePreset } from '../reportRange.js';
 export default function CostControl({ staff, showToast }) {
   const allowed = ['owner', 'cashier'].includes(staff.role);
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('costs');
   const range = useDatePreset('d30');
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -52,12 +54,15 @@ export default function CostControl({ staff, showToast }) {
         <div className="page-sub">{t('ဝယ်ထားတာ၊ သုံးလိုက်တာ၊ ကျန်ထားတာ — တစ်ကျက်စီမြင်ရအောင်')}</div>
       </div>
 
-      <ReportToolbar range={range} />
+      <ReportToolbar range={range}
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('ကုန်ကျစရိတ် အနှစ်ချုပ်') }}
+      />
 
       {!d && busy ? <Empty text={t('ဖတ်နေသည်…')} /> : null}
 
       {d ? (
         <>
+          <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
           <div className="stat-grid fluid">
             <Kpi label={t('စတော့တန်ဖိုး (အခု)')} value={`${money(d.inventory.value)}`} icon="box" tone="amber"
               sub={t('ပစ္စည်း {n} မျိုး · လိုအပ်: {low} မျိုး', { n: d.inventory.items, low: d.inventory.low_count })} alarm={d.inventory.low_count > 0} />
@@ -78,6 +83,7 @@ export default function CostControl({ staff, showToast }) {
               sub={d.loss_pct != null ? `${t('အရောင်း၏')} ${d.loss_pct}%` : '\u2014'} />
             <Kpi label={t('ကာလအတွင်း အရောင်းငွေ')} value={`${money(d.revenue)}`} icon="receipt" tone="sky" />
           </div>
+          </SummarySection>
 
           {d.inventory.low_count > 0 ? (
             <div className="cmp-panel">

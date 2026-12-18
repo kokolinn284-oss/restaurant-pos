@@ -3,9 +3,11 @@ import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 
 export default function MenuCategories({ showToast, go, reload }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('menu-categories');
   const [cats, setCats] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
@@ -121,6 +123,20 @@ export default function MenuCategories({ showToast, go, reload }) {
         </div>
       </div>
 
+      <DataTableToolbar
+        search={q}
+        setSearch={setQ}
+        searchPlaceholder={t('အမျိုးအစား ရှာဖွေပါ...')}
+        secondaryTools={[{ key: 'dishes', icon: 'bowl', label: t('ဟင်းများ'), onClick: () => go('menu') }]}
+        primaryAction={
+          <button type="button" className="btn btn-add" data-action="add-category" onClick={openAdd}>
+            <Icon name="plus" size={16} /> <span className="lbl">{t('အမျိုးအစား အသစ်')}</span>
+          </button>
+        }
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('ဟင်းပွဲ အမျိုးအစား အနှစ်ချုပ်') }}
+      />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
       <div className="stats-grid">
         <div className="stat-card">
           <span className="stat-label"><Icon name="tag" size={14} /> {t('စုစုပေါင်း အမျိုးအစား')}</span>
@@ -137,18 +153,7 @@ export default function MenuCategories({ showToast, go, reload }) {
           </strong>
         </div>
       </div>
-
-      <DataTableToolbar
-        search={q}
-        setSearch={setQ}
-        searchPlaceholder={t('အမျိုးအစား ရှာဖွေပါ...')}
-        secondaryTools={[{ key: 'dishes', icon: 'bowl', label: t('ဟင်းများ'), onClick: () => go('menu') }]}
-        primaryAction={
-          <button type="button" className="btn btn-add" data-action="add-category" onClick={openAdd}>
-            <Icon name="plus" size={16} /> <span className="lbl">{t('အမျိုးအစား အသစ်')}</span>
-          </button>
-        }
-      />
+      </SummarySection>
 
       {loading ? (
         <div className="empty">{t('ဖတ်နေသည်…')}</div>

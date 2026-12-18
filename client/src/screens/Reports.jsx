@@ -3,6 +3,7 @@ import { api, money, today, METHOD_KEY } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon } from '../components/ui.jsx';
 import { ReportToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { downloadCsv } from '../csv.js';
 import { shopTime } from '../time.js';
 
@@ -15,6 +16,7 @@ export default function Reports({ showToast }) {
   const [alcohol, setAlcohol] = useState([]);
   const [staffSales, setStaffSales] = useState([]);
   const [voids, setVoids] = useState({ cancelledItems: [], voidedOrders: [] });
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('reports');
 
   const load = async (d) => {
     try {
@@ -85,6 +87,7 @@ export default function Reports({ showToast }) {
 
       <ReportToolbar
         range={range}
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('အရောင်း အနှစ်ချုပ်') }}
         tools={[
           { key: 'items', icon: 'download', label: t('ဟင်း CSV'), onClick: exportItems },
           { key: 'staff', icon: 'download', label: t('ဝန်ထမ်း CSV'), onClick: exportStaff },
@@ -92,6 +95,7 @@ export default function Reports({ showToast }) {
         ]}
       />
 
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
       <div className="stat-grid fluid">
         <div className="stat-card"><span>{t('အရောင်း')}</span><strong>{money(sum?.total || 0)}</strong><small className="muted">{sum?.orderCount || 0} {t('အော်ဒါ')}</small></div>
         <div className="stat-card amber"><span>{t('လျော့ငွေ')}</span><strong>{money(sum?.discount || 0)}</strong><small className="muted">{t('ပေးထားသော လျှော့ငွေ')}</small></div>
@@ -103,6 +107,7 @@ export default function Reports({ showToast }) {
         <div className="stat-card rose"><span>{t('ဟင်းခ ကုန်ကျစရိတ်')}</span><strong>{money(sum?.cost || 0)}</strong><small className="muted">{t('ယနေ့')}</small></div>
         <div className="stat-card"><span>{t('အသားတင် အမြတ်')}</span><strong>{money(sum?.netProfit || 0)}</strong><small className="muted">{sum?.netMargin || 0}% {t('အမြတ်နှုန်း')} · {t('အသုံးစရိတ် နုတ်ပြီး')}</small></div>
       </div>
+      </SummarySection>
 
       <div className="two-col">
         <section className="panel">

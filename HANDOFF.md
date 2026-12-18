@@ -227,7 +227,7 @@ Every screen renders **one** unified query/action row — `.data-toolbar.qbar` i
 | Screen kind | Component | Slot order (LTR, one row) |
 |---|---|---|
 | List / CRUD (`MenuAdmin`, `Inventory`, `Suppliers`, `DailySales`, `AuditLog`, …) | `DataTableToolbar` | `[🔍 Search][📅 Range][filter chips ≤2][⚙ Advanced][↕ Sort][▦ View][▾ Summary]` → spacer → `[secondary tools][⬇ Export][⬆ Import][➕ Emerald Add]` → `[⊞ More]` |
-| Report / analytics (`Reports`, `Analytics`, `Compare`, `CostControl`, `Performance`, `AlcoholReport`) | `ReportToolbar` | `[ဒီနေ့][၇ ရက်][၃၀ ရက်][ဒီလ][ရွေး…]` → spacer → `[tools][⬇ Export][➕][⊞ More]` |
+| Report / analytics (`Reports`, `Analytics`, `Compare`, `CostControl`, `Performance`, `AlcoholReport`) | `ReportToolbar` | `[ဒီနေ့][၇ ရက်][၃၀ ရက်][ဒီလ][ရွေး…][▾ Summary]` → spacer → `[tools][⬇ Export][➕][⊞ More]` |
 | Action-only (`Dashboard`, `Kitchen`, `Purchasing`, `Shifts`, `Settings*`, `Tables`) | `ActionBar` | `[▾ Summary]` → spacer → `[tools][➕ / 💾 Emerald]` → `[⊞ More]` |
 
 Non-negotiables the gate checks: Search (or date presets) is always the leftmost slot and no
@@ -249,19 +249,35 @@ A screen whose heading already states the action may drop the words instead: giv
 holds a fixed `64px` width — wider than the bare `42px` square, so the primary action still reads as
 the main target — and the gate rejects an icon-only CTA that is unnamed or narrower than `56px`.
 `useToolbarBreakpoint()`
-(`client/src/components/useToolbarBreakpoint.js`) returns `phone | tablet | desktop | wide` and is
-the only JS mirror of those CSS tiers. Phones fold Advanced / Sort / Export / tools / Summary into the
-`⊞ More` bottom sheet (`QuerySheet` in `client/src/components/datapos.jsx`).
+(`client/src/components/useToolbarBreakpoint.js`) returns `phone | tablet | desktop | wide`. Phones fold
+Advanced / Sort / Export / tools / Summary into the `⊞ More` bottom sheet (`QuerySheet` in
+`client/src/components/datapos.jsx`).
+
+**Any screen that renders a summary block must drive it from the toolbar chip**, not from a
+`useState(true)` next to the section. Pass `summary={{ open, onToggle, label }}` to the bar and render
+the block inside `<SummarySection bare open={…} onOpenChange={…}>`; `ReportToolbar` forwards `summary`
+to QBar exactly like the other two wrappers, so report screens are not exempt. State comes from
+`useSummaryToggle(navKey, defaultOpen = true)` (`client/src/components/datapos.jsx`), which persists one
+JSON map at `localStorage.pos_summary` — `{"sales": false, …}`, a missing key meaning "default open" —
+so a collapse survives navigation and reload, and the default-open screen is never a write. Put the
+summary block *after* its toolbar: a block above the bar reads as if the chip belonged to the previous
+section. The gate asserts the chip is present at every non-phone tier (`no-summary-chip`), absent on
+phones (`summary-not-folded`), and probes `sales` twice directly — collapse at `1600` must store
+`pos_summary.sales === false`, drop the `.dsummary`, and still be collapsed after navigating away and
+back; at `390` the toggle must appear only as a `⊞ More` sheet option that closes the sheet and toggles
+the block. One deliberate exception: `DataTableToolbar` swaps the whole row for the
+`.bulk-actions-bar` while rows are selected, so the chip disappears with it — that is the selection
+state, not the screen, and the gate never selects rows.
 
 ```bash
 npm run dev & node server/index.js &   # :5173 + :3000
 node scripts/verify-toolbars.mjs
-# expect the last line: === TOOLBAR VERIFY: 0/272 failing ===
+# expect the last line: === TOOLBAR VERIFY: 0/274 failing ===
 ```
 
 Filters: `TB_SCREENS=menu,inventory` · `TB_VIEWPORTS=desktop,tablet,phone,wide` · `TB_THEMES=light,dark` ·
 `TB_KEEP=1` (screenshot every pass, not just failures) · `TB_APP` / `TB_API`. Screens are declared in
-the `SCREENS` list with `bar: 'query' | 'range' | 'action'`, `add`, `range`; add the key there in the
+the `SCREENS` list with `bar: 'query' | 'range' | 'action'`, `add`, `range`, `summary`; add the key there in the
 same commit when you add a screen.
 
 The `wide` tier (`1600×900`) carries one extra assertion the others do not: **every label must be
@@ -308,6 +324,8 @@ Rules that the verification gate enforces:
 - one screen renders exactly one `.data-toolbar.qbar` row (§5.6): nothing in `.page-head`, no stacked
   toolbar rows, no `.toolbar-row.page-toolbar` / `.cmp-presets` leftovers — and the screen is listed
   in `scripts/verify-toolbars.mjs` with the right `bar` kind;
+- if the screen renders a summary block, it carries `summary: true` in that same `SCREENS` list and
+  drives the block from `useSummaryToggle(navKey)` + the bar's `summary` prop (§5.6);
 
 ---
 

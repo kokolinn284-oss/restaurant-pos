@@ -4,12 +4,14 @@ import { useI18n } from '../i18n.jsx';
 import { downloadCsv } from '../csv.js';
 import { Icon, Empty } from '../components/ui.jsx';
 import { ReportToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { useDatePreset, windowDays } from '../reportRange.js';
 
 const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
 
 export default function Analytics({ showToast, go }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('analytics');
   const range = useDatePreset('d30');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -40,8 +42,11 @@ export default function Analytics({ showToast, go }) {
 
       <ReportToolbar range={range}
         tools={[{ key: 'refresh', icon: 'arrow', label: t('ပြန်ဖတ်'), onClick: load }]}
-        onExportExcel={usage.length ? exportCsv : null} exportLabel="CSV" />
+        onExportExcel={usage.length ? exportCsv : null} exportLabel="CSV"
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('ခွဲခြမ်းစိတ်ဖြာ အနှစ်ချုပ်') }}
+      />
 
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
       <div className="stats-grid">
         <div className="stat-card">
           <span><Icon name="cash" size={14} /> {t('ရောင်းရငွေ')}</span>
@@ -84,6 +89,7 @@ export default function Analytics({ showToast, go }) {
           </small>
         </div>
       </div>
+      </SummarySection>
 
       <section className="panel">
         <div className="panel-head">

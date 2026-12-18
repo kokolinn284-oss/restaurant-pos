@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty } from './ui.jsx';
 import { DataTableToolbar } from './DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from './datapos.jsx';
 
 /* Master data for stock products (ဂိုဒေါင်း ပစ္စည်း): the category list and the
    unit list. Every add / edit / delete here is the single source of truth the
@@ -12,6 +13,7 @@ import { DataTableToolbar } from './DataTableToolbar.jsx';
 export default function ProductDictionary({ kind = 'category', showToast }) {
   const { t } = useI18n();
   const isCat = kind === 'category';
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle(isCat ? 'product-categories' : 'product-units');
   const base = isCat ? '/product-categories' : '/product-units';
   const [rows, setRows] = useState([]);
   const [q, setQ] = useState('');
@@ -94,6 +96,25 @@ export default function ProductDictionary({ kind = 'category', showToast }) {
         </div>
       </div>
 
+      <DataTableToolbar
+        search={q}
+        setSearch={setQ}
+        searchPlaceholder={isCat ? t('အမျိုးအစား ရှာရန်') : t('ယူနစ် ရှာရန်')}
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t(isCat ? 'အမျိုးအစား အနှစ်ချုပ်' : 'ယူနစ် အနှစ်ချုပ်') }}
+        primaryAction={
+          <button
+            type="button"
+            className="btn btn-add"
+            data-action={isCat ? 'add-product-category' : 'add-product-unit'}
+            onClick={openNew}
+          >
+            <Icon name="plus" size={16} />
+            <span className="lbl">{isCat ? t('အမျိုးအစား အသစ်') : t('ယူနစ် အသစ်')}</span>
+          </button>
+        }
+      />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
       <div className="ps-stats">
         <div className="dcard ps-stat">
           <span className={`ps-stat-ico ${isCat ? 't-amber' : 't-sky'}`}><Icon name={isCat ? 'tag' : 'list'} size={16} /></span>
@@ -110,23 +131,7 @@ export default function ProductDictionary({ kind = 'category', showToast }) {
           </div>
         </div>
       </div>
-
-      <DataTableToolbar
-        search={q}
-        setSearch={setQ}
-        searchPlaceholder={isCat ? t('အမျိုးအစား ရှာရန်') : t('ယူနစ် ရှာရန်')}
-        primaryAction={
-          <button
-            type="button"
-            className="btn btn-add"
-            data-action={isCat ? 'add-product-category' : 'add-product-unit'}
-            onClick={openNew}
-          >
-            <Icon name="plus" size={16} />
-            <span className="lbl">{isCat ? t('အမျိုးအစား အသစ်') : t('ယူနစ် အသစ်')}</span>
-          </button>
-        }
-      />
+      </SummarySection>
 
       {filtered.length === 0 ? (
         <Empty text={q

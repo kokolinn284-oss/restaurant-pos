@@ -4,7 +4,7 @@ import { useI18n } from '../i18n.jsx';
 import { shopDate, shopDateTime } from '../time.js';
 import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
-import { SummarySection } from '../components/datapos.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 
 const BLANK = { name: '', contact_person: '', phone: '', address: '', payment_terms: '', note: '' };
 
@@ -14,7 +14,7 @@ export default function Suppliers({ staff, showToast, go }) {
   const [q, setQ] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [balance, setBalance] = useState('all');
-  const [summaryOpen, setSummaryOpen] = useState(true);
+  const [summaryOpen, toggleSummary, setSummaryOpen] = useSummaryToggle('suppliers');
   const [detail, setDetail] = useState(null);
   const [edit, setEdit] = useState(null);
   const [pay, setPay] = useState(null);
@@ -134,7 +134,7 @@ export default function Suppliers({ staff, showToast, go }) {
             options: [{ value: 'with_closed', label: t('ပိတ်ထားသူများ အပါအဝင်') }],
           },
         ]}
-        summary={{ open: summaryOpen, onToggle: () => setSummaryOpen((v) => !v), label: t('ကုန်သည် လက်ကျန် အနှစ်ချုပ်') }}
+        summary={{ open: summaryOpen, onToggle: toggleSummary, label: t('ကုန်သည် လက်ကျန် အနှစ်ချုပ်') }}
         primaryAction={
           <button type="button" className="btn btn-add" data-action="add-supplier" onClick={() => setEdit({ ...BLANK })}>
             <Icon name="plus" size={16} /> <span className="lbl">{t('ကုန်သည် အသစ်')}</span>

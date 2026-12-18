@@ -4,6 +4,7 @@ import { useI18n } from '../i18n.jsx';
 import { shopDate, shopDateTime } from '../time.js';
 import { Icon, Modal, Field, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { downloadCsv } from '../csv.js';
 
 const CREDIT_METHODS = PAY_METHODS_FALLBACK.filter(m => m.code !== 'credit').map(m => [m.code, m.name]);
@@ -11,6 +12,7 @@ const initialOf = (name) => (name || '?').trim().slice(0, 1);
 
 export default function Credits({ data, staff, reload, showToast, go }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('credits');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [scope, setScope] = useState('open');
@@ -107,17 +109,6 @@ export default function Credits({ data, staff, reload, showToast, go }) {
         </div>
       </div>
 
-      <div className="stat-grid compact">
-        <div className="stat-card rose">
-          <span><Icon name="receipt" size={14} /> {t('ကျန်ငွေ အကြွေး')}</span>
-          <strong>{money(creditTotal)}</strong>
-        </div>
-        <div className="stat-card indigo">
-          <span><Icon name="wallet" size={14} /> {t('အကြွေး မှတ်တမ်း')}</span>
-          <strong>{rows.length}</strong>
-        </div>
-      </div>
-
       <DataTableToolbar
         search={q}
         setSearch={setQ}
@@ -135,7 +126,21 @@ export default function Credits({ data, staff, reload, showToast, go }) {
         secondaryTools={[{ key: 'members', icon: 'users', label: t('အဖွဲ့ဝင်'), onClick: () => go('members') }]}
         onExportExcel={list.length ? exportCsv : null}
         exportLabel="CSV"
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('အကြွေး အနှစ်ချုပ်') }}
       />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
+      <div className="stat-grid compact">
+        <div className="stat-card rose">
+          <span><Icon name="receipt" size={14} /> {t('ကျန်ငွေ အကြွေး')}</span>
+          <strong>{money(creditTotal)}</strong>
+        </div>
+        <div className="stat-card indigo">
+          <span><Icon name="wallet" size={14} /> {t('အကြွေး မှတ်တမ်း')}</span>
+          <strong>{rows.length}</strong>
+        </div>
+      </div>
+      </SummarySection>
 
       {loading ? (
         <div className="empty">{t('ဖတ်နေသည်…')}</div>

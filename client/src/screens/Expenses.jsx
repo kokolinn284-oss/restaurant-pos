@@ -3,6 +3,7 @@ import { api, money, today } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty, AddableSelect, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { useDatePreset } from '../reportRange.js';
 import { downloadCsv } from '../csv.js';
 
@@ -15,6 +16,7 @@ const newForm = () => ({
 
 export default function Expenses({ staff, reload, showToast }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('expenses');
   const range = useDatePreset('month');
   const { from, to } = range;
   const [q, setQ] = useState('');
@@ -136,8 +138,10 @@ export default function Expenses({ staff, reload, showToast }) {
             <Icon name="plus" size={16} /> <span className="lbl">{t('အသုံးစရိတ် ထည့်')}</span>
           </button>
         }
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('အသုံးစရိတ် အနှစ်ချုပ်') }}
       />
 
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
       <div className="stat-grid compact">
         <div className="stat-card rose">
           <span>{t('စုစုပေါင်း အသုံးစရိတ်')}</span>
@@ -155,6 +159,7 @@ export default function Expenses({ staff, reload, showToast }) {
           <small className="muted">{t('ငွေပေးချေမှု')}</small>
         </div>
       </div>
+      </SummarySection>
 
       <section className="panel">
         <div className="panel-head"><h3><Icon name="receipt" size={16} /> {t('အသုံးစရိတ် မှတ်တမ်း')}</h3></div>

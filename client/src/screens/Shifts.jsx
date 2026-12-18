@@ -3,6 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field } from '../components/ui.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { shopDate, shopTime } from '../time.js';
 
 export default function Shifts({ showToast }) {
@@ -13,6 +14,7 @@ export default function Shifts({ showToast }) {
   const [cash, setCash] = useState('');
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(true);
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('shifts');
 
   const load = async () => {
     setLoading(true);
@@ -53,12 +55,15 @@ export default function Shifts({ showToast }) {
         <h2>{t('ဆိုင် ဖွင့်/ပိတ် · ငွေရှင်း')}</h2>
       </div>
 
-      <ActionBar primaryAction={shift ? (
-        <button type="button" className="btn btn-add" onClick={() => { setCash(''); setNote(''); setModal('close'); }}><Icon name="check" size={15} /> <span className="lbl">{t('ဆိုင်ပိတ်')}</span></button>
-      ) : (
-        <button type="button" className="btn btn-add" onClick={() => { setCash(''); setModal('open'); }}><Icon name="cash" size={15} /> <span className="lbl">{t('ဆိုင်ဖွင့်')}</span></button>
-      )} />
+      <ActionBar
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('ဆိုင် ဖွင့်/ပိတ် အနှစ်ချုပ်') }}
+        primaryAction={shift ? (
+          <button type="button" className="btn btn-add" onClick={() => { setCash(''); setNote(''); setModal('close'); }}><Icon name="check" size={15} /> <span className="lbl">{t('ဆိုင်ပိတ်')}</span></button>
+        ) : (
+          <button type="button" className="btn btn-add" onClick={() => { setCash(''); setModal('open'); }}><Icon name="cash" size={15} /> <span className="lbl">{t('ဆိုင်ဖွင့်')}</span></button>
+        )} />
 
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
       <section className="panel">
         <div className="panel-head">
           <h3><Icon name="clock" size={16} /> {t('ဆိုင် ဖွင့်/ပိတ် · ငွေရှင်း')}</h3>
@@ -90,6 +95,7 @@ export default function Shifts({ showToast }) {
           </>
         )}
       </section>
+      </SummarySection>
 
       <section className="panel">
         <div className="panel-head">

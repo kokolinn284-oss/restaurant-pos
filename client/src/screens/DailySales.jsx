@@ -4,6 +4,7 @@ import { printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { useDatePreset } from '../reportRange.js';
 import Receipt from '../components/Receipt.jsx';
 import { downloadCsv } from '../csv.js';
@@ -13,6 +14,7 @@ const dayKey = (o) => shopDate(o.closed_at || o.opened_at) || '—';
 
 export default function DailySales({ data, staff, showToast }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('sales');
   const range = useDatePreset('today');
   const { from, to } = range;
   const [status, setStatus] = useState('paid');
@@ -148,8 +150,10 @@ export default function DailySales({ data, staff, showToast }) {
         }]}
         onExportExcel={history.length ? exportHistory : null}
         exportLabel="CSV"
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('နေ့စဉ် အရောင်း အနှစ်ချုပ်') }}
       />
 
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
       <div className="stat-grid compact">
         <div className="stat-card">
           <span>{t('အရောင်း')}</span>
@@ -170,6 +174,7 @@ export default function DailySales({ data, staff, showToast }) {
           <small className="muted">{t('ရှင်းပြီး')}</small>
         </div>
       </div>
+      </SummarySection>
 
       {history.length === 0 ? (
         <div className="empty">{q.trim() ? t('ရှာတွေ့ မရပါ') : t('ဒေတာ မရှိပါ')}</div>

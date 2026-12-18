@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 
 export default function ExpenseCategories({ staff, showToast }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('expensecats');
   const canManage = staff?.role === 'owner';
   const [cats, setCats] = useState([]);
   const [q, setQ] = useState('');
@@ -69,8 +71,10 @@ export default function ExpenseCategories({ staff, showToast }) {
       <DataTableToolbar
         search={q} setSearch={setQ} searchPlaceholder={t('အမျိုးအစား ရှာဖွေပါ...')}
         primaryAction={canManage ? <button type="button" className="btn btn-add" data-action="add-expense-category" onClick={() => { setNewCat(''); setAddOpen(true); }}><Icon name="plus" size={15} /> <span className="lbl">{t('အမျိုးအစား အသစ်')}</span></button> : null}
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('အမျိုးအစား အနှစ်ချုပ်') }}
       />
 
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
       <div className="stat-grid compact">
         <div className="stat-card rose">
           <span>{t('စုစုပေါင်း အသုံးစရိတ်')}</span>
@@ -85,6 +89,7 @@ export default function ExpenseCategories({ staff, showToast }) {
           <strong>{cats.length}</strong>
         </div>
       </div>
+      </SummarySection>
 
       <section className="panel">
         <div className="panel-head"><h3><Icon name="chart" size={16} /> {t('အမျိုးအစားအလိုက်')}</h3></div>

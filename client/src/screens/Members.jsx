@@ -3,12 +3,14 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field } from '../components/ui.jsx';
 import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 
 const TIER_KEY = { normal: 'ပုံမှန်', silver: 'ငွေရောင်', gold: 'ရွှေရောင်' };
 const TIER_ORDER = ['gold', 'silver', 'normal'];
 
 export default function Members({ data, reload, showToast, go }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('members');
   const [q, setQ] = useState('');
   const [tier, setTier] = useState('all');
   const [edit, setEdit] = useState(null);
@@ -69,21 +71,6 @@ export default function Members({ data, reload, showToast, go }) {
         </div>
       </div>
 
-      <div className="stat-grid compact">
-        <div className="stat-card indigo">
-          <span><Icon name="users" size={14} /> {t('အဖွဲ့ဝင်')}</span>
-          <strong>{customers.length}</strong>
-        </div>
-        <div className="stat-card amber">
-          <span><Icon name="spark" size={14} /> {t('စုစုပေါင်း အမှတ်')}</span>
-          <strong>{totalPoints.toLocaleString()}</strong>
-        </div>
-        <div className="stat-card rose">
-          <span><Icon name="receipt" size={14} /> {t('ကျန်ငွေ အကြွေး')}</span>
-          <strong>{money(creditTotal)}</strong>
-        </div>
-      </div>
-
       <DataTableToolbar
         search={q}
         setSearch={setQ}
@@ -116,7 +103,25 @@ export default function Members({ data, reload, showToast, go }) {
             <Icon name="plus" size={16} /> <span className="lbl">{t('အဖွဲ့ဝင် အသစ်')}</span>
           </button>
         }
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('ဖောက်သည် အနှစ်ချုပ်') }}
       />
+
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
+      <div className="stat-grid compact">
+        <div className="stat-card indigo">
+          <span><Icon name="users" size={14} /> {t('အဖွဲ့ဝင်')}</span>
+          <strong>{customers.length}</strong>
+        </div>
+        <div className="stat-card amber">
+          <span><Icon name="spark" size={14} /> {t('စုစုပေါင်း အမှတ်')}</span>
+          <strong>{totalPoints.toLocaleString()}</strong>
+        </div>
+        <div className="stat-card rose">
+          <span><Icon name="receipt" size={14} /> {t('ကျန်ငွေ အကြွေး')}</span>
+          <strong>{money(creditTotal)}</strong>
+        </div>
+      </div>
+      </SummarySection>
 
       {list.length === 0 ? (
         <div className="empty member-empty">

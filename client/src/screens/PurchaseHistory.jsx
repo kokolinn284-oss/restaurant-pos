@@ -3,7 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { shopDate } from '../time.js';
 import { Icon, Modal, Empty } from '../components/ui.jsx';
-import { SummarySection } from '../components/datapos.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
 import { downloadCsv } from '../csv.js';
 
@@ -28,7 +28,7 @@ export default function PurchaseHistory({ showToast, go }) {
   const [receipts, setReceipts] = useState([]);
   const [q, setQ] = useState('');
   const [adv, setAdv] = useState({});
-  const [summaryOpen, setSummaryOpen] = useState(true);
+  const [summaryOpen, toggleSummary, setSummaryOpen] = useSummaryToggle('purchase-history');
   const [detail, setDetail] = useState(null);
 
   const load = async () => {
@@ -95,7 +95,7 @@ export default function PurchaseHistory({ showToast, go }) {
         }}
         activeFilterCount={selStatus ? 1 : 0}
         onExportExcel={exportCsv}
-        summary={{ open: summaryOpen, onToggle: () => setSummaryOpen((v) => !v), label: t('အဝယ်မှတ်တမ်း အနှစ်ချုပ်') }}
+        summary={{ open: summaryOpen, onToggle: toggleSummary, label: t('အဝယ်မှတ်တမ်း အနှစ်ချုပ်') }}
         primaryAction={
           <button type="button" className="btn btn-add" data-action="add-purchase" onClick={() => go('purchasing')}>
             <Icon name="plus" size={16} /> <span className="lbl">{t('အဝယ်သွင်း')}</span>

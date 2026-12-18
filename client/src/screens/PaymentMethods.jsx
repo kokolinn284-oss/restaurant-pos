@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 
 export default function PaymentMethods({ staff, showToast }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('payments');
   const canManage = staff?.role === 'owner';
   const [rows, setRows] = useState([]);
   const [q, setQ] = useState('');
@@ -69,8 +71,10 @@ export default function PaymentMethods({ staff, showToast }) {
       <DataTableToolbar
         search={q} setSearch={setQ} searchPlaceholder={t('ငွေချေနည်း ရှာဖွေပါ...')}
         primaryAction={canManage ? <button type="button" className="btn btn-add" data-action="add-payment-method" onClick={() => { setNewName(''); setAddOpen(true); }}><Icon name="plus" size={15} /> <span className="lbl">{t('ငွေချေနည်း အသစ်')}</span></button> : null}
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('ငွေပေးချေမှု အနှစ်ချုပ်') }}
       />
 
+      <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
       <div className="stat-grid compact">
         <div className="stat-card">
           <span>{t('ကောက်ခံရငွေ')}</span>
@@ -85,6 +89,7 @@ export default function PaymentMethods({ staff, showToast }) {
           <strong>{rows.length}</strong>
         </div>
       </div>
+      </SummarySection>
 
       <section className="panel">
         <div className="panel-head"><h3><Icon name="chart" size={16} /> {t('ငွေချေနည်းအလိုက်')}</h3></div>

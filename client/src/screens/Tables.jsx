@@ -3,7 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
-import { SummarySection, useNarrow } from '../components/datapos.jsx';
+import { SummarySection, useNarrow, useSummaryToggle } from '../components/datapos.jsx';
 import { createDraft } from '../offline.js';
 import { shopTime } from '../time.js';
 
@@ -22,7 +22,7 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
   const [resOpen, setResOpen] = useState(false);
   const [resForm, setResForm] = useState({ customer_name: '', phone: '', party_size: 2, table_id: '', reserved_at: nextHour(), note: '' });
   const narrow = useNarrow();
-  const [tablesSummary, setTablesSummary] = useState(!narrow);
+  const [tablesSummary, toggleTablesSummary, setTablesSummary] = useSummaryToggle('tables', !narrow);
 
   const zones = [...new Set(data.tables.map(tb => tb.zone || 'အခြား'))];
   const reservations = data.reservations || [];
@@ -169,10 +169,10 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
           { key: 'takeaway', icon: 'cart', label: t('ပါဆယ်'), tone: 'warn', onClick: () => newOrder('takeaway') },
           { key: 'delivery', icon: 'phone', label: shopName ? `${t('ပို့ဆောင်')} · ${shopName}` : t('ပို့ဆောင်'), onClick: () => newOrder('delivery') },
         ]}
-        summary={{ open: tablesSummary, onToggle: () => setTablesSummary((v) => !v), label: t('စားပွဲ အနှစ်ချုပ်') }}
+        summary={{ open: tablesSummary, onToggle: toggleTablesSummary, label: t('စားပွဲ အနှစ်ချုပ်') }}
       />
 
-      <SummarySection bare open={tablesSummary} className="tables-summary">
+      <SummarySection bare open={tablesSummary} onOpenChange={setTablesSummary} className="tables-summary">
         <div className="glance-row">
         <div className="glance-card is-amber">
           <span className="glance-ico"><Icon name="receipt" size={18} /></span>

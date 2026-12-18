@@ -50,6 +50,31 @@ export function SummaryChip({ open, onToggle, title }) {
   );
 }
 
+/* Per-screen memory for the toolbar summary chip: one JSON map at pos_summary,
+   {"sales": false, …}. A missing key means "use defaultOpen". */
+const SUMMARY_MAP_KEY = 'pos_summary';
+const readSummaryMap = () => {
+  try { return JSON.parse(localStorage.getItem(SUMMARY_MAP_KEY) || '{}') || {}; } catch { return {}; }
+}
+
+export function useSummaryToggle(screenKey, defaultOpen = true) {
+  const [open, setOpen] = useState(() => {
+    if (typeof window === 'undefined' || !screenKey) return defaultOpen;
+    const v = readSummaryMap()[screenKey];
+    return typeof v === 'boolean' ? v : defaultOpen;
+  });
+  const set = (next) => {
+    const v = typeof next === 'function' ? next(open) : next;
+    setOpen(v);
+    try {
+      const m = readSummaryMap();
+      m[screenKey] = v;
+      localStorage.setItem(SUMMARY_MAP_KEY, JSON.stringify(m));
+    } catch { /* private mode / quota — the in-memory state still holds */ }
+  };
+  return [open, () => set((v) => !v), set];
+}
+
 /** Docked bottom sheet on phones (<720px), centered dialog on wider screens.
  *  Rounded top, drag handle, <=78% height, scrollable body, pinned footer
  *  with optional Reset / Apply actions (DataPOS_Lite showApp*Sheet pattern). */
@@ -112,7 +137,8 @@ export function SheetOption({ label, count, selected, multi = false, onClick, to
 /** Collapsible summary section.
  *  On phones (<720px) it starts collapsed behind an "အနှစ်ချုပ်" pill;
  *  on wide screens it stays open unless defaultOpen says otherwise.
- *  The user's open/closed choice lives only while the page is mounted.
+ *  Uncontrolled: the choice lives only while the page is mounted — pass
+ *  useSummaryToggle() output as open + onOpenChange (with bare) to persist it.
  *  Controlled mode: pass open + onOpenChange and render the toggle yourself
  *  (e.g. an icon-only Chip3D inside the toolbar row) with bare to hide this
  *  component's own toggle row. */

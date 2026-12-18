@@ -2,6 +2,9 @@
    Checks slot order, single row, uniform height/radius/gap, right-cluster
    visibility, zero overflow and — at the wide tier — that every control keeps
    its text label, on every screen at 4 viewports x 2 themes.
+   Two extra probes cover the summary chip behaviour that geometry cannot see:
+   the wide tier must persist a collapse across navigation, and the phone tier
+   must fold the toggle into the ⊞ More sheet instead of showing a bar chip.
 
    Usage:
      npm run dev            (vite on :5173) + node server/index.js (:3000)
@@ -25,34 +28,35 @@ const note = (label, ok, detail = '') => {
 };
 
 /* bar: query = search/filter screen, action = header actions only
-   add: screen owns a primary emerald action · range: date slot is filled */
+   add: screen owns a primary emerald action · range: date slot is filled
+   summary: screen renders a summary block, so the bar must carry its toggle */
 const SCREENS = [
   { key: 'menu', bar: 'query', add: true, range: false },
   { key: 'inventory', bar: 'query', add: true, range: false },
-  { key: 'purchase-history', bar: 'query', add: false, range: true },
-  { key: 'suppliers', bar: 'query', add: true, range: true },
-  { key: 'menu-categories', bar: 'query', add: true, range: false },
+  { key: 'purchase-history', bar: 'query', add: false, range: true, summary: true },
+  { key: 'suppliers', bar: 'query', add: true, range: true, summary: true },
+  { key: 'menu-categories', bar: 'query', add: true, range: false, summary: true },
   { key: 'promotions', bar: 'query', add: true, range: false },
-  { key: 'members', bar: 'query', add: true, range: false },
-  { key: 'credits', bar: 'query', add: false, range: true },
-  { key: 'product-categories', bar: 'query', add: true, range: false },
-  { key: 'product-units', bar: 'query', add: true, range: false },
+  { key: 'members', bar: 'query', add: true, range: false, summary: true },
+  { key: 'credits', bar: 'query', add: false, range: true, summary: true },
+  { key: 'product-categories', bar: 'query', add: true, range: false, summary: true },
+  { key: 'product-units', bar: 'query', add: true, range: false, summary: true },
   { key: 'stock-moves', bar: 'query', add: false, range: true },
-  { key: 'reorder', bar: 'query', add: false, range: true },
+  { key: 'reorder', bar: 'query', add: false, range: true, summary: true },
   { key: 'expiring', bar: 'query', add: false, range: true },
-  { key: 'sales', bar: 'query', add: false, range: true },
-  { key: 'expenses', bar: 'query', add: true, range: true },
+  { key: 'sales', bar: 'query', add: false, range: true, summary: true },
+  { key: 'expenses', bar: 'query', add: true, range: true, summary: true },
   { key: 'audit', bar: 'query', add: false, range: true },
-  { key: 'reports', bar: 'range', add: false, range: true },
-  { key: 'analytics', bar: 'range', add: false, range: true },
-  { key: 'compare', bar: 'range', add: false, range: true },
-  { key: 'costs', bar: 'range', add: false, range: true },
+  { key: 'reports', bar: 'range', add: false, range: true, summary: true },
+  { key: 'analytics', bar: 'range', add: false, range: true, summary: true },
+  { key: 'compare', bar: 'range', add: false, range: true, summary: true },
+  { key: 'costs', bar: 'range', add: false, range: true, summary: true },
   { key: 'performance', bar: 'range', add: false, range: true },
-  { key: 'alcohol', bar: 'range', add: false, range: true },
-  { key: 'dashboard', bar: 'action', add: false, range: false },
+  { key: 'alcohol', bar: 'range', add: false, range: true, summary: true },
+  { key: 'dashboard', bar: 'action', add: false, range: false, summary: true },
   { key: 'kitchen', bar: 'action', add: false, range: false },
   { key: 'purchasing', bar: 'action', add: true, range: false },
-  { key: 'shifts', bar: 'action', add: true, range: false },
+  { key: 'shifts', bar: 'action', add: true, range: false, summary: true },
   { key: 'expensecats', bar: 'query', add: true, range: false },
   { key: 'payments', bar: 'query', add: true, range: false },
   { key: 'settings', bar: 'action', add: true, range: false },
@@ -292,6 +296,8 @@ for (const vpName of wantViewports) {
         if (screen.bar === 'query' && m.kidCls[0] !== 'search') fails.push(`phone-first=${m.kidCls[0]}`);
         if (screen.bar === 'range' && !m.kidCls.includes('chip:filter')) fails.push(`phone-range=${m.kidCls.join(',')}`);
       }
+      if (screen.summary && vpName !== 'phone' && !m.kidCls.includes('chip:summary')) fails.push('no-summary-chip');
+      if (screen.summary && vpName === 'phone' && m.kidCls.includes('chip:summary')) fails.push('summary-not-folded');
       if (errs.length) fails.push(`errors(${errs.length})=${errs[0].slice(0, 60)}`);
 
       note(`TB ${screen.key}/${vpName}/${theme}`, !fails.length,
@@ -300,6 +306,57 @@ for (const vpName of wantViewports) {
     }
     await ctx.close();
   }
+}
+
+const summaryProbe = () => ({
+  stored: JSON.parse(localStorage.getItem('pos_summary') || '{}').sales,
+  cards: document.querySelectorAll('.dsummary').length,
+  chip: document.querySelectorAll('.qbar .dchip[data-tone="summary"]').length,
+  sheet: !!document.querySelector('.dsheet .doption:has(.dmed[data-tone="summary"])'),
+});
+
+// persistence + the phone fold live in the chip's behaviour, not its geometry,
+// so they get one dedicated probe each rather than riding on every screen.
+{
+  const { ctx, page, errs } = await newPage({ width: 1600, height: 900, theme: 'light' });
+  errs.length = 0;
+  await gotoKey(page, 'sales', 1600);
+  let s = await page.evaluate(summaryProbe);
+  const opened = s.chip === 1 && s.cards === 1 && s.stored === undefined;
+  await page.locator('.qbar .dchip[data-tone="summary"]').click();
+  await page.waitForTimeout(350);
+  s = await page.evaluate(summaryProbe);
+  const collapsed = s.chip === 1 && s.cards === 0 && s.stored === false;
+  await gotoKey(page, 'menu', 1600);
+  await gotoKey(page, 'sales', 1600);
+  s = await page.evaluate(summaryProbe);
+  const remembered = s.chip === 1 && s.cards === 0 && s.stored === false;
+  note('TB summary-persist/wide/light', opened && collapsed && remembered && !errs.length,
+    `${opened ? '' : 'open '} ${collapsed ? '' : 'collapse '} ${remembered ? '' : 'remember '}${errs[0] || ''}`.trim()
+    || `chip=1 cards=${s.cards} stored=${s.stored}`);
+  if (!(opened && collapsed && remembered) || KEEP) await page.screenshot({ path: `${SHOTS}/tb-summary-persist.png` });
+  await ctx.close();
+}
+{
+  const { ctx, page, errs } = await newPage({ width: 390, height: 844, theme: 'light' });
+  errs.length = 0;
+  await gotoKey(page, 'sales', 390);
+  let s = await page.evaluate(summaryProbe);
+  const folded = s.chip === 0 && s.cards === 1;
+  await page.locator('.qbar .dchip[data-tone="more"]').click();
+  await page.waitForTimeout(350);
+  s = await page.evaluate(summaryProbe);
+  const inSheet = s.sheet;
+  const cards = s.cards;
+  await page.locator('.dsheet .doption:has(.dmed[data-tone="summary"])').click();
+  await page.waitForTimeout(400);
+  s = await page.evaluate(summaryProbe);
+  const toggled = !s.sheet && Math.abs(s.cards - cards) === 1 && s.stored === false;
+  note('TB summary-fold/phone/light', folded && inSheet && toggled && !errs.length,
+    `${folded ? '' : 'fold '}${inSheet ? '' : 'sheet-option '}${toggled ? '' : 'toggle '}${errs[0] || ''}`.trim()
+    || `stored=${s.stored}`);
+  if (!(folded && inSheet && toggled) || KEEP) await page.screenshot({ path: `${SHOTS}/tb-summary-fold.png` });
+  await ctx.close();
 }
 
 await browser.close();

@@ -3,6 +3,7 @@ import { api, money, METHOD_KEY } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Empty } from '../components/ui.jsx';
 import { ReportToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { ymd, fmtDay, useDatePreset } from '../reportRange.js';
 
 /* ကာလနှိုင်းယှဉ်စာရင်း — the owner's at-a-glance trend screen.
@@ -60,6 +61,7 @@ function Bars({ series, t }) {
 
 export default function Compare({ staff, showToast }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('compare');
   const dr = useDatePreset('d7');
   const [data, setData] = useState(null);
 
@@ -85,10 +87,13 @@ export default function Compare({ staff, showToast }) {
         <div className="page-sub">{t('ကာလနှစ်ခု ထပ်တူယှဉ်ခြင်း — ဒီကာလ vs ရှေ့ကာလ')}</div>
       </div>
 
-      <ReportToolbar range={dr} />
+      <ReportToolbar range={dr}
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('နှိုင်းယှဉ် အနှစ်ချုပ်') }}
+      />
 
       {!data ? <Empty text={t('ဖတ်နေသည်…')} /> : (
         <>
+          <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
           <div className="stat-grid">
             <Kpi tone="emerald" icon="cash" title={t('ရောင်းငွေ')}
               value={money(c.total)} delta={d.total}
@@ -103,6 +108,7 @@ export default function Compare({ staff, showToast }) {
               value={money(c.net)} delta={d.net}
               sub={`${t('အသုံးစရိတ်')} ${money(c.expenses)}`} invert />
           </div>
+          </SummarySection>
 
           <div className="cmp-panel">
             <div className="cmp-legend">

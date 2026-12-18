@@ -3,6 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Empty } from '../components/ui.jsx';
 import { ReportToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { useDatePreset, fmtDay } from '../reportRange.js';
 
 /* အရက်/ဘီယာ အစီရင်ခံစာ — day-by-day alcohol share of revenue + top sellers.
@@ -26,6 +27,7 @@ function AlcBars({ series }) {
 export default function AlcoholReport({ staff, showToast }) {
   const allowed = staff.role === 'owner';
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('alcohol');
   const range = useDatePreset('d7');
   const [alc, setAlc] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -51,12 +53,15 @@ export default function AlcoholReport({ staff, showToast }) {
         <div className="page-sub">{t('အရက်/ဘီယာ ရောင်းရမှု ရက်စဉ်')}</div>
       </div>
 
-      <ReportToolbar range={range} />
+      <ReportToolbar range={range}
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('အရက်/ဘီယာ အနှစ်ချုပ်') }}
+      />
 
       {busy && !alc ? <Empty text={t('ဖတ်နေသည်…')} /> : null}
 
       {alc ? (
         <>
+          <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
           <div className="stat-grid fluid">
             <div className="stat-card-modern amber">
               <div className="scm-top"><span className="scm-title">{t('အရက်/ဘီယာ ရောင်းငွေ')}</span><span className="scm-icon"><Icon name="bowl" size={18} /></span></div>
@@ -69,6 +74,7 @@ export default function AlcoholReport({ staff, showToast }) {
               <div className="scm-sub"><span className="scm-desc">{t('ဝယ်သူရှိတဲ့နေ့')} {alc.summary.days_sold} {t('နေ့')}</span></div>
             </div>
           </div>
+          </SummarySection>
           <div className="cmp-panel">
             <div className="cmp-panel-title"><Icon name="chart" size={15} /> {t('ရက်အလိုက် အရက်/ဘီယာ (%)')}</div>
             <div className="cmp-legend">
