@@ -25,6 +25,7 @@ export default function Expenses({ staff, reload, showToast }) {
   const [cats, setCats] = useState([]);
   const [data, setData] = useState({ rows: [], count: 0, total: 0, cash: 0, bank: 0, byCategory: [] });
   const [addOpen, setAddOpen] = useState(false);
+  const [editId, setEditId] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [form, setForm] = useState(newForm);
   const canManage = staff?.role === 'owner';
@@ -45,15 +46,41 @@ export default function Expenses({ staff, reload, showToast }) {
 
   useEffect(() => { load(); }, [from, to, category]);
 
-  const addExpense = async () => {
+  const openAdd = () => {
+    setEditId(null);
+    setForm({ ...newForm(), category: formCats[0] || CATS[0] });
+    setAddOpen(true);
+  };
+
+  const openEdit = (x) => {
+    setEditId(x.id);
+    setForm({
+      spent_on: x.spent_on || today(),
+      category: x.category || formCats[0] || CATS[0],
+      vendor: x.vendor || '',
+      amount: String(x.amount ?? ''),
+      method: x.method === 'bank' ? 'bank' : 'cash',
+      note: x.note || ''
+    });
+    setAddOpen(true);
+  };
+
+  const closeForm = () => {
+    setAddOpen(false);
+    setEditId(null);
+    setForm(newForm());
+  };
+
+  const saveExpense = async () => {
     if (!(Number(form.amount) > 0)) return showToast(t('ပမာဏ ထည့်ပါ'));
     try {
-      await api('/expenses', { method: 'POST', body: JSON.stringify(form) });
-      setAddOpen(false);
-      setForm(newForm());
+      if (editId) await api(`/expenses/${editId}`, { method: 'PATCH', body: JSON.stringify(form) });
+      else await api('/expenses', { method: 'POST', body: JSON.stringify(form) });
+      const wasEdit = !!editId;
+      closeForm();
       await Promise.all([load(), loadCats()]);
       if (reload) await reload();
-      showToast(t('အသုံးစရိတ် မှတ်ပြီးပါပြီ'));
+      showToast(t(wasEdit ? 'အသုံးစရိတ် ပြင်ပြီးပါပြီ' : 'အသုံးစရိတ် မှတ်ပြီးပါပြီ'));
     } catch (e) { showToast(e.message); }
   };
 
@@ -90,7 +117,7 @@ export default function Expenses({ staff, reload, showToast }) {
           <button className="btn ghost" onClick={exportCsv} disabled={!data.rows.length}>
             <Icon name="download" size={16} /> <span className="hide-mobile">CSV</span>
           </button>
-          <button className="btn" data-action="add-expense" onClick={() => { setForm({ ...newForm(), category: formCats[0] || CATS[0] }); setAddOpen(true); }}>
+          <button className="btn" data-action="add-expense" onClick={openAdd}>
             <Icon name="plus" size={16} /> {t('အသုံးစရိတ် ထည့်')}
           </button>
         </div>
@@ -159,9 +186,14 @@ export default function Expenses({ staff, reload, showToast }) {
                     <td><strong>{money(x.amount)}</strong></td>
                     {canManage && (
                       <td>
-                        <button className="icon-btn act-delete" onClick={() => setPendingDelete(x)} aria-label={t('ဖျက်')}>
-                          <Icon name="trash" size={15} />
-                        </button>
+                        <div className="row gap">
+                          <button className="icon-btn act-edit" onClick={() => openEdit(x)} aria-label={t('ပြင်')} title={t('ပြင်')}>
+                            <Icon name="edit" size={15} />
+                          </button>
+                          <button className="icon-btn act-delete" onClick={() => setPendingDelete(x)} aria-label={t('ဖျက်')} title={t('ဖျက်')}>
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -188,9 +220,9 @@ export default function Expenses({ staff, reload, showToast }) {
       )}
 
       {addOpen && (
-        <Modal title={t('အသုံးစရိတ် ထည့်')} onClose={() => setAddOpen(false)} footer={<>
-          <button className="btn ghost" onClick={() => setAddOpen(false)}>{t('မလုပ်တော့')}</button>
-          <button className="btn" onClick={addExpense}>{t('သိမ်းမည်')}</button>
+        <Modal title={t(editId ? 'အသုံးစရိတ် ပြင်မည်' : 'အသုံးစရိတ် ထည့်')} onClose={closeForm} footer={<>
+          <button className="btn ghost" onClick={closeForm}>{t('မလုပ်တော့')}</button>
+          <button className="btn" onClick={saveExpense}>{t('သိမ်းမည်')}</button>
         </>}>
           <div className="form-grid">
             <Field label={t('ရက်စွဲ')}>

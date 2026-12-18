@@ -212,6 +212,23 @@ financeRouter.post('/api/expenses', (req, res) => {
   res.json({ ok: true });
 });
 
+financeRouter.patch('/api/expenses/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const cur = db.prepare('SELECT * FROM expenses WHERE id = ?').get(id);
+  if (!cur) return res.status(404).json({ error: 'အသုံးစရိတ် မတွေ့ပါ' });
+  const { category = '', amount, note = '', spent_on, method = 'cash', vendor = '' } = req.body || {};
+  const amt = Math.round(Number(amount) || 0);
+  if (amt <= 0) return res.status(400).json({ error: 'ပမာဏ ထည့်ပါ' });
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(spent_on || '')) ? spent_on : (cur.spent_on || ymdLocal());
+  const cat = String(category).trim();
+  if (cat) db.prepare('INSERT OR IGNORE INTO expense_categories (name) VALUES (?)').run(cat);
+  db.prepare(`UPDATE expenses SET category = ?, amount = ?, note = ?, spent_on = ?, method = ?, vendor = ?
+    WHERE id = ?`)
+    .run(cat, amt, String(note).trim(), day, method === 'bank' ? 'bank' : 'cash', String(vendor).trim(), id);
+  broadcast('expenses');
+  res.json({ ok: true });
+});
+
 financeRouter.delete('/api/expenses/:id', (req, res) => {
   db.prepare('DELETE FROM expenses WHERE id = ?').run(Number(req.params.id));
   broadcast('expenses');
