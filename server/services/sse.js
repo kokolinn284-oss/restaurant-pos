@@ -18,7 +18,14 @@ export function broadcast(type, payload = {}) {
 }
 
 function attachStream(req, res, pool) {
-  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  res.set({
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+    // nginx/Varnish style edges (Hostinger's hcdn included) hold the response until the buffer
+    // fills, so the stream never opens; this asks that hop to pass bytes through as written.
+    'X-Accel-Buffering': 'no',
+  });
   res.flushHeaders();
   res.write('retry: 3000\n\n');
   pool.add(res);
