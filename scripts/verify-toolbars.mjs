@@ -1,11 +1,13 @@
 /* Toolbar standard gate — one unified query/action bar per screen.
    Checks slot order, single row, uniform height/radius/gap, right-cluster
-   visibility and zero overflow on every screen at 3 viewports x 2 themes.
+   visibility, zero overflow and — at the wide tier — that every control keeps
+   its text label, on every screen at 4 viewports x 2 themes.
 
    Usage:
      npm run dev            (vite on :5173) + node server/index.js (:3000)
      node scripts/verify-toolbars.mjs
      TB_SCREENS=menu,inventory TB_VIEWPORTS=phone node scripts/verify-toolbars.mjs
+     TB_VIEWPORTS=wide node scripts/verify-toolbars.mjs   (label-visibility proof)
      TB_KEEP=1 node scripts/verify-toolbars.mjs     (screenshots for every pass too)
 */
 import { chromium } from 'playwright';
@@ -65,6 +67,9 @@ const VIEWPORTS = {
   desktop: { width: 1280, height: 800, h: 40, r: '11px' },
   tablet: { width: 768, height: 1024, h: 40, r: '11px' },
   phone: { width: 390, height: 844, h: 42, r: '10px' },
+  // ≥1421px is the tier where no label may collapse — the proof that the
+  // container/media tiers above are the only thing hiding text.
+  wide: { width: 1600, height: 900, h: 40, r: '11px', labels: true },
 };
 const wantViewports = (process.env.TB_VIEWPORTS || Object.keys(VIEWPORTS).join(',')).split(',');
 const wantThemes = (process.env.TB_THEMES || 'light,dark').split(',');
@@ -198,6 +203,35 @@ const measure = () => {
   out.searchFirst = !!kids[0]?.matches('.toolbar-search-group, .qbar-presets');
   out.toolsInDom = !!bar.querySelector('.qbar-tools');
   out.leftOfSearch = kids.length && kids[0]?.matches('.qbar-tools, .qbar-start') ? true : false;
+  // wide tier proof: every labelled control must actually render its text, and
+  // none of that text may be ellipsised. Icon-only by design: More, Summary.
+  const labelProbe = (el) => {
+    const nodes = [...el.querySelectorAll('.dchip-label, .lbl')]
+      .concat([...el.querySelectorAll('span')].filter((s) => !/(^|\s)(badge|dchip-badge|chip-badge)(\s|$)/.test(s.className) && (s.textContent || '').trim()));
+    const own = [...el.childNodes].filter((n) => n.nodeType === 3 && (n.textContent || '').trim());
+    const range = document.createRange();
+    let widest = 0;
+    let clipped = false;
+    for (const n of [...nodes, ...own]) {
+      range.selectNodeContents(n);
+      const w = range.getBoundingClientRect().width;
+      if (w > widest) widest = w;
+      if (n.nodeType === 1 && n.scrollWidth > n.clientWidth + 1) clipped = true;
+    }
+    return { w: Math.round(widest), clipped };
+  };
+  const named = (el) => (el.getAttribute('title') || el.textContent || el.className).trim().replace(/\s+/g, ' ').slice(0, 20);
+  const labelled = [...bar.querySelectorAll('.dchip, .qbar-tools > .btn, .qbar-add .btn')]
+    .filter((el) => R(el).height > 0)
+    .filter((el) => !el.matches('.dchip[data-tone="more"], .dchip[data-tone="summary"]'));
+  out.labelless = [];
+  out.truncated = [];
+  for (const el of labelled) {
+    const p = labelProbe(el);
+    if (!p.w) out.labelless.push(named(el));
+    else if (p.clipped) out.truncated.push(named(el));
+  }
+  out.labelled = labelled.length;
   return out;
 };
 
@@ -225,6 +259,11 @@ for (const vpName of wantViewports) {
       else if (Math.abs(m.heights[0] - vp.h) > 1) fails.push(`height=${m.heights[0]} want ${vp.h}`);
       if (m.radius.length !== 1) fails.push(`radius=${m.radius.join('/')}`);
       else if (m.radius[0] !== vp.r) fails.push(`radius=${m.radius[0]} want ${vp.r}`);
+      if (vp.labels) {
+        if (!m.labelled) fails.push('no-labelled-controls');
+        if (m.labelless.length) fails.push(`wide-labels=${m.labelless.join(',')}`);
+        if (m.truncated.length) fails.push(`wide-truncated=${m.truncated.join(',')}`);
+      }
       if (m.gaps.some((g) => g < 4 || g > 10)) fails.push(`gaps=${m.gaps.join(',')}`);
       if (m.scroll.sw > m.scroll.cw + 1) fails.push(`bar-scroll=${m.scroll.sw}/${m.scroll.cw}`);
       if (m.moreRight > m.vw || m.lastRight > m.barRight + 1) fails.push(`clipped last=${m.lastRight} bar=${m.barRight}`);
@@ -240,7 +279,8 @@ for (const vpName of wantViewports) {
       }
       if (errs.length) fails.push(`errors(${errs.length})=${errs[0].slice(0, 60)}`);
 
-      note(`TB ${screen.key}/${vpName}/${theme}`, !fails.length, fails.join(' ') || `${m.kidCls.join('>')} h=${m.heights[0]} r=${m.radius[0]}`);
+      note(`TB ${screen.key}/${vpName}/${theme}`, !fails.length,
+        fails.join(' ') || `${m.kidCls.join('>')} h=${m.heights[0]} r=${m.radius[0]}${vp.labels ? ` labels=${m.labelled}` : ''}`);
       if (fails.length || KEEP) await page.screenshot({ path: `${SHOTS}/tb-${screen.key}-${vpName}-${theme}.png` });
     }
     await ctx.close();

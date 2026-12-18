@@ -217,13 +217,20 @@ the only JS mirror of those CSS tiers. Phones fold Advanced / Sort / Export / to
 ```bash
 npm run dev & node server/index.js &   # :5173 + :3000
 node scripts/verify-toolbars.mjs
-# expect the last line: === TOOLBAR VERIFY: 0/204 failing ===
+# expect the last line: === TOOLBAR VERIFY: 0/272 failing ===
 ```
 
-Filters: `TB_SCREENS=menu,inventory` · `TB_VIEWPORTS=desktop,tablet,phone` · `TB_THEMES=light,dark` ·
+Filters: `TB_SCREENS=menu,inventory` · `TB_VIEWPORTS=desktop,tablet,phone,wide` · `TB_THEMES=light,dark` ·
 `TB_KEEP=1` (screenshot every pass, not just failures) · `TB_APP` / `TB_API`. Screens are declared in
 the `SCREENS` list with `bar: 'query' | 'range' | 'action'`, `add`, `range`; add the key there in the
 same commit when you add a screen.
+
+The `wide` tier (`1600×900`) carries one extra assertion the others do not: **every label must be
+visible and un-truncated**. `measure()` probes each `.dchip`, `.qbar-tools > .btn` and `.qbar-add .btn`
+(via `Range.getBoundingClientRect()` so a `display:none` label measures `0`) and fails with
+`wide-labels=…` / `wide-truncated=…` if text is hidden or ellipsised. That is what proves the label
+collapse at `≤1420px` / `@container qbar ≤1000px` is deliberate tiering rather than a styling bug —
+run `TB_VIEWPORTS=wide node scripts/verify-toolbars.mjs` after touching any qbar CSS.
 
 ```bash
 OV_WIDTHS=320x568,390x844 node scripts/verify-overflow.mjs   # 0/76 for owner,waiter
