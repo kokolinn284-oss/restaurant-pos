@@ -55,7 +55,7 @@ const SCREENS = [
   { key: 'alcohol', bar: 'range', add: false, range: true, summary: true },
   { key: 'dashboard', bar: 'action', add: false, range: false, summary: true },
   { key: 'kitchen', bar: 'action', add: false, range: false },
-  { key: 'purchasing', bar: 'action', add: true, range: false },
+  { key: 'purchasing', bar: 'action', add: true, range: false, summary: true },
   { key: 'shifts', bar: 'action', add: true, range: false, summary: true },
   { key: 'expensecats', bar: 'query', add: true, range: false },
   { key: 'payments', bar: 'query', add: true, range: false },

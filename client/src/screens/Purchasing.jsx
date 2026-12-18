@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
-import { Chip3D } from '../components/datapos.jsx';
+import { Chip3D, SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
 
 /* DataPOS_Lite-style purchasing: a direct purchase invoice (supplier → items →
@@ -26,6 +26,7 @@ const METHODS = [
 
 export default function Purchasing({ staff, showToast, go }) {
   const { t } = useI18n();
+  const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('purchasing');
   const canEdit = ['owner', 'cashier'].includes(staff?.role);
 
   const [suppliers, setSuppliers] = useState([]);
@@ -191,6 +192,7 @@ export default function Purchasing({ staff, showToast, go }) {
       </div>
 
       <ActionBar
+        summary={{ open: sumOpen, onToggle: toggleSum, label: t('အဝယ် အနှစ်ချုပ်') }}
         tools={[{ key: 'history', icon: 'receipt', label: t('အဝယ်မှတ်တမ်း'), onClick: () => go('purchase-history') }]}
         primaryAction={<button type="button" className="btn btn-add" data-action="add-supplier" onClick={() => setSupNew({ ...BLANK_SUP })}><Icon name="plus" size={15} /> <span className="lbl">{t('ကုန်သည်အသစ်')}</span></button>}
       />
@@ -335,6 +337,7 @@ export default function Purchasing({ staff, showToast, go }) {
                   onChange={(e) => setForm({ ...form, note: e.target.value })} />
               </Field>
 
+              <SummarySection bare open={sumOpen} onOpenChange={setSumOpen}>
               <div className="pe-totals">
                 <div className="pe-trow"><span>{t('ကုန်ရင်းစုစုပေါင်း')}</span><b>{money(Math.round(subtotal))}</b></div>
                 {discount > 0 && (
@@ -347,6 +350,7 @@ export default function Purchasing({ staff, showToast, go }) {
                   <b className={balance > 0 ? 'amber' : 'ok'}>{money(balance)}</b>
                 </div>
               </div>
+              </SummarySection>
 
               <button type="button" className="btn success w-full pe-save"
                 disabled={busy || !canEdit} onClick={savePurchase}>

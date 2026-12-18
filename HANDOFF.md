@@ -267,7 +267,8 @@ phones (`summary-not-folded`), and probes `sales` twice directly — collapse at
 back; at `390` the toggle must appear only as a `⊞ More` sheet option that closes the sheet and toggles
 the block. One deliberate exception: `DataTableToolbar` swaps the whole row for the
 `.bulk-actions-bar` while rows are selected, so the chip disappears with it — that is the selection
-state, not the screen, and the gate never selects rows.
+state, not the screen, and the gate never selects rows. Entry forms count too: `Purchasing` folds its
+live `pe-totals` block behind the chip (default open) rather than keeping the totals uncollapsible.
 
 ```bash
 npm run dev & node server/index.js &   # :5173 + :3000
