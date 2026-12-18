@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money, METHOD_KEY } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty, Seg, DateRangeField } from '../components/ui.jsx';
+import { Icon, Empty } from '../components/ui.jsx';
+import { ReportToolbar } from '../components/DataTableToolbar.jsx';
+import { ymd, fmtDay, useDatePreset } from '../reportRange.js';
 
 /* ကာလနှိုင်းယှဉ်စာရင်း — the owner's at-a-glance trend screen.
    Pick a window; the server returns the matching window right before it, so
@@ -9,44 +11,6 @@ import { Icon, Empty, Seg, DateRangeField } from '../components/ui.jsx';
    chart dependency; the numbers come from the same ledgers the shift close
    uses (verified against a full simulated business day). */
 
-const ymd = (d = new Date()) => {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-const addDays = (ymdStr, n) => new Date(new Date(`${ymdStr}T00:00:00`).getTime() + n * 86400000);
-/* Monday-start week, the way the shop reads it */
-const weekStart = (d) => {
-  const x = new Date(d);
-  const dow = (x.getDay() + 6) % 7; // Monday = 0
-  x.setDate(x.getDate() - dow);
-  return x;
-};
-
-const PRESETS = [
-  { key: 'today', label: 'ဒီနေ့' },
-  { key: 'yesterday', label: 'မနေ့' },
-  { key: 'week', label: 'ဒီအပတ်' },
-  { key: 'month', label: 'ဒီလ' },
-  { key: 'd7', label: '၇ ရက်' },
-  { key: 'd30', label: '၃၀ ရက်' },
-  { key: 'custom', label: 'ရွေး…' },
-];
-
-function windowFor(preset) {
-  const now = new Date();
-  const t = ymd(now);
-  switch (preset) {
-    case 'today': return { from: t, to: t };
-    case 'yesterday': return { from: ymd(addDays(t, -1)), to: ymd(addDays(t, -1)) };
-    case 'week': return { from: ymd(weekStart(now)), to: t };
-    case 'month': return { from: `${t.slice(0, 7)}-01`, to: t };
-    case 'd7': return { from: ymd(addDays(t, -6)), to: t };
-    case 'd30': return { from: ymd(addDays(t, -29)), to: t };
-    default: return null;
-  }
-}
-
-const fmtDay = (s) => (s || '').slice(5).replace('-', '/');
 const deltaTone = (v) => (v === null || v === undefined ? 'gra' : v >= 0 ? 'grn' : 'red');
 const deltaText = (v) => (v === null || v === undefined ? '—' : `${v >= 0 ? '▲' : '▼'} ${Math.abs(v)}%`);
 
@@ -96,17 +60,15 @@ function Bars({ series, t }) {
 
 export default function Compare({ staff, showToast }) {
   const { t } = useI18n();
-  const [preset, setPreset] = useState('week');
-  const [custom, setCustom] = useState({ from: today(), to: today() });
+  const dr = useDatePreset('d7');
   const [data, setData] = useState(null);
 
-  const win = useMemo(() => (preset === 'custom' ? custom : windowFor(preset)), [preset, custom]);
-  const range = win ? `${win.from}~${win.to}` : '';
+  const range = `${dr.from}~${dr.to}`;
 
   useEffect(() => {
-    if (!win || win.from > win.to) return;
+    if (!dr.from || dr.from > dr.to) return;
     let live = true;
-    api(`/analytics/compare?from=${win.from}&to=${win.to}`)
+    api(`/analytics/compare?from=${dr.from}&to=${dr.to}`)
       .then((d) => { if (live) setData(d); })
       .catch((e) => showToast?.(e.message));
     return () => { live = false; };
@@ -123,18 +85,7 @@ export default function Compare({ staff, showToast }) {
         <div className="page-sub">{t('ကာလနှစ်ခု ထပ်တူယှဉ်ခြင်း — ဒီကာလ vs ရှေ့ကာလ')}</div>
       </div>
 
-      <Seg
-        value={preset}
-        onChange={(v) => setPreset(v)}
-        options={PRESETS.map((p) => ({ value: p.key, label: t(p.label) }))}
-      />
-
-      {preset === 'custom' && (
-        <div className="cmp-custom">
-          <DateRangeField from={custom.from} to={custom.to}
-            onFrom={(v) => setCustom({ ...custom, from: v })} onTo={(v) => setCustom({ ...custom, to: v })} />
-        </div>
-      )}
+      <ReportToolbar range={dr} />
 
       {!data ? <Empty text={t('ဖတ်နေသည်…')} /> : (
         <>
@@ -194,4 +145,3 @@ export default function Compare({ staff, showToast }) {
   );
 }
 
-function today() { return ymd(); }

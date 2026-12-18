@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty, Seg, PageToolbar } from '../components/ui.jsx';
+import { Icon, Empty } from '../components/ui.jsx';
+import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
 import { downloadCsv } from '../csv.js';
 
 const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
@@ -71,29 +72,40 @@ export default function ExpiringItems({ showToast }) {
         <div>
           <h2>{t('သက်တမ်း နီးကပ်နေသော ပစ္စည်းများ')}</h2>
         </div>
-        <div className="page-head-actions">
-          <Seg value={days} onChange={(v) => setDays(Number(v))}
-            options={RANGES.map(d => ({ value: d, label: `${d} ${t('ရက်')}` }))} />
-          <button type="button" className="btn ghost" onClick={exportCsv} disabled={!list.length}>
-            <Icon name="download" size={16} /> <span className="hide-mobile">CSV</span>
-          </button>
-        </div>
       </div>
 
-      <PageToolbar
+      <DataTableToolbar
         search={q}
-        onSearch={setQ}
-        placeholder={t('ပစ္စည်း / ကုန်သည် / GRN ရှာ')}
-      >
-        <div className="chips">
-          {FILTERS.map(f => (
-            <button key={f.key} type="button" className={`chip ${filter === f.key ? 'on' : ''}`}
-              onClick={() => setFilter(f.key)}>
-              {t(f.label)} ({counts[f.key]})
-            </button>
-          ))}
-        </div>
-      </PageToolbar>
+        setSearch={setQ}
+        searchPlaceholder={t('ပစ္စည်း / ကုန်သည် / GRN ရှာ')}
+        filterGroups={[
+          {
+            key: 'horizon',
+            icon: 'calendar',
+            label: t('သက်တမ်း ကာလ'),
+            sheetTitle: t('သက်တမ်း ကာလ ရွေးရန်'),
+            allValue: String(RANGES[0]),
+            value: String(days),
+            onChange: (v) => setDays(Number(v)),
+            options: RANGES.map((d) => ({ value: String(d), label: `${d} ${t('ရက်')}` })),
+          },
+          {
+            key: 'status',
+            icon: 'alert',
+            label: t('အခြေအနေ'),
+            sheetTitle: t('အခြေအနေ ရွေးရန်'),
+            allLabel: t('အားလုံး'),
+            allValue: 'all',
+            value: filter,
+            onChange: setFilter,
+            totalCount: counts.all,
+            options: FILTERS.filter((f) => f.key !== 'all')
+              .map((f) => ({ value: f.key, label: t(f.label), count: counts[f.key] })),
+          },
+        ]}
+        onExportExcel={list.length ? exportCsv : null}
+        exportLabel="CSV"
+      />
 
       <section className="panel">
         <div className="panel-head">

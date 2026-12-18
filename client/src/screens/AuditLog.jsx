@@ -1,14 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty, PageToolbar } from '../components/ui.jsx';
-import { Chip3D, QuerySheet, SheetOption } from '../components/datapos.jsx';
-import { Pagination } from '../components/DataTableToolbar.jsx';
+import { Icon, Empty } from '../components/ui.jsx';
+import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { useDatePreset } from '../reportRange.js';
 import { downloadCsv } from '../csv.js';
 import { shopDateTime12 } from '../time.js';
-
-const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
 
 const ACTION_TONE = {
   item_cancel: 'bad',
@@ -52,11 +49,10 @@ const ACTION_LABEL = {
 
 export default function AuditLog({ showToast }) {
   const { t } = useI18n();
-  const [from, setFrom] = useState(() => daysAgo(6));
-  const [to, setTo] = useState(() => ymd(new Date()));
+  const range = useDatePreset('d7');
+  const { from, to } = range;
   const [action, setAction] = useState('');
   const [staffId, setStaffId] = useState('');
-  const [staffSheet, setStaffSheet] = useState(false);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -107,90 +103,42 @@ export default function AuditLog({ showToast }) {
         <div>
           <h2>{t('လုပ်ဆောင်မှုမှတ်တမ်း')}</h2>
         </div>
-        <div className="row gap wrap">
-          <button type="button" className="btn ghost" onClick={exportCsv}>
-            <Icon name="download" size={16} /> <span className="hide-mobile">CSV</span>
-          </button>
-        </div>
       </div>
 
-      <PageToolbar
+      <DataTableToolbar
         search={q}
-        onSearch={setQ}
-        placeholder={t('ဟင်း / ဘောက်ချာ / ဝန်ထမ်း / အကြောင်းပြချက် ရှာ')}
-        end={
-          <>
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label={t('မှ')} />
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label={t('အထိ')} />
-          </>
-        }
-      >
-        {[['today', t('ယနေ့'), 0], ['7', t('၇ ရက်'), 6], ['30', t('၃၀ ရက်'), 29]].map(([key, label, back]) => {
-          const activeRange = key === 'today' ? from === ymd(new Date()) && to === ymd(new Date()) : from === daysAgo(back) && to === ymd(new Date());
-          return (
-            <button
-              key={key}
-              type="button"
-              className={`chip ${activeRange ? 'on' : ''}`}
-              onClick={() => { setFrom(daysAgo(back)); setTo(ymd(new Date())); }}
-            >
-              {label}
-            </button>
-          );
-        })}
-        <Chip3D
-          tone="filter"
-          icon="users"
-          label={staffId ? ((data.staff || []).find(s => s.id === Number(staffId))?.name || t('ဝန်ထမ်း')) : t('ဝန်ထမ်း အားလုံး')}
-          onClick={() => setStaffSheet(true)}
-          title={t('ဝန်ထမ်း အားလုံး')}
-        />
-      </PageToolbar>
-
-      <div className="chips">
-        <button type="button" className={`chip ${action === '' ? 'on' : ''}`} onClick={() => setAction('')}>
-          {t('အားလုံး')} ({totalActions})
-        </button>
-        {(data.actions || []).map(a => (
-          <button
-            key={a.action}
-            type="button"
-            className={`chip ${action === a.action ? 'on' : ''}`}
-            onClick={() => setAction(action === a.action ? '' : a.action)}
-          >
-            {actionLabel(a.action)} ({a.n})
-          </button>
-        ))}
-        <span className="muted small">{data.total || 0} {t('မှတ်တမ်း')}</span>
-      </div>
+        setSearch={setQ}
+        searchPlaceholder={t('ဟင်း / ဘောက်ချာ / ဝန်ထမ်း / အကြောင်းပြချက် ရှာ')}
+        range={range}
+        filterGroups={[
+          {
+            key: 'staff',
+            icon: 'users',
+            label: t('ဝန်ထမ်း အားလုံး'),
+            sheetTitle: t('ဝန်ထမ်း ရွေးရန်'),
+            allLabel: t('ဝန်ထမ်း အားလုံး'),
+            allValue: '',
+            value: staffId,
+            onChange: setStaffId,
+            options: (data.staff || []).map((sp) => ({ value: String(sp.id), label: sp.name })),
+          },
+          {
+            key: 'action',
+            icon: 'shield',
+            label: t('လုပ်ဆောင်ချက် အားလုံး'),
+            sheetTitle: t('လုပ်ဆောင်ချက် ရွေးရန်'),
+            allLabel: `${t('အားလုံး')} (${totalActions})`,
+            allValue: '',
+            value: action,
+            onChange: setAction,
+            options: (data.actions || []).map((a) => ({ value: a.action, label: actionLabel(a.action), count: a.n })),
+          },
+        ]}
+        onExportExcel={exportCsv}
+        exportLabel="CSV"
+      />
 
       <section className="panel">
-
-        {staffSheet && (
-          <QuerySheet
-            title={t('ဝန်ထမ်း အားလုံး')}
-            tone="filter"
-            icon="users"
-            onClose={() => setStaffSheet(false)}
-            onReset={() => { setStaffId(''); setStaffSheet(false); }}
-            onApply={() => setStaffSheet(false)}
-            dirty
-          >
-            <SheetOption
-              label={t('ဝန်ထမ်း အားလုံး')}
-              selected={staffId === ''}
-              onClick={() => { setStaffId(''); setStaffSheet(false); }}
-            />
-            {(data.staff || []).map(s => (
-              <SheetOption
-                key={s.id}
-                label={s.name}
-                selected={staffId === String(s.id)}
-                onClick={() => { setStaffId(String(s.id)); setStaffSheet(false); }}
-              />
-            ))}
-          </QuerySheet>
-        )}
 
         {loading ? (
           <div className="empty">{t('ဖတ်နေသည်…')}</div>

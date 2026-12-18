@@ -3,6 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
 import { Chip3D } from '../components/datapos.jsx';
+import { ActionBar } from '../components/DataTableToolbar.jsx';
 
 /* DataPOS_Lite-style purchasing: a direct purchase invoice (supplier → items →
    payment → save). Saving posts stock, the moving-average cost and the supplier
@@ -186,15 +187,13 @@ export default function Purchasing({ staff, showToast, go }) {
   return (
     <div className="stack">
       <div className="page-head">
-        <div>
-          <h2>{t('အဝယ်')}</h2>
-        </div>
-        <div className="page-head-actions">
-          <button type="button" className="btn ghost" onClick={() => go('purchase-history')}>
-            <Icon name="receipt" size={16} /> {t('အဝယ်မှတ်တမ်း')}
-          </button>
-        </div>
+        <h2>{t('အဝယ်')}</h2>
       </div>
+
+      <ActionBar
+        tools={[{ key: 'history', icon: 'receipt', label: t('အဝယ်မှတ်တမ်း'), onClick: () => go('purchase-history') }]}
+        primaryAction={<button type="button" className="btn btn-add" data-action="add-supplier" onClick={() => setSupNew({ ...BLANK_SUP })}><Icon name="plus" size={15} /> {t('ကုန်သည်အသစ်')}</button>}
+      />
 
       <div className="pe-grid">
         <div className="pe-col">
@@ -219,8 +218,6 @@ export default function Purchasing({ staff, showToast, go }) {
           <section className="panel pe-section pe-amber">
             <div className="panel-head pe-head">
               <h3><span className="pe-hicon"><Icon name="cart" size={15} /></span>{t('အဝယ်သွင်း')}</h3>
-              <Chip3D tone="add" icon="plus" label={t('ကုန်သည်အသစ်')}
-                onClick={() => setSupNew({ ...BLANK_SUP })} title={t('ကုန်သည်အသစ်')} />
             </div>
             <div className="pe-body">
               <div className="row gap wrap purchase-form-row">

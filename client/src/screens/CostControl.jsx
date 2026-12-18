@@ -1,50 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty, Seg, DateRangeField } from '../components/ui.jsx';
+import { Icon, Empty } from '../components/ui.jsx';
+import { ReportToolbar } from '../components/DataTableToolbar.jsx';
+import { useDatePreset } from '../reportRange.js';
 
 /* ကုန်ကျစရိတ် & စတော့ အနှစ်ချုပ် — where the money went between purchase and plate.
    One window, one glance: storeroom value, what was bought, which ingredients ate
    the most cash, waste/shortage leakage, and out-of-pocket expenses by category.
    Numbers come from the same stock_moves / GRN / expense ledgers the audit uses. */
 
-const ymd = (d = new Date()) => {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-const addDays = (ymdStr, n) => new Date(new Date(`${ymdStr}T00:00:00`).getTime() + n * 86400000);
-
-const PRESETS = [
-  { key: 'd7', label: '၇ ရက်' },
-  { key: 'd30', label: '၃၀ ရက်' },
-  { key: 'd90', label: '၃ လ' },
-  { key: 'month', label: 'ဒီလ' },
-  { key: 'custom', label: 'ရွေး…' },
-];
-
-function windowFor(preset) {
-  const t = ymd(new Date());
-  switch (preset) {
-    case 'd7': return { from: ymd(addDays(t, -6)), to: t };
-    case 'd30': return { from: ymd(addDays(t, -29)), to: t };
-    case 'd90': return { from: ymd(addDays(t, -89)), to: t };
-    case 'month': return { from: t.slice(0, 8) + '01', to: t };
-    default: return null;
-  }
-}
-
 export default function CostControl({ staff, showToast }) {
   const allowed = ['owner', 'cashier'].includes(staff.role);
   const { t } = useI18n();
-  const [preset, setPreset] = useState('d30');
-  const [range, setRange] = useState(windowFor('d30'));
+  const range = useDatePreset('d30');
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (preset === 'custom') return;
-    setRange(windowFor(preset));
-  }, [preset]);
 
   useEffect(() => {
     if (!allowed || !range?.from || !range?.to) return;
@@ -81,18 +52,7 @@ export default function CostControl({ staff, showToast }) {
         <div className="page-sub">{t('ဝယ်ထားတာ၊ သုံးလိုက်တာ၊ ကျန်ထားတာ — တစ်ကျက်စီမြင်ရအောင်')}</div>
       </div>
 
-      <div className="cmp-panel cmp-presets">
-        <Seg value={preset} onChange={setPreset} options={PRESETS.map((p) => ({ value: p.key, label: t(p.label) }))} />
-        {preset === 'custom' ? (
-          <div className="cmp-custom">
-            <DateRangeField from={range?.from || ''} to={range?.to || ''}
-              onFrom={(v) => setRange({ from: v, to: range?.to || '' })}
-              onTo={(v) => setRange({ from: range?.from || '', to: v })} />
-          </div>
-        ) : null}
-        {d ? <span className="page-sub">{d.from === d.to ? d.to : `${d.from} – ${d.to}`}</span> : null}
-        {busy ? <span className="tag">…</span> : null}
-      </div>
+      <ReportToolbar range={range} />
 
       {!d && busy ? <Empty text={t('ဖတ်နေသည်…')} /> : null}
 

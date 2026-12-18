@@ -381,11 +381,13 @@ for (const vp of viewports) {
   await gotoKey(page, 'performance', 1280);
   const perfInfo = await page.evaluate(() => ({
     alcBars: document.querySelectorAll('main .alch-bars').length,
+    staffPanel: !!document.querySelector('main .cmp-panel'),
+    noRecords: !!document.querySelector('main .empty'),
     text: document.querySelector('main')?.innerText || ''
   }));
   note('Performance is staff-only (no alcohol panel)',
     perfInfo.alcBars === 0 && !perfInfo.text.includes('အရက်/ဘီယာ') &&
-    (perfInfo.text.includes('ဝန်ထမ်းအလိုက် လုပ်ဆောင်ချက်') || perfInfo.text.includes('ဒီကာလအတွင်း မှတ်တမ်း မရှိပါ')), '');
+    (perfInfo.staffPanel || perfInfo.noRecords), JSON.stringify(perfInfo));
 
   await gotoKey(page, 'alcohol', 1280);
   const alcInfo = await page.evaluate(() => ({

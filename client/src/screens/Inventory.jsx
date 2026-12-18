@@ -353,21 +353,18 @@ export default function Inventory({ reload, showToast, go }) {
         onImportExcel={handleImportExcel}
         sampleTemplate={sampleInventoryTemplate}
         activeFilterCount={activeFilterCount}
-        toolbarStart={
-          <span className="qbar-tools">
-            {lowCount > 0 && <span className="badge bad">{lowCount} {t('ပြတ်တော့မည်')}</span>}
-            <button type="button" className="btn ghost" title={t('အသုံးစရိတ်')} aria-label={t('အသုံးစရိတ်')} onClick={() => go('expenses')}>
-              <Icon name="cash" size={16} /> <span className="lbl">{t('အသုံးစရိတ်')}</span>
-            </button>
-            <button type="button" className="btn ghost" title={t('စာရင်းချိန်ညှိ')} aria-label={t('စာရင်းချိန်ညှိ')} onClick={() => setCountOpen(true)}>
-              <Icon name="checkSquare" size={16} /> <span className="lbl">{t('စာရင်းချိန်ညှိ')}</span>
-            </button>
-          </span>
-        }
+        secondaryTools={[
+          { key: 'expenses', icon: 'cash', label: t('အသုံးစရိတ်'), onClick: () => go('expenses') },
+          {
+            key: 'count', icon: 'checkSquare', label: t('စာရင်းချိန်ညှိ'),
+            tone: lowCount > 0 ? 'warn' : null, badge: lowCount > 0 ? lowCount : undefined,
+            onClick: () => setCountOpen(true),
+          },
+        ]}
         primaryAction={
           <button
             type="button"
-            className="btn"
+            className="btn btn-add"
             data-action="add-inventory"
             onClick={() => {
               setEditItem(null);

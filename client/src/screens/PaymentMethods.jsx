@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
 import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 
 export default function PaymentMethods({ staff, showToast }) {
   const { t } = useI18n();
   const canManage = staff?.role === 'owner';
   const [rows, setRows] = useState([]);
+  const [q, setQ] = useState('');
   const [newName, setNewName] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [editRow, setEditRow] = useState(null);
@@ -19,7 +21,9 @@ export default function PaymentMethods({ staff, showToast }) {
 
   const total = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
   const count = rows.reduce((s, r) => s + Number(r.count || 0), 0);
-  const byAmount = [...rows].filter(r => r.amount > 0).sort((a, b) => b.amount - a.amount);
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? rows.filter((r) => (r.name || '').toLowerCase().includes(needle)) : rows;
+  const byAmount = shown.filter(r => r.amount > 0).sort((a, b) => b.amount - a.amount);
 
   const add = async () => {
     const name = newName.trim();
@@ -60,14 +64,12 @@ export default function PaymentMethods({ staff, showToast }) {
         <div>
           <h2>{t('ငွေပေးချေမှု အမျိုးအစား')}</h2>
         </div>
-        {canManage && (
-          <div className="row gap">
-            <button className="btn" onClick={() => { setNewName(''); setAddOpen(true); }}>
-              <Icon name="plus" size={16} /> {t('ငွေချေနည်း အသစ်')}
-            </button>
-          </div>
-        )}
       </div>
+
+      <DataTableToolbar
+        search={q} setSearch={setQ} searchPlaceholder={t('ငွေချေနည်း ရှာဖွေပါ...')}
+        primaryAction={canManage ? <button type="button" className="btn btn-add" data-action="add-payment-method" onClick={() => { setNewName(''); setAddOpen(true); }}><Icon name="plus" size={15} /> {t('ငွေချေနည်း အသစ်')}</button> : null}
+      />
 
       <div className="stat-grid compact">
         <div className="stat-card">
@@ -102,7 +104,7 @@ export default function PaymentMethods({ staff, showToast }) {
       <section className="panel">
         <div className="panel-head"><h3><Icon name="receipt2" size={16} /> {t('ငွေချေနည်း စီမံ')}</h3></div>
         <div className="list">
-          {rows.length === 0 ? <Empty text={t('ဒေတာ မရှိပါ')} /> : rows.map(r => (
+          {shown.length === 0 ? <Empty text={t('ဒေတာ မရှိပါ')} /> : shown.map(r => (
             editRow?.id === r.id ? (
               <div className="list-row static" key={r.id}>
                 <div className="grow">

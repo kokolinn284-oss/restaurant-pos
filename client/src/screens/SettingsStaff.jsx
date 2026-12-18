@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
 
 /* ဝန်ထမ်း — staff accounts, roles, PINs and active status. */
@@ -31,12 +32,9 @@ export default function SettingsStaff({ data, reload, showToast }) {
         <div>
           <h2>{t('ဝန်ထမ်း')}</h2>
         </div>
-        <div className="row gap">
-          <button className="btn" onClick={() => setStaffEdit({ name: '', pin: '', role: 'cashier', active: 1 })}>
-            <Icon name="plus" size={16} /> {t('ဝန်ထမ်း အသစ်')}
-          </button>
-        </div>
       </div>
+
+      <ActionBar primaryAction={<button type="button" className="btn btn-add" data-action="add-staff" onClick={() => setStaffEdit({ name: '', pin: '', role: 'cashier', active: 1 })}><Icon name="plus" size={15} /> {t('ဝန်ထမ်း အသစ်')}</button>} />
 
       <section className="panel">
         <div className="panel-head"><h3><Icon name="users" size={16} /> {t('ဝန်ထမ်း စီမံ')}</h3></div>

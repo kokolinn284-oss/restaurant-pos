@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { Icon, Empty, ConfirmDialog } from '../components/ui.jsx';
 
 const ACTION_KEYS = [
@@ -156,21 +157,15 @@ export default function SettingsRoles({ data, reload, showToast }) {
             {t('ပုံမှန်အားဖြင့် အစီရင်ခံစာ၊ ခွဲခြမ်းစိတ်ဖြာမှု၊ မှတ်တမ်းနှင့် ဆက်တင်တို့ကို ဆိုင်ရှင်သာ ကြည့်နိုင်ပါသည်။ စိတ်ချရသော ဝန်ထမ်းအတွက် အောက်တွင် အဖွင့်အပိတ် သတ်မှတ်နိုင်ပါသည်။')}
           </p>
         </div>
-        <div className="row gap roles-head-actions">
-          <button type="button" className="btn btn-edit sm" onClick={applyTrustedCashierPreset} disabled={saving || loading}>
-            <Icon name="spark" size={15} />
-            <span>{t('စိတ်ချရသော ကောင်တာ')}</span>
-          </button>
-          <button type="button" className="btn ghost sm" onClick={() => setConfirmReset(true)} disabled={saving || loading}>
-            <Icon name="undo" size={15} />
-            <span>{t('မူလအတိုင်း')}</span>
-          </button>
-          <button type="button" className="btn btn-add sm" onClick={save} disabled={saving || loading || !dirty}>
-            <Icon name="check" size={15} />
-            <span>{saving ? t('သိမ်းနေသည်…') : t('သိမ်းမည်')}</span>
-          </button>
-        </div>
       </div>
+
+      <ActionBar
+        tools={[
+          { key: 'preset', icon: 'spark', label: t('စိတ်ချရသော ကောင်တာ'), tone: 'edit', onClick: applyTrustedCashierPreset },
+          { key: 'reset', icon: 'undo', label: t('မူလအတိုင်း'), onClick: () => setConfirmReset(true) },
+        ]}
+        primaryAction={<button type="button" className="btn btn-add" onClick={save} disabled={saving || loading || !dirty}><Icon name="check" size={15} /> <span>{saving ? t('သိမ်းနေသည်…') : t('သိမ်းမည်')}</span></button>}
+      />
 
       <div className="panel roles-hero">
         <div className="roles-tabs" role="tablist">

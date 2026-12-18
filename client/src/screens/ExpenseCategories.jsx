@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
 import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 
 export default function ExpenseCategories({ staff, showToast }) {
   const { t } = useI18n();
   const canManage = staff?.role === 'owner';
   const [cats, setCats] = useState([]);
+  const [q, setQ] = useState('');
   const [newCat, setNewCat] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [editCat, setEditCat] = useState(null);
@@ -19,7 +21,9 @@ export default function ExpenseCategories({ staff, showToast }) {
 
   const total = cats.reduce((s, c) => s + Number(c.amount || 0), 0);
   const count = cats.reduce((s, c) => s + Number(c.count || 0), 0);
-  const byAmount = [...cats].filter(c => c.amount > 0).sort((a, b) => b.amount - a.amount);
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? cats.filter((c) => (c.name || '').toLowerCase().includes(needle)) : cats;
+  const byAmount = shown.filter(c => c.amount > 0).sort((a, b) => b.amount - a.amount);
 
   const addCat = async () => {
     const name = newCat.trim();
@@ -60,14 +64,12 @@ export default function ExpenseCategories({ staff, showToast }) {
         <div>
           <h2>{t('အသုံးစရိတ် အမျိုးအစား')}</h2>
         </div>
-        {canManage && (
-          <div className="row gap">
-            <button className="btn" onClick={() => { setNewCat(''); setAddOpen(true); }}>
-              <Icon name="plus" size={16} /> {t('အမျိုးအစား အသစ်')}
-            </button>
-          </div>
-        )}
       </div>
+
+      <DataTableToolbar
+        search={q} setSearch={setQ} searchPlaceholder={t('အမျိုးအစား ရှာဖွေပါ...')}
+        primaryAction={canManage ? <button type="button" className="btn btn-add" data-action="add-expense-category" onClick={() => { setNewCat(''); setAddOpen(true); }}><Icon name="plus" size={15} /> {t('အမျိုးအစား အသစ်')}</button> : null}
+      />
 
       <div className="stat-grid compact">
         <div className="stat-card rose">
@@ -102,7 +104,7 @@ export default function ExpenseCategories({ staff, showToast }) {
       <section className="panel">
         <div className="panel-head"><h3><Icon name="tag" size={16} /> {t('အမျိုးအစား စီမံ')}</h3></div>
         <div className="list">
-          {cats.length === 0 ? <Empty text={t('ဒေတာ မရှိပါ')} /> : cats.map(c => (
+          {shown.length === 0 ? <Empty text={t('ဒေတာ မရှိပါ')} /> : shown.map(c => (
             editCat?.id === c.id ? (
               <div className="list-row static" key={c.id}>
                 <div className="grow">

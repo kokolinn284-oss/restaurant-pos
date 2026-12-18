@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, stationLabel } from '../components/ui.jsx';
+import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { agoFromNow } from '../time.js';
 
 export default function Kitchen({ data, liveTick, reload, showToast }) {
@@ -108,11 +109,10 @@ export default function Kitchen({ data, liveTick, reload, showToast }) {
         <div>
           <h2>{stationName}</h2>
         </div>
-        <div className="row gap">
-          <span className="conn"><i className="dot ok" /> {rows.length} {t('ချက်နေသည်')}</span>
-          <button className="btn ghost sm" onClick={load}><Icon name="clock" size={15} /> {t('ပြန်လည်')}</button>
-        </div>
+        <span className="conn"><i className="dot ok" /> {rows.length} {t('ချက်နေသည်')}</span>
       </div>
+
+      <ActionBar tools={[{ key: 'refresh', icon: 'clock', label: t('ပြန်လည်'), onClick: load }]} />
 
       <div className="tabs">
         {stations.map((st) => (

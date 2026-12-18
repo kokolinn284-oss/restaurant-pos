@@ -4,6 +4,7 @@ import { useI18n } from '../i18n.jsx';
 import { shopDate, shopDateTime } from '../time.js';
 import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
+import { SummarySection } from '../components/datapos.jsx';
 
 const BLANK = { name: '', contact_person: '', phone: '', address: '', payment_terms: '', note: '' };
 
@@ -12,8 +13,8 @@ export default function Suppliers({ staff, showToast, go }) {
   const [rows, setRows] = useState([]);
   const [q, setQ] = useState('');
   const [showAll, setShowAll] = useState(false);
-  const [advancedFilters, setAdvancedFilters] = useState({});
-  const activeFilterCount = advancedFilters.balance && advancedFilters.balance !== 'all' ? 1 : 0;
+  const [balance, setBalance] = useState('all');
+  const [summaryOpen, setSummaryOpen] = useState(true);
   const [detail, setDetail] = useState(null);
   const [edit, setEdit] = useState(null);
   const [pay, setPay] = useState(null);
@@ -83,7 +84,6 @@ export default function Suppliers({ staff, showToast, go }) {
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    const balance = advancedFilters.balance || 'all';
     return rows.filter((r) => {
       if (needle) {
         const hay = [r.name, r.contact_person, r.phone, r.address].filter(Boolean).join(' ').toLowerCase();
@@ -95,7 +95,7 @@ export default function Suppliers({ staff, showToast, go }) {
       if (balance === 'advance' && bal >= 0) return false;
       return true;
     });
-  }, [rows, q, advancedFilters]);
+  }, [rows, q, balance]);
 
   const totals = useMemo(() => ({
     payable: rows.reduce((s, r) => s + Math.max(0, r.balance || 0), 0),
@@ -107,38 +107,78 @@ export default function Suppliers({ staff, showToast, go }) {
       <DataTableToolbar
         search={q}
         setSearch={setQ}
-        advancedFilters={advancedFilters}
-        setAdvancedFilters={setAdvancedFilters}
-        filterOptions={{
-          balance: [
-            { value: 'due', label: t('ပေးရန် ကျန်သည်') },
-            { value: 'clear', label: t('ကျေပြီး') },
-            { value: 'advance', label: t('ကြိုပေးထား') },
-          ],
-        }}
-        activeFilterCount={activeFilterCount}
+        filterGroups={[
+          {
+            key: 'balance',
+            icon: 'wallet',
+            label: t('လက်ကျန်'),
+            sheetTitle: t('လက်ကျန် အလိုက် ရွေးရန်'),
+            allLabel: t('လက်ကျန် အားလုံး'),
+            allValue: 'all',
+            value: balance,
+            onChange: setBalance,
+            options: [
+              { value: 'due', label: t('ပေးရန် ကျန်သည်'), count: rows.filter((r) => r.balance > 0).length },
+              { value: 'clear', label: t('ကျေပြီး'), count: rows.filter((r) => !Number(r.balance)).length },
+              { value: 'advance', label: t('ကြိုပေးထား'), count: rows.filter((r) => r.balance < 0).length },
+            ],
+          },
+          {
+            key: 'scope',
+            icon: 'users',
+            label: t('ကုန်သည် အားလုံး'),
+            sheetTitle: t('ပုံအလိုက် ရွေးရန်'),
+            allValue: 'all',
+            value: showAll ? 'with_closed' : 'all',
+            onChange: (v) => setShowAll(v === 'with_closed'),
+            options: [{ value: 'with_closed', label: t('ပိတ်ထားသူများ အပါအဝင်') }],
+          },
+        ]}
+        summary={{ open: summaryOpen, onToggle: () => setSummaryOpen((v) => !v), label: t('ကုန်သည် လက်ကျန် အနှစ်ချုပ်') }}
         primaryAction={
-          <button type="button" className="btn" onClick={() => setEdit({ ...BLANK })}>
+          <button type="button" className="btn btn-add" data-action="add-supplier" onClick={() => setEdit({ ...BLANK })}>
             <Icon name="plus" size={16} /> <span className="lbl">{t('ကုန်သည် အသစ်')}</span>
           </button>
         }
       />
 
-      <div className="row between gap wrap toolbar-meta mb-10">
-        <span className="badge amber">{t('ပေးရန်')} {money(totals.payable)}</span>
-        {totals.advance < 0 && <span className="badge">{t('ကြိုပေးထား')} {money(-totals.advance)}</span>}
-        <label className="check-line">
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
-          <span>{t('ပိတ်ထားသူများ ပါ')}</span>
-        </label>
-      </div>
+      <SummarySection bare open={summaryOpen} onOpenChange={setSummaryOpen}>
+        <div className="stat-grid-modern">
+          <div className="stat-card-modern cyan">
+            <div className="scm-top">
+              <span className="scm-title">{t('ကုန်သည်')}</span>
+              <span className="scm-icon"><Icon name="users" size={18} /></span>
+            </div>
+            <div className="scm-value">{filtered.length}</div>
+            <div className="scm-sub"><span className="scm-desc">{t('ဒီစစ်ထုတ်မှုအတွင်း')}</span></div>
+          </div>
+          <div className="stat-card-modern amber">
+            <div className="scm-top">
+              <span className="scm-title">{t('ပေးရန်')}</span>
+              <span className="scm-icon"><Icon name="cart" size={18} /></span>
+            </div>
+            <div className="scm-value">{money(totals.payable)}</div>
+            <div className="scm-sub"><span className="scm-desc">{t('ပေးချေရန်ကျ')}</span></div>
+          </div>
+          {totals.advance < 0 && (
+            <div className="stat-card-modern emerald">
+              <div className="scm-top">
+                <span className="scm-title">{t('ကြိုပေးထား')}</span>
+                <span className="scm-icon"><Icon name="wallet" size={18} /></span>
+              </div>
+              <div className="scm-value">{money(-totals.advance)}</div>
+              <div className="scm-sub"><span className="scm-desc">{t('လက်ခံရန်ရှိ')}</span></div>
+            </div>
+          )}
+        </div>
+      </SummarySection>
 
-      {rows.length === 0 ? (
-        <Empty text={t('ကုန်သည် မရှိသေးပါ')} />
+      {filtered.length === 0 ? (
+        <Empty text={rows.length ? t('ကိုက်ညီမှု မရှိပါ') : t('ကုန်သည် မရှိသေးပါ')} />
       ) : (
         <>
         <div className="sup-cards">
-          {rows.map((r) => (
+          {filtered.map((r) => (
             <div key={r.id} className={`sup-card ${r.active ? '' : 'off'}`}>
               <div className="sup-card-top">
                 <span className="sup-name">{r.name}</span>
@@ -178,7 +218,7 @@ export default function Suppliers({ staff, showToast, go }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {filtered.map((r) => (
                 <tr key={r.id} className={r.active ? '' : 'muted'}>
                   <td>
                     <strong>{r.name}</strong>

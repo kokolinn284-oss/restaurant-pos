@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty, Seg } from '../components/ui.jsx';
+import { downloadCsv } from '../csv.js';
+import { Icon, Empty } from '../components/ui.jsx';
+import { ReportToolbar } from '../components/DataTableToolbar.jsx';
+import { useDatePreset, windowDays } from '../reportRange.js';
 
 const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
-const RANGES = [7, 30, 90];
 
 export default function Analytics({ showToast, go }) {
   const { t } = useI18n();
-  const [days, setDays] = useState(30);
+  const range = useDatePreset('d30');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const days = windowDays(range) || 30;
 
   const load = async () => {
     setLoading(true);
@@ -18,27 +21,26 @@ export default function Analytics({ showToast, go }) {
       setData(await api(`/analytics/summary?days=${days}`));
     } catch (e) { showToast(e.message); } finally { setLoading(false); }
   };
-  useEffect(() => { load(); }, [days]);
+  useEffect(() => { load(); }, [range.from, range.to]);
 
   const totals = data?.totals || {};
   const usage = data?.usage || [];
   const suppliers = data?.suppliers || [];
   const priceChanges = data?.price_changes || [];
 
+  const exportCsv = () => downloadCsv(`analytics-${range.from}_${range.to}.csv`,
+    ['item', 'sale_qty', 'waste_qty', 'shortage_qty', 'surplus_qty', 'loss_pct', 'loss_cost'],
+    usage.map((r) => [r.name, r.sale_qty, r.waste_qty, r.shortage_qty, r.surplus_qty, r.loss_pct, r.loss_cost]));
+
   return (
     <div className="stack">
       <div className="page-head">
-        <div>
-          <h2>{t('ခွဲခြမ်းစိတ်ဖြာ')}</h2>
-        </div>
-        <div className="page-head-actions">
-          <Seg
-            value={days}
-            onChange={(v) => setDays(Number(v))}
-            options={RANGES.map((d) => ({ value: d, label: `${d} ${t('ရက်')}` }))}
-          />
-        </div>
+        <h2>{t('ခွဲခြမ်းစိတ်ဖြာ')}</h2>
       </div>
+
+      <ReportToolbar range={range}
+        tools={[{ key: 'refresh', icon: 'arrow', label: t('ပြန်ဖတ်'), onClick: load }]}
+        onExportExcel={usage.length ? exportCsv : null} exportLabel="CSV" />
 
       <div className="stats-grid">
         <div className="stat-card">

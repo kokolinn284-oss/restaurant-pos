@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty, Seg, PageToolbar } from '../components/ui.jsx';
-import { Pagination } from '../components/DataTableToolbar.jsx';
+import { Icon, Empty } from '../components/ui.jsx';
+import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
 import { downloadCsv } from '../csv.js';
 
 const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
@@ -77,19 +77,6 @@ export default function ReorderSuggestions({ showToast, go }) {
         <div>
           <h2>{t('မှာယူရန် အကြံပြုချက်')}</h2>
         </div>
-        <div className="page-head-actions">
-          <Seg value={days} onChange={(v) => setDays(Number(v))}
-            options={RANGES.map(d => ({ value: d, label: `${d} ${t('ရက်')}` }))} />
-          <button type="button" className="btn ghost" onClick={load}>
-            <Icon name="arrow" size={15} /> <span className="hide-mobile">{t('ပြန် တွက်ချက်')}</span>
-          </button>
-          <button type="button" className="btn ghost" onClick={exportCsv} disabled={!list.length}>
-            <Icon name="download" size={15} /> <span className="hide-mobile">CSV</span>
-          </button>
-          <button type="button" className="btn" onClick={() => go('purchasing')}>
-            <Icon name="cart" size={15} /> <span className="hide-mobile">{t('မှာယူမည်')}</span>
-          </button>
-        </div>
       </div>
 
       <div className="stats-grid">
@@ -108,10 +95,26 @@ export default function ReorderSuggestions({ showToast, go }) {
         </div>
       </div>
 
-      <PageToolbar
+      <DataTableToolbar
         search={q}
-        onSearch={setQ}
-        placeholder={t('ပစ္စည်း / ကုန်သည် ရှာ')}
+        setSearch={setQ}
+        searchPlaceholder={t('ပစ္စည်း / ကုန်သည် ရှာ')}
+        filterGroups={[{
+          key: 'horizon',
+          icon: 'calendar',
+          label: t('ဖုံးလွှမ်းရက်'),
+          sheetTitle: t('ဖုံးလွှမ်းရက် ရွေးရန်'),
+          allValue: String(RANGES[0]),
+          value: String(days),
+          onChange: (v) => setDays(Number(v)),
+          options: RANGES.map((d) => ({ value: String(d), label: `${d} ${t('ရက်')}` })),
+        }]}
+        secondaryTools={[
+          { key: 'recalc', icon: 'arrow', label: t('ပြန် တွက်ချက်'), onClick: load },
+          { key: 'purchasing', icon: 'cart', label: t('မှာယူမည်'), onClick: () => go('purchasing') },
+        ]}
+        onExportExcel={list.length ? exportCsv : null}
+        exportLabel="CSV"
       />
 
       <section className="panel">

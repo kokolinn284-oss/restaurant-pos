@@ -5,6 +5,7 @@ import { useI18n } from '../i18n.jsx';
 import { shopTime } from '../time.js';
 import { Icon, ModalFrame, stationLabel } from '../components/ui.jsx';
 import { SummarySection, SummaryChip } from '../components/datapos.jsx';
+import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { AlinnThitPromo } from '../components/AlinnThitPromo.jsx';
 
 export default function Dashboard({ data, go }) {
@@ -113,15 +114,12 @@ export default function Dashboard({ data, go }) {
           <h2 className="dash-title">{t('ဒက်ရှ်ဘုတ်')}</h2>
         </div>
 
-        <div className="dash-head-actions">
-          <button className="btn outline sm" onClick={() => setCatalogModalOpen(true)}>
-            <Icon name="menu" size={16} /> {t('အွန်လိုင်းမီနူး')}
-          </button>
-          <button className="btn sm" onClick={() => go('tables')}>
-            <Icon name="plus" size={16} /> {t('အရောင်း စတင်')}
-          </button>
-        </div>
       </div>
+
+      <ActionBar
+        tools={[{ key: 'catalog', icon: 'menu', label: t('အွန်လိုင်းမီနူး'), onClick: () => setCatalogModalOpen(true) }]}
+        primaryAction={<button type="button" className="btn btn-add" onClick={() => go('tables')}><Icon name="plus" size={15} /> {t('အရောင်း စတင်')}</button>}
+      />
 
       {/* 6 Primary Metric KPI Cards */}
       <section className="dash-kpi-section">

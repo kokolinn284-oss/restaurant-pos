@@ -455,32 +455,6 @@ export function SearchBox({ value, onChange, placeholder, onSubmit, className = 
   );
 }
 
-/* ============================================================
-   PageToolbar — the single toolbar used by every list screen.
-
-   Layout contract (shared CSS in datapos.css):
-     .toolbar-row  one row: search field · filters · actions
-     .toolbar-meta filter chips / selects, wrap to a second row
-     .toolbar-end  right-aligned actions (exports, primary add)
-
-   On phones the search box collapses into a 44px toggle that sits
-   inline with the filter chips, so the bar never becomes two
-   stacked full-width blocks.
-   ============================================================ */
-export function PageToolbar({ search, onSearch, onSubmit, placeholder, className = '', children, end }) {
-  return (
-    <div className={`toolbar-row page-toolbar ${className}`.trim()}>
-      {onSearch && (
-        <div className="toolbar-search-field">
-          <SearchBox value={search} onChange={onSearch} onSubmit={onSubmit} placeholder={placeholder} />
-        </div>
-      )}
-      {children && <div className="toolbar-meta">{children}</div>}
-      {end && <div className="toolbar-end">{end}</div>}
-    </div>
-  );
-}
-
 const FALLBACK_STATIONS = {
   kitchen: { label: 'မီးဖိုချောင်', label_en: 'Kitchen' },
   bar: { label: 'ဘား', label_en: 'Bar' },

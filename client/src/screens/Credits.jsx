@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api, money, PAY_METHODS_FALLBACK } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { shopDate, shopDateTime } from '../time.js';
-import { Icon, Modal, Field, PageToolbar, ConfirmDialog, Seg } from '../components/ui.jsx';
-import { Pagination } from '../components/DataTableToolbar.jsx';
+import { Icon, Modal, Field, ConfirmDialog } from '../components/ui.jsx';
+import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
 import { downloadCsv } from '../csv.js';
 
 const CREDIT_METHODS = PAY_METHODS_FALLBACK.filter(m => m.code !== 'credit').map(m => [m.code, m.name]);
@@ -105,22 +105,6 @@ export default function Credits({ data, staff, reload, showToast, go }) {
         <div>
           <h2>{t('အကြွေး')}</h2>
         </div>
-        <div className="row gap wrap">
-          <Seg
-            value={scope}
-            onChange={setScope}
-            options={[
-              { value: 'open', label: t('မဆပ်ရသေးသော') },
-              { value: 'all', label: t('အားလုံး') }
-            ]}
-          />
-          <button type="button" className="btn ghost" onClick={() => go('members')}>
-            <Icon name="users" size={16} /> <span className="hide-mobile">{t('အဖွဲ့ဝင်')}</span>
-          </button>
-          <button type="button" className="btn ghost" onClick={exportCsv} disabled={!list.length}>
-            <Icon name="download" size={16} /> <span className="hide-mobile">CSV</span>
-          </button>
-        </div>
       </div>
 
       <div className="stat-grid compact">
@@ -134,10 +118,23 @@ export default function Credits({ data, staff, reload, showToast, go }) {
         </div>
       </div>
 
-      <PageToolbar
+      <DataTableToolbar
         search={q}
-        onSearch={setQ}
-        placeholder={t('အဖွဲ့ဝင် / ဖုန်း / Order ရှာ')}
+        setSearch={setQ}
+        searchPlaceholder={t('အဖွဲ့ဝင် / ဖုန်း / Order ရှာ')}
+        filterGroups={[{
+          key: 'scope',
+          icon: 'clock',
+          label: t('မဆပ်ရသေးသော'),
+          sheetTitle: t('အကြွေး ပုံအလိုက် ရွေးရန်'),
+          allValue: 'open',
+          value: scope,
+          onChange: setScope,
+          options: [{ value: 'all', label: `${t('အားလုံး')} (${rows.length})` }],
+        }]}
+        secondaryTools={[{ key: 'members', icon: 'users', label: t('အဖွဲ့ဝင်'), onClick: () => go('members') }]}
+        onExportExcel={list.length ? exportCsv : null}
+        exportLabel="CSV"
       />
 
       {loading ? (

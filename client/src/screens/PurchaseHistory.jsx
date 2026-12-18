@@ -79,11 +79,6 @@ export default function PurchaseHistory({ showToast, go }) {
         <div>
           <h2>{t('အဝယ်မှတ်တမ်း')}</h2>
         </div>
-        <div className="page-head-actions">
-          <button type="button" className="btn" onClick={() => go('purchasing')}>
-            <Icon name="plus" size={16} /> <span className="lbl">{t('အဝယ်သွင်း')}</span>
-          </button>
-        </div>
       </div>
 
       <DataTableToolbar
@@ -100,6 +95,12 @@ export default function PurchaseHistory({ showToast, go }) {
         }}
         activeFilterCount={selStatus ? 1 : 0}
         onExportExcel={exportCsv}
+        summary={{ open: summaryOpen, onToggle: () => setSummaryOpen((v) => !v), label: t('အဝယ်မှတ်တမ်း အနှစ်ချုပ်') }}
+        primaryAction={
+          <button type="button" className="btn btn-add" data-action="add-purchase" onClick={() => go('purchasing')}>
+            <Icon name="plus" size={16} /> <span className="lbl">{t('အဝယ်သွင်း')}</span>
+          </button>
+        }
       />
 
       <SummarySection bare open={summaryOpen} onOpenChange={setSummaryOpen}>

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, PageToolbar } from './ui.jsx';
+import { Icon, Modal, Field, Empty } from './ui.jsx';
+import { DataTableToolbar } from './DataTableToolbar.jsx';
 
 /* Master data for stock products (ဂိုဒေါင်း ပစ္စည်း): the category list and the
    unit list. Every add / edit / delete here is the single source of truth the
@@ -110,14 +111,19 @@ export default function ProductDictionary({ kind = 'category', showToast }) {
         </div>
       </div>
 
-      <PageToolbar
+      <DataTableToolbar
         search={q}
-        onSearch={setQ}
-        placeholder={isCat ? t('အမျိုးအစား ရှာရန်') : t('ယူနစ် ရှာရန်')}
-        end={
-          <button type="button" className="btn" onClick={openNew}>
+        setSearch={setQ}
+        searchPlaceholder={isCat ? t('အမျိုးအစား ရှာရန်') : t('ယူနစ် ရှာရန်')}
+        primaryAction={
+          <button
+            type="button"
+            className="btn btn-add"
+            data-action={isCat ? 'add-product-category' : 'add-product-unit'}
+            onClick={openNew}
+          >
             <Icon name="plus" size={16} />
-            <span className="hide-mobile">{isCat ? t('အမျိုးအစား အသစ်') : t('ယူနစ် အသစ်')}</span>
+            <span className="lbl">{isCat ? t('အမျိုးအစား အသစ်') : t('ယူနစ် အသစ်')}</span>
           </button>
         }
       />

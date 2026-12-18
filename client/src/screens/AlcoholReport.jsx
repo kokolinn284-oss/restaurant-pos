@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty, Seg, DateRangeField } from '../components/ui.jsx';
-import { PRESETS, windowFor, fmtDay } from '../reportRange.js';
+import { Icon, Empty } from '../components/ui.jsx';
+import { ReportToolbar } from '../components/DataTableToolbar.jsx';
+import { useDatePreset, fmtDay } from '../reportRange.js';
 
 /* အရက်/ဘီယာ အစီရင်ခံစာ — day-by-day alcohol share of revenue + top sellers.
    Reads the verified order ledger; no new tables. */
@@ -25,15 +26,9 @@ function AlcBars({ series }) {
 export default function AlcoholReport({ staff, showToast }) {
   const allowed = staff.role === 'owner';
   const { t } = useI18n();
-  const [preset, setPreset] = useState('week');
-  const [range, setRange] = useState(windowFor('week'));
+  const range = useDatePreset('d7');
   const [alc, setAlc] = useState(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (preset === 'custom') return;
-    setRange(windowFor(preset));
-  }, [preset]);
 
   useEffect(() => {
     if (!allowed || !range?.from || !range?.to) return;
@@ -56,17 +51,7 @@ export default function AlcoholReport({ staff, showToast }) {
         <div className="page-sub">{t('အရက်/ဘီယာ ရောင်းရမှု ရက်စဉ်')}</div>
       </div>
 
-      <div className="cmp-panel cmp-presets">
-        <Seg value={preset} onChange={setPreset} options={PRESETS.map((p) => ({ value: p.key, label: t(p.label) }))} />
-        {preset === 'custom' ? (
-          <div className="cmp-custom">
-            <DateRangeField from={range?.from || ''} to={range?.to || ''}
-              onFrom={(v) => setRange({ from: v, to: range?.to || '' })}
-              onTo={(v) => setRange({ from: range?.from || '', to: v })} />
-          </div>
-        ) : null}
-        {range?.from ? <span className="page-sub">{range.from === range.to ? range.to : `${range.from} – ${range.to}`}</span> : null}
-      </div>
+      <ReportToolbar range={range} />
 
       {busy && !alc ? <Empty text={t('ဖတ်နေသည်…')} /> : null}
 

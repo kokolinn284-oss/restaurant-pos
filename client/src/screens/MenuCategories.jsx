@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, PageToolbar, ConfirmDialog } from '../components/ui.jsx';
-import { Pagination } from '../components/DataTableToolbar.jsx';
+import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
+import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
 
 export default function MenuCategories({ showToast, go, reload }) {
   const { t } = useI18n();
@@ -119,14 +119,6 @@ export default function MenuCategories({ showToast, go, reload }) {
         <div>
           <h2>{t('ဟင်းပွဲ အမျိုးအစားများ')}</h2>
         </div>
-        <div className="page-head-actions">
-          <button type="button" className="btn ghost" onClick={() => go('menu')}>
-            <Icon name="bowl" size={16} /> <span className="hide-mobile">{t('ဟင်းများ')}</span>
-          </button>
-          <button type="button" className="btn" data-action="add-category" onClick={openAdd}>
-            <Icon name="plus" size={16} /> <span className="hide-mobile">{t('အမျိုးအစား အသစ်')}</span>
-          </button>
-        </div>
       </div>
 
       <div className="stats-grid">
@@ -146,10 +138,16 @@ export default function MenuCategories({ showToast, go, reload }) {
         </div>
       </div>
 
-      <PageToolbar
+      <DataTableToolbar
         search={q}
-        onSearch={setQ}
-        placeholder={t('အမျိုးအစား ရှာဖွေပါ...')}
+        setSearch={setQ}
+        searchPlaceholder={t('အမျိုးအစား ရှာဖွေပါ...')}
+        secondaryTools={[{ key: 'dishes', icon: 'bowl', label: t('ဟင်းများ'), onClick: () => go('menu') }]}
+        primaryAction={
+          <button type="button" className="btn btn-add" data-action="add-category" onClick={openAdd}>
+            <Icon name="plus" size={16} /> <span className="lbl">{t('အမျိုးအစား အသစ်')}</span>
+          </button>
+        }
       />
 
       {loading ? (

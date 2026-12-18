@@ -457,7 +457,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
             primaryAction={
               <button
                 type="button"
-                className="btn"
+                className="btn btn-add"
                 data-action="add-dish"
                 onClick={() =>
                   setEdit({

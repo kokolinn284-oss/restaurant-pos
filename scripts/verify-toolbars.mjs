@@ -1,0 +1,253 @@
+/* Toolbar standard gate — one unified query/action bar per screen.
+   Checks slot order, single row, uniform height/radius/gap, right-cluster
+   visibility and zero overflow on every screen at 3 viewports x 2 themes.
+
+   Usage:
+     npm run dev            (vite on :5173) + node server/index.js (:3000)
+     node scripts/verify-toolbars.mjs
+     TB_SCREENS=menu,inventory TB_VIEWPORTS=phone node scripts/verify-toolbars.mjs
+     TB_KEEP=1 node scripts/verify-toolbars.mjs     (screenshots for every pass too)
+*/
+import { chromium } from 'playwright';
+
+const APP = process.env.TB_APP || 'http://127.0.0.1:5173/';
+const API = process.env.TB_API || 'http://127.0.0.1:3000';
+const PINS = { owner: '1234', cashier: '1111', waiter: '2222' };
+const SHOTS = 'data/verify-shots';
+const KEEP = process.env.TB_KEEP === '1';
+const log = [];
+const note = (label, ok, detail = '') => {
+  const line = `${ok ? 'PASS' : 'FAIL'} ${label}${detail ? ' :: ' + detail : ''}`;
+  log.push(line);
+  console.log(line);
+};
+
+/* bar: query = search/filter screen, action = header actions only
+   add: screen owns a primary emerald action · range: date slot is filled */
+const SCREENS = [
+  { key: 'menu', bar: 'query', add: true, range: false },
+  { key: 'inventory', bar: 'query', add: true, range: false },
+  { key: 'purchase-history', bar: 'query', add: false, range: true },
+  { key: 'suppliers', bar: 'query', add: true, range: true },
+  { key: 'menu-categories', bar: 'query', add: true, range: false },
+  { key: 'promotions', bar: 'query', add: true, range: false },
+  { key: 'members', bar: 'query', add: true, range: false },
+  { key: 'credits', bar: 'query', add: false, range: true },
+  { key: 'product-categories', bar: 'query', add: true, range: false },
+  { key: 'product-units', bar: 'query', add: true, range: false },
+  { key: 'stock-moves', bar: 'query', add: false, range: true },
+  { key: 'reorder', bar: 'query', add: false, range: true },
+  { key: 'expiring', bar: 'query', add: false, range: true },
+  { key: 'sales', bar: 'query', add: false, range: true },
+  { key: 'expenses', bar: 'query', add: true, range: true },
+  { key: 'audit', bar: 'query', add: false, range: true },
+  { key: 'reports', bar: 'range', add: false, range: true },
+  { key: 'analytics', bar: 'range', add: false, range: true },
+  { key: 'compare', bar: 'range', add: false, range: true },
+  { key: 'costs', bar: 'range', add: false, range: true },
+  { key: 'performance', bar: 'range', add: false, range: true },
+  { key: 'alcohol', bar: 'range', add: false, range: true },
+  { key: 'dashboard', bar: 'action', add: false, range: false },
+  { key: 'kitchen', bar: 'action', add: false, range: false },
+  { key: 'purchasing', bar: 'action', add: true, range: false },
+  { key: 'shifts', bar: 'action', add: true, range: false },
+  { key: 'expensecats', bar: 'query', add: true, range: false },
+  { key: 'payments', bar: 'query', add: true, range: false },
+  { key: 'settings', bar: 'action', add: true, range: false },
+  { key: 'settings-tables', bar: 'action', add: true, range: false },
+  { key: 'settings-staff', bar: 'action', add: true, range: false },
+  { key: 'settings-roles', bar: 'action', add: true, range: false },
+  { key: 'settings-printer', bar: 'action', add: false, range: false },
+  { key: 'tables', bar: 'action', add: false, range: false },
+];
+
+const VIEWPORTS = {
+  desktop: { width: 1280, height: 800, h: 40, r: '11px' },
+  tablet: { width: 768, height: 1024, h: 40, r: '11px' },
+  phone: { width: 390, height: 844, h: 42, r: '10px' },
+};
+const wantViewports = (process.env.TB_VIEWPORTS || Object.keys(VIEWPORTS).join(',')).split(',');
+const wantThemes = (process.env.TB_THEMES || 'light,dark').split(',');
+const only = process.env.TB_SCREENS ? process.env.TB_SCREENS.split(',') : null;
+const screens = only ? SCREENS.filter((s) => only.includes(s.key)) : SCREENS;
+
+const sessions = {};
+for (const [role, pin] of Object.entries(PINS)) {
+  sessions[role] = await (await fetch(`${API}/api/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }),
+  })).json();
+}
+
+const browser = await chromium.launch();
+
+async function newPage({ width, height, theme }) {
+  const ctx = await browser.newContext({
+    viewport: { width, height }, deviceScaleFactor: 1,
+    isMobile: width <= 720, hasTouch: width <= 720, locale: 'my-MM',
+  });
+  await ctx.addInitScript(({ auth, theme }) => {
+    localStorage.setItem('pos_auth', JSON.stringify(auth));
+    localStorage.setItem('pos_lang', 'my');
+    localStorage.setItem('pos_theme', theme);
+    localStorage.setItem('pos_nav_groups', JSON.stringify({ work: true, menu_cust: true, stock: true, books: true, system: true }));
+  }, { auth: sessions.owner, theme });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errs = [];
+  page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+  page.on('requestfailed', (r) => {
+    if (r.url().includes('/api/events') || r.url().includes('/catalog/events')) return;
+    errs.push('reqfail: ' + r.url().slice(0, 70));
+  });
+  page.on('response', (r) => {
+    if (r.status() >= 400 && !r.url().includes('/events')) errs.push(`http ${r.status()}: ${r.url().slice(0, 70)}`);
+  });
+  await page.goto(APP, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.app', { timeout: 15000 });
+  await page.waitForTimeout(300);
+  return { ctx, page, errs };
+}
+
+const signature = () => {
+  const h = document.querySelector('main h2, main h3, main .toolbar-title');
+  return `${(h?.textContent || '').trim().slice(0, 30)}|${(document.querySelector('main')?.innerText || '').length}`;
+};
+
+async function gotoKey(page, key, width) {
+  const before = await page.evaluate(signature);
+  if (width > 980) {
+    const sub = page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
+    const main = page.locator(`.sidebar .nav-btn[data-nav="${key}"]`);
+    if (await sub.count()) await sub.first().click();
+    else if (await main.count()) await main.first().click();
+    else {
+      await page.locator('.sidebar .nav-btn[data-nav="settings"]').click();
+      await page.waitForSelector(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
+      await page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`).click();
+    }
+  } else {
+    const direct = page.locator(`.bottom-nav .bn-item[data-bn="${key}"]`);
+    const more = page.locator('.bottom-nav .bn-item[data-bn="more"]');
+    if (await direct.count() && await direct.first().isVisible()) {
+      await direct.first().click();
+    } else if (await more.count() && await more.isVisible()) {
+      await more.click();
+      await page.waitForSelector(`.ms-tile[data-ms="${key}"]`);
+      await page.locator(`.ms-tile[data-ms="${key}"]`).click();
+    } else {
+      await page.locator(`.sidebar .nav-btn[data-nav="${key}"]`).first().click();
+    }
+  }
+  await page.waitForFunction(signature, { timeout: 6000 }).catch(() => {});
+  await page.waitForTimeout(450);
+  const after = await page.evaluate(signature);
+  if (after !== before) return after.split('|')[0];
+  // the POS screens are the default view: a nav click keeps the same screen,
+  // so prove the landing instead of trusting a signature change
+  const active = await page.locator(
+    `.sidebar .nav-btn[data-nav="${key}"].active, .sidebar .nav-sub-btn[data-nav="${key}"].active, .bottom-nav .bn-item[data-bn="${key}"].active`
+  ).count();
+  return active ? after.split('|')[0] : 'NAV-FAIL';
+}
+
+const measure = () => {
+  const R = (el) => el.getBoundingClientRect();
+  const bars = [...document.querySelectorAll('.data-toolbar.qbar')];
+  const bar = bars[0];
+  const out = {
+    bars: bars.length,
+    legacy: document.querySelectorAll('.toolbar-row.page-toolbar, .cmp-presets').length,
+    pageHeadCtrl: [...document.querySelectorAll('.page-head button, .page-head input, .page-head select')].filter((el) => !el.closest('.qbar')).length,
+    over: document.documentElement.scrollWidth - window.innerWidth,
+  };
+  if (!bar) return out;
+  const tag = (el) => {
+    if (el.classList.contains('qbar-spacer')) return 'spacer';
+    if (el.classList.contains('toolbar-search-group')) return 'search';
+    if (el.classList.contains('qbar-presets')) return 'presets';
+    if (el.classList.contains('qbar-tools')) return 'tools';
+    if (el.classList.contains('qbar-add')) return 'add';
+    if (el.classList.contains('qbar-start') || el.classList.contains('qbar-end')) return 'legacy-slot';
+    if (el.matches('.dchip')) return `chip:${el.dataset.tone || ''}`;
+    return el.tagName.toLowerCase();
+  };
+  const allKids = [...bar.children].filter((el) => R(el).width > 0);
+  const kids = allKids.filter((el) => !el.classList.contains('qbar-spacer'));
+  const ctrls = [...bar.querySelectorAll('.btn, .dchip, .search-box, .search-toggle, .icon-btn')].filter((el) => R(el).height > 0);
+  const tops = new Set(kids.map((el) => Math.round(R(el).top / 6) * 6));
+  const add = bar.querySelector('.qbar-add .btn');
+  const moreChip = bar.querySelector('.dchip[data-tone="more"]');
+  out.rows = tops.size;
+  out.kidCls = allKids.map(tag);
+  // a spacer legitimately separates the left query cluster from the right action cluster
+  out.gaps = allKids.slice(1).map((el, i) => (
+    el.classList.contains('qbar-spacer') || allKids[i].classList.contains('qbar-spacer') ? null
+      : Math.round(R(el).left - R(allKids[i]).right)
+  )).filter((g) => g !== null);
+  out.heights = [...new Set(ctrls.map((el) => Math.round(R(el).height)))];
+  out.radius = [...new Set(ctrls.map((el) => getComputedStyle(el).borderTopLeftRadius))];
+  out.scroll = { sw: bar.scrollWidth, cw: bar.clientWidth };
+  out.lastRight = Math.round(R(kids[kids.length - 1]).right);
+  out.barRight = Math.round(R(bar).right);
+  out.vw = window.innerWidth;
+  out.hasAdd = !!add;
+  out.addRight = add ? Math.round(R(add).right) : 0;
+  out.moreRight = moreChip ? Math.round(R(moreChip).right) : 0;
+  out.moreLast = !!kids[kids.length - 1]?.matches('.dchip[data-tone="more"]');
+  out.searchFirst = !!kids[0]?.matches('.toolbar-search-group, .qbar-presets');
+  out.toolsInDom = !!bar.querySelector('.qbar-tools');
+  out.leftOfSearch = kids.length && kids[0]?.matches('.qbar-tools, .qbar-start') ? true : false;
+  return out;
+};
+
+for (const vpName of wantViewports) {
+  const vp = VIEWPORTS[vpName];
+  if (!vp) { console.log('unknown viewport', vpName); continue; }
+  for (const theme of wantThemes) {
+    const { ctx, page, errs } = await newPage({ width: vp.width, height: vp.height, theme });
+    for (const screen of screens) {
+      errs.length = 0;
+      const head = await gotoKey(page, screen.key, vp.width).catch(() => 'NAV-FAIL');
+      if (head === 'NAV-FAIL' || head === 'NO-HEAD') {
+        note(`TB ${screen.key}/${vpName}/${theme}`, false, `nav did not change screen (head="${head}")`);
+        continue;
+      }
+      const m = await page.evaluate(measure);
+      const fails = [];
+      if (m.bars !== 1) fails.push(`bars=${m.bars}`);
+      if (m.legacy) fails.push(`legacy-bars=${m.legacy}`);
+      if (m.pageHeadCtrl) fails.push(`page-head-controls=${m.pageHeadCtrl}`);
+      if (m.over > 0) fails.push(`page-overflow=${m.over}px`);
+      if (!m.bars) { note(`TB ${screen.key}/${vpName}/${theme}`, false, fails.join(' ')); if (KEEP) await page.screenshot({ path: `${SHOTS}/tb-${screen.key}-${vpName}-${theme}.png` }); continue; }
+      if (m.rows !== 1) fails.push(`rows=${m.rows}`);
+      if (m.heights.length !== 1) fails.push(`heights=${m.heights.join('/')}`);
+      else if (Math.abs(m.heights[0] - vp.h) > 1) fails.push(`height=${m.heights[0]} want ${vp.h}`);
+      if (m.radius.length !== 1) fails.push(`radius=${m.radius.join('/')}`);
+      else if (m.radius[0] !== vp.r) fails.push(`radius=${m.radius[0]} want ${vp.r}`);
+      if (m.gaps.some((g) => g < 4 || g > 10)) fails.push(`gaps=${m.gaps.join(',')}`);
+      if (m.scroll.sw > m.scroll.cw + 1) fails.push(`bar-scroll=${m.scroll.sw}/${m.scroll.cw}`);
+      if (m.moreRight > m.vw || m.lastRight > m.barRight + 1) fails.push(`clipped last=${m.lastRight} bar=${m.barRight}`);
+      const tail = m.kidCls.slice(-2).join(',');
+      if (screen.add && tail !== 'add,chip:more') fails.push(`right-tail=${tail}`);
+      else if (!screen.add && m.moreLast !== true) fails.push(`more-not-last=${m.kidCls.join(',')}`);
+      if (screen.bar === 'query' && vpName !== 'phone' && m.kidCls[0] !== 'search') fails.push(`first=${m.kidCls[0]}`);
+      if (screen.bar === 'range' && vpName !== 'phone' && m.kidCls[0] !== 'presets') fails.push(`first=${m.kidCls[0]}`);
+      if (vpName === 'phone') {
+        if (m.kidCls.includes('tools') || m.kidCls.includes('legacy-slot')) fails.push(`phone-dom=${m.kidCls.join(',')}`);
+        if (screen.bar === 'query' && m.kidCls[0] !== 'search') fails.push(`phone-first=${m.kidCls[0]}`);
+        if (screen.bar === 'range' && !m.kidCls.includes('chip:filter')) fails.push(`phone-range=${m.kidCls.join(',')}`);
+      }
+      if (errs.length) fails.push(`errors(${errs.length})=${errs[0].slice(0, 60)}`);
+
+      note(`TB ${screen.key}/${vpName}/${theme}`, !fails.length, fails.join(' ') || `${m.kidCls.join('>')} h=${m.heights[0]} r=${m.radius[0]}`);
+      if (fails.length || KEEP) await page.screenshot({ path: `${SHOTS}/tb-${screen.key}-${vpName}-${theme}.png` });
+    }
+    await ctx.close();
+  }
+}
+
+await browser.close();
+const bad = log.filter((l) => l.startsWith('FAIL')).length;
+console.log(`\n=== TOOLBAR VERIFY: ${bad}/${log.length} failing ===`);
+process.exit(bad ? 1 : 0);

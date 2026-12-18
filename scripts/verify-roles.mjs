@@ -360,10 +360,21 @@ try {
       const p = await newPage({ width: 390, height: 844, role: 'cashier', lang });
       await p.page.evaluate(() => window.scrollTo(0, 0));
       await p.page.waitForTimeout(200);
-      const created = await p.page.evaluate(() => {
-        const btn = [...document.querySelectorAll('main button')].find(b => /ပါဆယ်|Takeaway|外带/.test(b.textContent || ''));
-        if (btn) { btn.click(); return true; }
-        return false;
+      // phones fold the POS actions into the ··· More sheet, so reach them through it
+      const created = await p.page.evaluate(async () => {
+        const re = /ပါဆယ်|Takeaway|外带/;
+        const find = (root) => [...root.querySelectorAll('button')].find((b) => re.test(b.textContent || ''));
+        let btn = find(document.querySelector('main'));
+        if (!btn) {
+          const more = document.querySelector('.data-toolbar.qbar .dchip[data-tone="more"]');
+          if (!more) return false;
+          more.click();
+          await new Promise((r) => setTimeout(r, 350));
+          btn = find(document.querySelector('.dsheet-overlay'));
+        }
+        if (!btn) return false;
+        btn.click();
+        return true;
       });
       await p.page.waitForTimeout(900);
       const want = { my: 'အမျိုးအစားမသတ်မှတ်', en: 'Uncategorized', zh: '未分类' }[lang];
@@ -506,18 +517,19 @@ try {
           return s.startsWith('color(srgb') ? n.map(v => Math.round(v * 255)) : n;
         };
         const chroma = (c) => { const k = chan(c); return k.length === 3 ? Math.max(...k) - Math.min(...k) : 999; };
-        const headB = Math.round(document.querySelector('.page-head').getBoundingClientRect().bottom);
-        const btns = [...document.querySelectorAll('.roles-head-actions .btn')].map(b => b.getBoundingClientRect());
+        const bar = document.querySelector('.data-toolbar.qbar').getBoundingClientRect();
+        const barMid = (bar.top + bar.bottom) / 2;
+        const btns = [...document.querySelectorAll('.data-toolbar.qbar .btn')].map(b => b.getBoundingClientRect());
         const off = [...document.querySelectorAll('.perm-toggle:not(.on)')].map(el => chroma(getComputedStyle(el).backgroundColor));
         return {
           n: btns.length,
           sameRow: btns.length === 3 && btns.every(b => Math.abs(b.y - btns[0].y) <= 2),
-          oneLine: btns.length === 3 && btns.every(b => Math.abs(b.bottom - headB) <= 2),
+          oneLine: btns.length === 3 && btns.every(b => Math.abs((b.top + b.bottom) / 2 - barMid) <= 2),
           offN: off.length,
           offMax: off.length ? Math.max(...off) : 999
         };
       });
-      note(`${theme} roles head actions stay on one row at 1280`, head.sameRow && head.oneLine, JSON.stringify(head));
+      note(`${theme} roles toolbar actions stay centered on one row at 1280`, head.sameRow && head.oneLine, JSON.stringify(head));
       note(`${theme} roles off switches read neutral slate`, head.offN > 0 && head.offMax <= 32, JSON.stringify(head));
       note(`${theme} roles console clean`, r.errs.length === 0, r.errs.slice(0, 2).join(' ; '));
       await r.ctx.close();

@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, Switch, PageToolbar, ConfirmDialog } from '../components/ui.jsx';
-import { Pagination } from '../components/DataTableToolbar.jsx';
+import { Icon, Modal, Field, Empty, Switch, ConfirmDialog } from '../components/ui.jsx';
+import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
 
 const emptyPromo = {
   name: '',
@@ -120,27 +120,31 @@ export default function Promotions({ reload, showToast }) {
             {t('ငွေရှင်းချိန် အလိုအလျောက် ရွေးချယ်နိုင်မည့် အထူးဈေးများ')}
           </p>
         </div>
-        <div className="page-head-actions">
-          <button type="button" className="btn" onClick={() => setPromoEdit({ ...emptyPromo })}>
-            <Icon name="plus" size={16} /> <span className="hide-mobile">{t('ပရိုမိုးရှင်း အသစ်')}</span>
-          </button>
-        </div>
       </div>
 
-      <PageToolbar
+      <DataTableToolbar
         search={q}
-        onSearch={setQ}
-        placeholder={t('ပရိုမိုးရှင်း အမည် ရှာ')}
-      >
-        <div className="chips">
-          {STATUS_FILTERS.map(f => (
-            <button key={f.key} type="button" className={`chip ${status === f.key ? 'on' : ''}`}
-              onClick={() => setStatus(f.key)}>
-              {t(f.label)} ({counts[f.key]})
-            </button>
-          ))}
-        </div>
-      </PageToolbar>
+        setSearch={setQ}
+        searchPlaceholder={t('ပရိုမိုးရှင်း အမည် ရှာ')}
+        filterGroups={[{
+          key: 'status',
+          icon: 'spark',
+          label: t('အခြေအနေ'),
+          sheetTitle: t('ပရိုမိုးရှင်း အခြေအနေ ရွေးရန်'),
+          allLabel: t('အားလုံး'),
+          allValue: 'all',
+          value: status,
+          onChange: setStatus,
+          totalCount: counts.all,
+          options: STATUS_FILTERS.filter((f) => f.key !== 'all')
+            .map((f) => ({ value: f.key, label: t(f.label), count: counts[f.key] })),
+        }]}
+        primaryAction={
+          <button type="button" className="btn btn-add" data-action="add-promotion" onClick={() => setPromoEdit({ ...emptyPromo })}>
+            <Icon name="plus" size={16} /> <span className="lbl">{t('ပရိုမိုးရှင်း အသစ်')}</span>
+          </button>
+        }
+      />
 
       {loading ? (
         <div className="empty">{t('ဖတ်နေသည်…')}</div>

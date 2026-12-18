@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { api, getToken, today } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { Icon, Field } from '../components/ui.jsx';
 
 /* ဆိုင် အချက်အလက် — shop profile, tax/service, loyalty points, receipt footer,
@@ -71,10 +72,9 @@ export default function SettingsShop({ data, reload, showToast, onLogout }) {
         <div>
           <h2>{t('ဆိုင် အချက်အလက်')}</h2>
         </div>
-        <div className="row gap">
-          <button className="btn" onClick={saveSettings}>{t('သိမ်းမည်')}</button>
-        </div>
       </div>
+
+      <ActionBar primaryAction={<button type="button" className="btn btn-add" onClick={saveSettings}><Icon name="check" size={15} /> {t('သိမ်းမည်')}</button>} />
 
       <section className="panel shop-hero">
         <div className={`logo-preview${form.logo_url ? ' is-custom' : ''}`} role="button" tabIndex={0}

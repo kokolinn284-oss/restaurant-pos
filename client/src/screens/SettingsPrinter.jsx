@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { bleSupported, blePair, bleConnected, savedBle, printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
+import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { Icon, Field } from '../components/ui.jsx';
 
 /* ပရင့်တာ — printer mode (browser / network ESC-POS / Windows / Bluetooth)
@@ -62,13 +63,14 @@ export default function SettingsPrinter({ data, reload, showToast }) {
         <div>
           <h2>{t('ပရင့်တာ')}</h2>
         </div>
-        <div className="row gap">
-          {(form.printer_mode || 'browser') !== 'browser' && (
-            <button className="btn ghost" disabled={testing} onClick={testPrint}>{testing ? '…' : t('စမ်းသပ် ပရင့်')}</button>
-          )}
-          <button className="btn" onClick={saveSettings}>{t('သိမ်းမည်')}</button>
-        </div>
       </div>
+
+      <ActionBar
+        tools={(form.printer_mode || 'browser') !== 'browser'
+          ? [{ key: 'test', icon: 'print', label: testing ? '…' : t('စမ်းသပ် ပရင့်'), onClick: testPrint }]
+          : []}
+        primaryAction={<button type="button" className="btn btn-add" onClick={saveSettings}><Icon name="check" size={15} /> {t('သိမ်းမည်')}</button>}
+      />
 
       <section className="panel">
         <div className="form-grid">

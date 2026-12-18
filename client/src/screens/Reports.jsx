@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, money, today, METHOD_KEY } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon } from '../components/ui.jsx';
+import { ReportToolbar } from '../components/DataTableToolbar.jsx';
 import { downloadCsv } from '../csv.js';
 import { shopTime } from '../time.js';
 
@@ -41,6 +42,18 @@ export default function Reports({ showToast }) {
 
   useEffect(() => { load(date); }, [date]);
 
+  /* single-day report: the date slot drives one day, custom opens the picker */
+  const range = {
+    defaultPreset: 'today',
+    preset: date === today() ? 'today' : 'custom',
+    from: date,
+    to: date,
+    presets: ['today', 'custom'],
+    onPreset: (k) => { if (k === 'today') setDate(today()); },
+    onFrom: setDate,
+    onTo: setDate,
+  };
+
   const exportItems = () => {
     downloadCsv(`dishes-${date}.csv`,
       [t('ဟင်း'), t('အရေအတွက်'), t('အရောင်း'), t('ကုန်ကျစရိတ်'), t('အမြတ်')],
@@ -68,8 +81,16 @@ export default function Reports({ showToast }) {
         <div>
           <h2>{t('အရောင်း အစီရင်ခံစာ')}</h2>
         </div>
-        <input type="date" value={date} onChange={e => setDate(e.target.value)} className="w180" />
       </div>
+
+      <ReportToolbar
+        range={range}
+        tools={[
+          { key: 'items', icon: 'download', label: t('ဟင်း CSV'), onClick: exportItems },
+          { key: 'staff', icon: 'download', label: t('ဝန်ထမ်း CSV'), onClick: exportStaff },
+          { key: 'daily', icon: 'download', label: t('နေ့စဉ် CSV'), onClick: exportDaily },
+        ]}
+      />
 
       <div className="stat-grid fluid">
         <div className="stat-card"><span>{t('အရောင်း')}</span><strong>{money(sum?.total || 0)}</strong><small className="muted">{sum?.orderCount || 0} {t('အော်ဒါ')}</small></div>
@@ -101,7 +122,6 @@ export default function Reports({ showToast }) {
         <section className="panel">
           <div className="panel-head">
             <h3>{t('ဟင်း အရောင်း')}</h3>
-            <button className="btn ghost sm" onClick={exportItems} disabled={!items.length}>CSV</button>
           </div>
           {items.length === 0 ? <div className="empty">{t('ဒေတာ မရှိပါ')}</div> : (
             <div className="list">
@@ -123,7 +143,6 @@ export default function Reports({ showToast }) {
       <section className="panel">
         <div className="panel-head">
           <h3><Icon name="users" size={16} /> {t('ဝန်ထမ်း အရောင်း')}</h3>
-          <button className="btn ghost sm" onClick={exportStaff} disabled={!staffSales.length}>CSV</button>
         </div>
         {staffSales.length === 0 ? <div className="empty">{t('ဒေတာ မရှိပါ')}</div> : (
           <div className="table-wrap">
@@ -164,7 +183,6 @@ export default function Reports({ showToast }) {
       <section className="panel">
         <div className="panel-head">
           <h3>{t('နောက်ဆုံး ၇ ရက်')}</h3>
-          <button className="btn ghost sm" onClick={exportDaily} disabled={!daily.length}>CSV</button>
         </div>
         {daily.length === 0 ? <div className="empty">{t('ဒေတာ မရှိပါ')}</div> : (
           <div className="table-wrap">

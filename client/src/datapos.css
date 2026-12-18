@@ -504,16 +504,16 @@
     align-items: center;
     background: var(--bg);
     padding: 0 2px;
-    border-radius: 12px;
+    border-radius: var(--kit-ctrl-r, 10px);
     box-shadow: none;
   }
   .toolbar-search-group:has(> .search-box.expanded) > .search-box {
     flex: 1 1 auto;
     width: 100%;
     min-width: 0;
-    height: 42px;
-    min-height: 42px;
-    border-radius: 12px;
+    height: var(--kit-ctrl-h, 42px);
+    min-height: var(--kit-ctrl-h, 42px);
+    border-radius: var(--kit-ctrl-r, 10px);
     background: var(--surface);
     box-shadow: 0 2px 10px -3px rgba(16, 24, 40, .18), 0 1px 2px rgba(0, 0, 0, 0.05);
   }
@@ -697,62 +697,6 @@
 }
 
 
-/* ============================================================
-   Shared page toolbar — every list screen renders PageToolbar
-   (ui.jsx) with these classes: one row of search · filters ·
-   actions; overflow wraps to a second row instead of squashing.
-   ============================================================ */
-.toolbar-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.toolbar-search-field { flex: 1 1 260px; min-width: 0; max-width: 420px; }
-.toolbar-search-field > .search-box { height: 40px; }
-.toolbar-row > .search-box { flex: 1 1 260px; min-width: 0; max-width: 420px; }
-.toolbar-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
-.toolbar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-/* Put every page-toolbar control on the shared 40px/12px line so the search
-   field, filter chips and the primary +Add button align like .data-toolbar.qbar. */
-.page-toolbar .toolbar-end .btn,
-.page-toolbar .toolbar-end .icon-btn,
-.page-toolbar .toolbar-meta .dchip,
-.page-toolbar .toolbar-meta .btn {
-  height: 40px; min-height: 40px; padding: 0 14px; border-radius: 12px;
-}
-.page-toolbar .toolbar-end .icon-btn { width: 40px; min-width: 40px; padding: 0; justify-content: center; }
-.toolbar-row > .date-range,
-.toolbar-row > .seg,
-.toolbar-row > .chips { flex: 0 1 auto; min-width: 0; }
-.check-line {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 7px 12px 7px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  font-size: 13px; font-weight: 600;
-  color: var(--ink-2);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color .15s ease, background .15s ease;
-}
-.check-line:hover { border-color: var(--line-strong); }
-.check-line input { width: 18px; height: 18px; margin: 0; accent-color: #06b6d4; }
-.check-line:has(input:checked) { border-color: color-mix(in srgb, #06b6d4 55%, var(--line)); background: color-mix(in srgb, #06b6d4 8%, var(--surface)); }
-@media (max-width: 720px) {
-  .toolbar-row { gap: 8px; row-gap: 8px; }
-  .toolbar-search-field { flex: 0 0 auto; }
-  .toolbar-search-field > .search-toggle { width: 42px; height: 42px; border-radius: 12px; }
-  .toolbar-meta { flex: 1 1 auto; width: auto; }
-  .toolbar-end { margin-left: auto; }
-  .page-toolbar .toolbar-end .btn,
-  .page-toolbar .toolbar-end .icon-btn,
-  .page-toolbar .toolbar-meta .dchip,
-  .page-toolbar .toolbar-meta .btn { height: 42px; min-height: 42px; border-radius: 12px; }
-  .page-toolbar .toolbar-end .icon-btn { width: 42px; min-width: 42px; }
-  .check-line { padding: 0 12px; height: 42px; border-radius: 12px; }
-}
 /* ---------------- Purchase order / receipt cards (phone-first) ---------------- */
 .po-cards { display: grid; gap: 10px; }
 .po-card {
@@ -1032,26 +976,45 @@
   .panel-head { flex-wrap: wrap; gap: 6px 10px; }
 }
 
+/* ---------------- Query bar fits its own width ---------------- */
+.data-toolbar.qbar { container-type: inline-size; container-name: qbar; }
+/* When the row (not the viewport) runs short, labels drop before anything clips. */
+@container qbar (max-width: 1000px) {
+  .qbar .dchip > .dchip-label { display: none; }
+  .qbar .dchip { width: var(--dchip-h); min-width: 0; max-width: none; padding: 0; }
+  .qbar .dchip.icon-only { width: var(--dchip-h); }
+  .qbar .qbar-add .btn > .lbl, .qbar .qbar-add .btn > span { display: none; }
+  .qbar .qbar-add .btn { width: var(--kit-ctrl-h, 40px); min-width: 0; padding: 0; justify-content: center; }
+  .qbar .qbar-search { flex: 1 1 150px; min-width: 130px; }
+}
+@container qbar (max-width: 820px) {
+  .qbar .qbar-search { flex: 1 1 120px; min-width: 110px; }
+}
+
 /* ---------------- Shared query bar slots ---------------- */
+/* the inline date-preset cluster is a flex row of its own so chips never baseline-shift */
+.qbar .qbar-presets { display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
 .qbar .qbar-start, .qbar .qbar-end, .qbar .qbar-tools { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .qbar .qbar-start > .btn,
 .qbar .qbar-end > .btn,
-.qbar .qbar-tools > .btn { height: var(--dchip-h, 40px); min-height: var(--dchip-h, 40px); border-radius: var(--dchip-r, 12px); }
+.qbar .qbar-tools > .btn { height: var(--dchip-h, 40px); min-height: var(--dchip-h, 40px); border-radius: var(--dchip-r, 11px); }
 @media (max-width: 760px) {
   .qbar .qbar-start > .btn.ghost { padding: 0 12px; }
 }
 
-.qbar .dchip[data-tone="filter"] { max-width: 220px; }
-.qbar .dchip[data-tone="filter"] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* one row must always fit: a long filter/sort label truncates instead of widening */
+.qbar .dchip { max-width: 148px; }
+.qbar .dchip[data-tone="filter"] { max-width: 210px; }
+.qbar .dchip > .dchip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Toolbar tools: on tablets/phones the labelled buttons turn icon-only so one row fits. */
-@media (max-width: 1180px) {
+/* Toolbar tools: below wide-desktop width the labelled buttons turn icon-only so one row fits. */
+@media (max-width: 1420px) {
   .qbar .qbar-tools > .btn { width: var(--dchip-h, 40px); min-width: var(--dchip-h, 40px); height: var(--dchip-h, 40px); padding: 0; justify-content: center; flex: 0 0 auto; }
   .qbar .qbar-tools > .btn > span, .qbar .qbar-tools > .btn > .lbl { display: none; }
   .qbar .qbar-tools { gap: 6px; }
-  .qbar .qbar-tools > .badge { display: none; }
+  .qbar .qbar-tools > .badge, .qbar .qbar-tools > .btn > .badge { display: none; }
 }
-@media (min-width: 1181px) and (max-width: 1320px) {
+@media (min-width: 1421px) and (max-width: 1560px) {
   .qbar .qbar-tools > .btn { padding: 0 12px; }
 }
 
@@ -1088,8 +1051,6 @@
 .cost-page .stat-grid.fluid { grid-template-columns: repeat(auto-fit, minmax(163px, 1fr)); }
 .cost-page .page-head { margin-bottom: 2px; }
 .cost-page .page-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; }
-.cmp-presets { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.cmp-presets .cmp-custom { flex-basis: 100%; }
 .cost-bar-cell { width: 90px; }
 .cost-bar { display: block; height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--brand), color-mix(in srgb, var(--brand) 55%, var(--sky, #0d94d2))); min-width: 3px; }
 .cost-cats { display: flex; flex-direction: column; gap: 9px; padding: 4px 2px; }
@@ -1156,15 +1117,9 @@
 .sc-diff.neg { color: var(--rose); }
 .sc-diff.pos { color: var(--ok); }
 
-/* Laptop widths (<=1360px): compact secondary chips and icon-only tools so the
-   primary action and ··· More button never clip off the right edge. */
+/* Laptop widths (<=1360px): let the search share the row so the primary action
+   and ··· More button never clip off the right edge. */
 @media (max-width: 1360px) {
-  .qbar .qbar-tools > .btn {
-    width: var(--dchip-h, 40px); min-width: var(--dchip-h, 40px);
-    height: var(--dchip-h, 40px); padding: 0; justify-content: center; flex: 0 0 auto;
-  }
-  .qbar .qbar-tools > .btn .lbl,
-  .qbar .qbar-tools > .btn > span { display: none; }
   .qbar .qbar-search { flex: 1 1 160px; min-width: 120px; }
   .qbar .qbar-start, .qbar .qbar-end, .qbar .qbar-tools { gap: 6px; }
 }
@@ -1180,16 +1135,12 @@
   }
   .data-toolbar.qbar .qbar-add .btn .lbl,
   .data-toolbar.qbar .qbar-add .btn > span { display: none; }
-  .page-toolbar .toolbar-meta .member-tier-chips {
-    flex-wrap: wrap; overflow: visible; padding-right: 0;
-    -webkit-mask-image: none; mask-image: none;
-  }
 }
 
 .more-toolbar-row { display: grid; gap: 8px; margin-bottom: 10px; }
 .more-toolbar-label { font-size: 12px; font-weight: 700; color: var(--muted); }
 .more-toolbar-actions .qbar-tools { display: flex; flex-wrap: wrap; gap: 8px; }
-.more-toolbar-actions .qbar-tools > .btn { height: 42px; min-height: 42px; border-radius: 12px; padding: 0 14px; }
+.more-toolbar-actions .qbar-tools > .btn { height: var(--kit-ctrl-h, 42px); min-height: var(--kit-ctrl-h, 42px); border-radius: var(--kit-ctrl-r, 10px); padding: 0 14px; }
 .more-toolbar-actions .qbar-tools > .badge { height: 30px; display: inline-flex; align-items: center; }
 
 .pos-cats {

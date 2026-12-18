@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field } from '../components/ui.jsx';
+import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { shopDate, shopTime } from '../time.js';
 
 export default function Shifts({ showToast }) {
@@ -49,19 +50,18 @@ export default function Shifts({ showToast }) {
   return (
     <div className="stack">
       <div className="page-head">
-        <div>
-          <h2>{t('ဆိုင် ဖွင့်/ပိတ် · ငွေရှင်း')}</h2>
-        </div>
+        <h2>{t('ဆိုင် ဖွင့်/ပိတ် · ငွေရှင်း')}</h2>
       </div>
+
+      <ActionBar primaryAction={shift ? (
+        <button type="button" className="btn btn-add" onClick={() => { setCash(''); setNote(''); setModal('close'); }}>{t('ဆိုင်ပိတ်')}</button>
+      ) : (
+        <button type="button" className="btn btn-add" onClick={() => { setCash(''); setModal('open'); }}>{t('ဆိုင်ဖွင့်')}</button>
+      )} />
 
       <section className="panel">
         <div className="panel-head">
           <h3><Icon name="clock" size={16} /> {t('ဆိုင် ဖွင့်/ပိတ် · ငွေရှင်း')}</h3>
-          {shift ? (
-            <button className="btn sm" onClick={() => { setCash(''); setNote(''); setModal('close'); }}>{t('ဆိုင်ပိတ်')}</button>
-          ) : (
-            <button className="btn sm" onClick={() => { setCash(''); setModal('open'); }}>{t('ဆိုင်ဖွင့်')}</button>
-          )}
         </div>
         {loading ? <div className="empty">{t('ဖတ်နေသည်…')}</div>
           : !shift ? <div className="empty">{t('ဆိုင် မဖွင့်ရသေးပါ')}</div> : (

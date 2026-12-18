@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 
 /* စားပွဲများ — dining table and zone management. */
@@ -34,12 +35,9 @@ export default function SettingsTables({ data, reload, showToast }) {
         <div>
           <h2>{t('စားပွဲများ')}</h2>
         </div>
-        <div className="row gap">
-          <button className="btn" onClick={() => setTableEdit({ name: '', zone: 'အပြင်', seats: 4 })}>
-            <Icon name="plus" size={16} /> {t('စားပွဲ အသစ်')}
-          </button>
-        </div>
       </div>
+
+      <ActionBar primaryAction={<button type="button" className="btn btn-add" data-action="add-table" onClick={() => setTableEdit({ name: '', zone: 'အပြင်', seats: 4 })}><Icon name="plus" size={15} /> {t('စားပွဲ အသစ်')}</button>} />
 
       <section className="panel">
         <div className="panel-head"><h3><Icon name="table" size={16} /> {t('စားပွဲ စီမံ')}</h3></div>

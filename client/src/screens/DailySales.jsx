@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { api, money, today } from '../api.js';
 import { printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, PageToolbar, DateRangeField, ConfirmDialog } from '../components/ui.jsx';
-import { Chip3D, QuerySheet, SheetOption } from '../components/datapos.jsx';
-import { Pagination } from '../components/DataTableToolbar.jsx';
+import { Icon, Modal, ConfirmDialog } from '../components/ui.jsx';
+import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { useDatePreset } from '../reportRange.js';
 import Receipt from '../components/Receipt.jsx';
 import { downloadCsv } from '../csv.js';
 import { shopDate, shopTime, shopDateTime } from '../time.js';
@@ -13,10 +13,9 @@ const dayKey = (o) => shopDate(o.closed_at || o.opened_at) || '—';
 
 export default function DailySales({ data, staff, showToast }) {
   const { t } = useI18n();
-  const [from, setFrom] = useState(today());
-  const [to, setTo] = useState(today());
+  const range = useDatePreset('today');
+  const { from, to } = range;
   const [status, setStatus] = useState('paid');
-  const [statusSheet, setStatusSheet] = useState(false);
   const statusOptions = [
     { value: 'paid', label: t('ရှင်းပြီး') },
     { value: 'void', label: t('ပယ်ဖျက်ပြီး') },
@@ -120,59 +119,36 @@ export default function DailySales({ data, staff, showToast }) {
     return acc;
   }, {});
 
-  /* Toolbar follows the shared contract every list screen uses (ui.jsx PageToolbar):
-     one row of search · date range · status filter, with the CSV export sitting in
-     the page head exactly like Expenses and Audit Log. On phones the range folds
-     into a single icon chip so the bar never becomes stacked full-width blocks. */
+  /* One unified query bar (DataTableToolbar): search · range · status · export. */
   return (
     <div className="stack">
       <div className="page-head inline">
         <div>
           <h2>{t('နေ့စဉ် အရောင်းစာရင်း')}</h2>
         </div>
-        <div className="row gap wrap">
-          <button type="button" className="btn ghost" onClick={exportHistory} disabled={!history.length}>
-            <Icon name="download" size={16} /> <span className="hide-mobile">CSV</span>
-          </button>
-        </div>
       </div>
 
-      <PageToolbar
+      <DataTableToolbar
         search={q}
-        onSearch={setQ}
+        setSearch={setQ}
         onSubmit={runSearch}
-        placeholder={t('Order နံပါတ် / စားပွဲ / ဖောက်သည် ရှာရန်…')}
-      >
-        <DateRangeField from={from} to={to} onFrom={setFrom} onTo={setTo} />
-        <Chip3D
-          tone="filter"
-          icon="filter"
-          selected={status !== 'all'}
-          label={statusOptions.find(o => o.value === status)?.label}
-          onClick={() => setStatusSheet(true)}
-          title={t('အခြေအနေ')}
-        />
-      </PageToolbar>
-
-      {statusSheet && (
-        <QuerySheet
-          title={t('အခြေအနေ')}
-          tone="filter"
-          icon="filter"
-          onClose={() => setStatusSheet(false)}
-          onApply={() => setStatusSheet(false)}
-          dirty
-        >
-          {statusOptions.map(o => (
-            <SheetOption
-              key={o.value}
-              label={o.label}
-              selected={status === o.value}
-              onClick={() => { setStatus(o.value); setStatusSheet(false); }}
-            />
-          ))}
-        </QuerySheet>
-      )}
+        searchPlaceholder={t('Order နံပါတ် / စားပွဲ / ဖောက်သည် ရှာရန်…')}
+        range={range}
+        filterGroups={[{
+          key: 'status',
+          icon: 'filter',
+          label: t('အခြေအနေ'),
+          sheetTitle: t('အခြေအနေ ရွေးရန်'),
+          allLabel: t('အားလုံး'),
+          allValue: 'all',
+          value: status,
+          onChange: setStatus,
+          options: statusOptions.filter((o) => o.value !== 'all')
+            .map((o) => ({ value: o.value, label: o.label })),
+        }]}
+        onExportExcel={history.length ? exportHistory : null}
+        exportLabel="CSV"
+      />
 
       <div className="stat-grid compact">
         <div className="stat-card">

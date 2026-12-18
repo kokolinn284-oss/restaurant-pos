@@ -89,8 +89,9 @@ export function QuerySheet({ title, tone = 'filter', icon = 'filter', onClose, o
 }
 
 /** One selectable row inside a QuerySheet.
- *  multi: render a checkbox square (multi-select) instead of a checkmark. */
-export function SheetOption({ label, count, selected, multi = false, onClick, tone }) {
+ *  multi: render a checkbox square (multi-select) instead of a checkmark.
+ *  icon: glyph for the tone medallion; falls back to the tone name. */
+export function SheetOption({ label, count, selected, multi = false, onClick, tone, icon }) {
   return (
     <button
       type="button"
@@ -100,7 +101,7 @@ export function SheetOption({ label, count, selected, multi = false, onClick, to
       aria-pressed={!!selected}
     >
       {multi ? <span className="doption-box"><Icon name="check" size={13} /></span> : null}
-      {tone && <span className="dmed" data-tone={tone}><Icon name={tone} size={16} /></span>}
+      {tone && <span className="dmed" data-tone={tone}><Icon name={icon || tone} size={16} /></span>}
       <span className="doption-label">{label}</span>
       {typeof count === 'number' && <span className="doption-count">{count}</span>}
       {!multi && <span className="doption-check"><Icon name="check" size={16} /></span>}
@@ -150,7 +151,7 @@ export function SummarySection({ label, children, defaultOpen, className = '', b
 }
 
 /** Shared narrow-viewport check (matches dsheet breakpoint). */
-export function useNarrow(breakpoint = '(max-width: 719px)') {
+export function useNarrow(breakpoint = '(max-width: 720px)') {
   const [narrow, setNarrow] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia(breakpoint).matches : false
   );

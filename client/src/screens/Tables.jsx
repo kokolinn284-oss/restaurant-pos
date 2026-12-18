@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
-import { SummarySection, SummaryChip, useNarrow } from '../components/datapos.jsx';
+import { ActionBar } from '../components/DataTableToolbar.jsx';
+import { SummarySection, useNarrow } from '../components/datapos.jsx';
 import { createDraft } from '../offline.js';
 import { shopTime } from '../time.js';
 
@@ -91,6 +92,8 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
     setBusy(false);
   };
 
+  const shopName = data.settings?.shop_name || '';
+
   const takeawayOrders = data.openOrders.filter(o => o.type !== 'dine_in');
 
   const onlineOrders = (data.openOrders || [])
@@ -159,12 +162,15 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
         <div>
           <h2>{t('စားပွဲ & အရောင်း')}</h2>
         </div>
-        <div className="row gap">
-          <button className="btn amber" onClick={() => newOrder('takeaway')}><Icon name="cart" size={17} /> {t('ပါဆယ်')}</button>
-          <button className="btn" onClick={() => newOrder('delivery')}><Icon name="phone" size={17} /> {t('ပို့ဆောင်')}</button>
-          <SummaryChip open={tablesSummary} onToggle={() => setTablesSummary(v => !v)} title={t('စားပွဲ အနှစ်ချုပ်')} />
-        </div>
       </div>
+
+      <ActionBar
+        tools={[
+          { key: 'takeaway', icon: 'cart', label: t('ပါဆယ်'), tone: 'warn', onClick: () => newOrder('takeaway') },
+          { key: 'delivery', icon: 'phone', label: shopName ? `${t('ပို့ဆောင်')} · ${shopName}` : t('ပို့ဆောင်'), onClick: () => newOrder('delivery') },
+        ]}
+        summary={{ open: tablesSummary, onToggle: () => setTablesSummary((v) => !v), label: t('စားပွဲ အနှစ်ချုပ်') }}
+      />
 
       <SummarySection bare open={tablesSummary} className="tables-summary">
         <div className="glance-row">

@@ -1,16 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { api, money, today } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, PageToolbar, AddableSelect, DateRangeField, ConfirmDialog } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, AddableSelect, ConfirmDialog } from '../components/ui.jsx';
+import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
+import { useDatePreset } from '../reportRange.js';
 import { downloadCsv } from '../csv.js';
 
 const CATS = ['ပစ္စည်းဝယ်ခြင်း', 'လစာ', 'ဆိုင်ငှားခ', 'မီတာ/ရေ', 'ပြင်ဆင်မှု', 'သယ်ယူပို့ဆောင်ခ', 'အခြား'];
 const METHODS = { cash: 'လက်ငင်း', bank: 'ဘဏ်/ကတ်' };
-
-const firstOfMonth = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-};
 
 const newForm = () => ({
   spent_on: today(), category: CATS[0], vendor: '', amount: '', method: 'cash', note: ''
@@ -18,8 +15,8 @@ const newForm = () => ({
 
 export default function Expenses({ staff, reload, showToast }) {
   const { t } = useI18n();
-  const [from, setFrom] = useState(firstOfMonth);
-  const [to, setTo] = useState(today);
+  const range = useDatePreset('month');
+  const { from, to } = range;
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
   const [cats, setCats] = useState([]);
@@ -113,33 +110,33 @@ export default function Expenses({ staff, reload, showToast }) {
         <div>
           <h2>{t('အသုံးစရိတ်')}</h2>
         </div>
-        <div className="row gap">
-          <button className="btn ghost" onClick={exportCsv} disabled={!data.rows.length}>
-            <Icon name="download" size={16} /> <span className="hide-mobile">CSV</span>
-          </button>
-          <button className="btn" data-action="add-expense" onClick={openAdd}>
-            <Icon name="plus" size={16} /> {t('အသုံးစရိတ် ထည့်')}
-          </button>
-        </div>
       </div>
 
-      <PageToolbar
+      <DataTableToolbar
         search={q}
-        onSearch={setQ}
+        setSearch={setQ}
         onSubmit={load}
-        placeholder={t('ပေးချေသူ / မှတ်ချက် ရှာရန်…')}
-        end={
-          <div className="category-select-wrapper toolbar-select">
-            <Icon name="tag" size={15} />
-            <select value={category} onChange={e => setCategory(e.target.value)} aria-label={t('အမျိုးအစား')}>
-              <option value="">{t('အားလုံး')}</option>
-              {catOptions.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </div>
+        searchPlaceholder={t('ပေးချေသူ / မှတ်ချက် ရှာရန်…')}
+        range={range}
+        filterGroups={[{
+          key: 'category',
+          icon: 'tag',
+          label: t('အမျိုးအစား အားလုံး'),
+          sheetTitle: t('အသုံးစရိတ် အမျိုးအစား ရွေးရန်'),
+          allLabel: t('အမျိုးအစား အားလုံး'),
+          allValue: '',
+          value: category,
+          onChange: setCategory,
+          options: catOptions.map((c) => ({ value: c, label: t(c) })),
+        }]}
+        onExportExcel={data.rows.length ? exportCsv : null}
+        exportLabel="CSV"
+        primaryAction={
+          <button type="button" className="btn btn-add" data-action="add-expense" onClick={openAdd}>
+            <Icon name="plus" size={16} /> <span className="lbl">{t('အသုံးစရိတ် ထည့်')}</span>
+          </button>
         }
-      >
-        <DateRangeField from={from} to={to} onFrom={setFrom} onTo={setTo} />
-      </PageToolbar>
+      />
 
       <div className="stat-grid compact">
         <div className="stat-card rose">

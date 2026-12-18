@@ -234,12 +234,6 @@ select {
 }
 
 /* ---------------- 6. Role Permissions Screen (SettingsRoles.jsx) ---------------- */
-.roles-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 .roles-tabs {
   display: flex;
   align-items: stretch;
@@ -374,8 +368,6 @@ select {
   .roles-mobile { display: grid; }
   .roles-tab { flex: 1 1 45%; padding: 8px 10px; }
   .roles-owner-note { width: 100%; margin-left: 0; }
-  .roles-head-actions { width: 100%; }
-  .roles-head-actions .btn { flex: 1 1 auto; justify-content: center; }
 }
 
 /* ---------------- 7. Live-check polish (audit width, Burmese labels, roles header) ---------------- */
@@ -429,9 +421,5 @@ select {
   .roles-head-copy {
     flex: 1 1 220px;
     min-width: 0;
-  }
-  .roles-head-actions {
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
   }
 }

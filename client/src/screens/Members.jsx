@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, PageToolbar } from '../components/ui.jsx';
+import { Icon, Modal, Field } from '../components/ui.jsx';
+import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
 
 const TIER_KEY = { normal: 'ပုံမှန်', silver: 'ငွေရောင်', gold: 'ရွှေရောင်' };
 const TIER_ORDER = ['gold', 'silver', 'normal'];
@@ -66,15 +67,6 @@ export default function Members({ data, reload, showToast, go }) {
         <div>
           <h2>{t('ဖောက်သည်များ')}</h2>
         </div>
-        <div className="row gap">
-          <button className="btn ghost" onClick={() => go('credits')}>
-            <Icon name="receipt" size={16} /> <span className="hide-mobile">{t('အကြွေး')}</span>
-            {creditTotal > 0 && <span className="tab-count rose">{money(creditTotal)}</span>}
-          </button>
-          <button className="btn" onClick={() => setAddOpen(true)}>
-            <Icon name="plus" size={16} /> <span className="hide-mobile">{t('အဖွဲ့ဝင် အသစ်')}</span>
-          </button>
-        </div>
       </div>
 
       <div className="stat-grid compact">
@@ -92,18 +84,39 @@ export default function Members({ data, reload, showToast, go }) {
         </div>
       </div>
 
-      <PageToolbar search={q} onSearch={setQ} placeholder={t('အမည် / ဖုန်း ရှာရန်…')}>
-        <div className="chips member-tier-chips" role="group" aria-label={t('အဆင့်')}>
-          <button className={`chip ${tier === 'all' ? 'on' : ''}`} onClick={() => setTier('all')}>
-            {t('အားလုံး')}
+      <DataTableToolbar
+        search={q}
+        setSearch={setQ}
+        searchPlaceholder={t('အမည် / ဖုန်း ရှာရန်…')}
+        filterGroups={[{
+          key: 'tier',
+          icon: 'star',
+          label: t('အဆင့်'),
+          sheetTitle: t('အဖွဲ့ဝင် အဆင့် ရွေးရန်'),
+          allLabel: t('အဆင့် အားလုံး'),
+          allValue: 'all',
+          value: tier,
+          onChange: setTier,
+          totalCount: customers.length,
+          options: TIER_ORDER.map((k) => ({
+            value: k,
+            label: t(TIER_KEY[k]),
+            count: customers.filter((c) => (c.tier || 'normal') === k).length,
+          })),
+        }]}
+        secondaryTools={[{
+          key: 'credits',
+          icon: 'receipt',
+          label: t('အကြွေး'),
+          tone: creditTotal > 0 ? 'warn' : null,
+          onClick: () => go('credits'),
+        }]}
+        primaryAction={
+          <button type="button" className="btn btn-add" data-action="add-member" onClick={() => setAddOpen(true)}>
+            <Icon name="plus" size={16} /> <span className="lbl">{t('အဖွဲ့ဝင် အသစ်')}</span>
           </button>
-          {TIER_ORDER.map(k => (
-            <button key={k} className={`chip ${tier === k ? 'on' : ''}`} onClick={() => setTier(k)}>
-              <span className={`tier-dot ${k}`} /> {t(TIER_KEY[k])}
-            </button>
-          ))}
-        </div>
-      </PageToolbar>
+        }
+      />
 
       {list.length === 0 ? (
         <div className="empty member-empty">

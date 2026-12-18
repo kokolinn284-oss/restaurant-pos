@@ -2131,17 +2131,17 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 
 /* One height, one radius for every toolbar control */
 .data-toolbar .btn {
-  min-height: 40px;
-  height: 40px;
+  min-height: var(--kit-ctrl-h, 40px);
+  height: var(--kit-ctrl-h, 40px);
   padding: 0 14px;
   font-size: 13px;
-  border-radius: 12px;
+  border-radius: var(--kit-ctrl-r, 11px);
 }
 .data-toolbar .icon-btn {
-  width: 40px;
-  height: 40px;
-  flex-basis: 40px;
-  border-radius: 12px;
+  width: var(--kit-ctrl-h, 40px);
+  height: var(--kit-ctrl-h, 40px);
+  flex-basis: var(--kit-ctrl-h, 40px);
+  border-radius: var(--kit-ctrl-r, 11px);
 }
 
 .toolbar-search-group {
@@ -2152,22 +2152,8 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   min-width: 0;
 }
 
-.toolbar-options-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-left: auto;
-  min-width: 0;
-}
-
 @media (max-width: 1500px) {
-  .hide-toolbar-wide { display: none; }
   .data-toolbar .btn.icon-text { padding: 0 12px; }
-}
-
-@media (max-width: 980px) {
-  .toolbar-options-group { flex-basis: 100%; justify-content: flex-end; }
 }
 
 .search-box {
@@ -2231,7 +2217,6 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   background: var(--brand);
   box-shadow: 0 0 0 2px var(--surface);
 }
-.toolbar-search:has(.search-toggle) .search-submit { display: none; }
 
 .search-box input {
   border: none;
@@ -2424,18 +2409,14 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   .data-toolbar { gap: 8px; }
   .data-toolbar .btn,
   .search-box,
-  .search-toggle,
-  .category-select-wrapper,
-  .sort-select-wrapper,
-  .sort-dir-btn {
-    height: 42px;
-    min-height: 42px;
+  .search-toggle {
+    height: var(--kit-ctrl-h, 42px);
+    min-height: var(--kit-ctrl-h, 42px);
   }
   .data-toolbar .icon-btn,
-  .search-toggle,
-  .sort-dir-btn {
-    width: 42px;
-    flex-basis: 42px;
+  .search-toggle {
+    width: var(--kit-ctrl-h, 42px);
+    flex-basis: var(--kit-ctrl-h, 42px);
   }
   .data-toolbar .btn { padding: 0 12px; }
   .search-box.expanded { min-height: 42px; }
@@ -2443,17 +2424,6 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   .search-box input { font-size: 16px; }
   .toolbar-search-group { flex: 1 1 auto; }
   .toolbar-search-group:has(.search-box.expanded) { flex-basis: 100%; }
-  .toolbar-options-group { display: contents; }
-  .view-mode-seg { order: 2; height: 42px; }
-  .view-btn { padding: 0 9px; }
-  .toolbar-actions-group { order: 3; gap: 6px; margin-left: auto; }
-  .toolbar-category-group { order: 10; flex: 1 1 100%; }
-  .toolbar-sort-group { order: 11; flex: 1 1 100%; }
-  .category-select-wrapper { width: 100%; }
-  .category-select-wrapper select { max-width: none; flex: 1; }
-  .sort-select-wrapper { flex: 1; min-width: 0; }
-  .sort-select-wrapper select { width: 100%; }
-  .sort-select-wrapper { padding-right: 4px; }
 }
 
 .advanced-filter-panel {
@@ -3618,17 +3588,6 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   color: var(--muted);
   font-weight: 500;
 }
-.dash-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-@media (max-width: 719px) {
-  /* the header stacks on phones — keep its icon actions tucked to the right */
-  .dash-head-actions { margin-left: auto; }
-}
-
 /* Modern Stat Grid (6 KPIs) */
 .dash-section-title {
   margin-bottom: 12px;
@@ -6719,21 +6678,6 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 .page-head.inline h2 { font-size: 20px; white-space: nowrap; }
 .page-head.inline p { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.data-toolbar.single-row { flex-wrap: nowrap; }
-.data-toolbar.single-row .toolbar-search-group { flex: 1 1 220px; min-width: 0; }
-.toolbar-end {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: nowrap;
-  margin-left: auto;
-  min-width: 0;
-}
-/* two date inputs plus a chip cannot fit a phone row */
-@media (max-width: 520px) {
-  .toolbar-end { flex-wrap: wrap; }
-}
-.toolbar-search-submit { flex-shrink: 0; }
 .date-field { position: relative; display: flex; flex: 0 1 330px; min-width: 0; }
 .date-field-range {
   flex: 1 1 auto;
@@ -6814,20 +6758,10 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 @media (max-width: 720px) {
   .page-head.inline p { display: none; }
   .page-head.inline h2 { font-size: 19px; }
-  .data-toolbar.single-row { gap: 8px; }
-  .data-toolbar.single-row .toolbar-search-group { flex: 0 0 auto; }
-  .data-toolbar.single-row .toolbar-search-group:has(.search-box.expanded) { flex: 1 1 auto; }
-  .data-toolbar.single-row:has(.search-box.expanded) .date-field,
-  .data-toolbar.single-row:has(.search-box.expanded) .toolbar-end { display: none; }
-  .toolbar-search-submit { display: none; }
   .date-field { flex: 0 0 auto; }
   .date-field-range { display: none; }
   .date-field-toggle { display: grid; }
   .date-field-pop { left: 0; right: auto; }
-  .data-toolbar.single-row .toolbar-end { margin-left: auto; flex: 0 1 auto; gap: 8px; }
-  .data-toolbar.single-row .toolbar-select { width: auto; flex: 1 1 auto; min-width: 0; }
-  .toolbar-select select { max-width: 128px; }
-  .toolbar-end .toolbar-icon-btn { flex: 0 0 42px; padding: 0; justify-content: center; }
   .stat-grid.compact { gap: 7px; }
   .stat-grid.compact .stat-card { padding: 7px 8px 7px 11px; min-height: 0; border-radius: 11px; }
   .stat-grid.compact .stat-card::before { width: 4px; }
@@ -8206,27 +8140,22 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 
 /* ============================================================
    QUERY BAR POLISH — calm search field, one tactile cluster
+   Height/radius belong to ui-kit.css only; this file shapes the
+   search field and the phone expanded-search overlay.
    ============================================================ */
 
 /* wide: search keeps a clean capped width; qbar-spacer pushes actions right */
-@media (min-width: 1181px) {
-  .data-toolbar.qbar .qbar-search { flex: 0 1 320px; min-width: 190px; max-width: 340px; gap: 0; }
+@media (min-width: 1025px) {
+  .data-toolbar.qbar .qbar-search { flex: 0 1 280px; min-width: 160px; max-width: 300px; gap: 0; }
   .data-toolbar.qbar .qbar-search-fill { display: none; }
   .data-toolbar.qbar .qbar-search .search-box { flex: 1 1 auto; width: 100%; min-width: 0; }
 }
 
 /* compact cluster (tablet + tight desktops): the field simply fills its share */
-@media (min-width: 721px) and (max-width: 1180px) {
-  .data-toolbar.qbar .qbar-search { flex: 1 1 180px; min-width: 140px; }
+@media (min-width: 721px) and (max-width: 1024px) {
+  .data-toolbar.qbar .qbar-search { flex: 1 1 150px; min-width: 120px; }
   .data-toolbar.qbar .qbar-search-fill { display: none; }
   .data-toolbar.qbar .qbar-search .search-box { flex: 1 1 auto; min-width: 0; }
-}
-
-/* unified 40px height & 12px radius across all toolbar controls on desktop/tablet */
-@media (min-width: 721px) {
-  .data-toolbar.qbar { --dchip-h: 40px; --dchip-r: 12px; }
-  .data-toolbar .dchip { position: relative; height: 40px; min-height: 40px; border-radius: 12px; --dchip-h: 40px; }
-  .data-toolbar .dchip.icon-only { width: 40px; min-width: 40px; }
 }
 
 /* focus: the field warms a touch instead of jumping in size */
@@ -8234,10 +8163,7 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 
 /* ---------------- Phone: expanded search floats cleanly over toolbar without clipping ---------------- */
 @media (max-width: 720px) {
-  .data-toolbar.qbar { --dchip-h: 42px; --dchip-r: 12px; }
-  .data-toolbar.qbar .dchip { height: 42px; min-height: 42px; border-radius: 12px; }
   .data-toolbar.qbar .dchip.icon-only { width: 42px; min-width: 42px; }
-  .data-toolbar.qbar .qbar-add .btn { height: 42px; min-height: 42px; border-radius: 12px; }
   .data-toolbar.qbar:has(.search-box.expanded) { overflow: visible; }
   .data-toolbar .toolbar-search-group:has(> .search-box.expanded),
   .toolbar .toolbar-search-group:has(> .search-box.expanded) {
@@ -8249,9 +8175,9 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
     flex: 1 1 auto;
     width: 100%;
     margin: 0;
-    height: 42px;
-    min-height: 42px;
-    border-radius: 12px;
+    height: var(--kit-ctrl-h, 42px);
+    min-height: var(--kit-ctrl-h, 42px);
+    border-radius: var(--kit-ctrl-r, 10px);
     box-shadow: 0 2px 10px -3px rgba(16, 24, 40, .22), 0 1px 2px rgba(16, 24, 40, .06);
   }
 }

@@ -190,6 +190,49 @@ Screenshots land in `data/verify-shots/` (git-ignored). The other `scripts/verif
 files are single-feature regression checks from earlier phases and also expect
 `:5173` + `:3000`.
 
+### 5.6 Toolbar standard gate (needs both dev servers running)
+
+Every screen renders **one** unified query/action row — `.data-toolbar.qbar` inside
+`.data-toolbar-wrapper` — built by one of three public components in
+`client/src/components/DataTableToolbar.jsx`:
+
+| Screen kind | Component | Slot order (LTR, one row) |
+|---|---|---|
+| List / CRUD (`MenuAdmin`, `Inventory`, `Suppliers`, `DailySales`, `AuditLog`, …) | `DataTableToolbar` | `[🔍 Search][📅 Range][filter chips ≤2][⚙ Advanced][↕ Sort][▦ View][▾ Summary]` → spacer → `[secondary tools][⬇ Export][⬆ Import][➕ Emerald Add]` → `[··· More]` |
+| Report / analytics (`Reports`, `Analytics`, `Compare`, `CostControl`, `Performance`, `AlcoholReport`) | `ReportToolbar` | `[ဒီနေ့][၇ ရက်][၃၀ ရက်][ဒီလ][ရွေး…]` → spacer → `[tools][⬇ Export][➕][··· More]` |
+| Action-only (`Dashboard`, `Kitchen`, `Purchasing`, `Shifts`, `Settings*`, `Tables`) | `ActionBar` | `[tools]` → spacer → `[➕ / 💾 Emerald]` → `[··· More]` |
+
+Non-negotiables the gate checks: Search (or date presets) is always the leftmost slot and no
+action button ever sits to its left; `[➕]` and `[··· More]` are always the last two; one row only
+(no stacked toolbars, no controls left in `.page-head`); identical height + radius for every control
+(`40px`/`11px` desktop & tablet, `42px`/`10px` phone) from `--kit-ctrl-h` / `--kit-ctrl-r` in
+`client/src/ui-kit.css`; 8 px gaps; no bar scroll, no clipped tail, no page overflow; zero
+console/page/network errors. Labels collapse to icon-only from the bar's own width
+(`@container qbar (max-width: 1000px)`) plus the `1421px` tool-label rule, because the sidebar eats
+~260 px that a viewport media query cannot see. `useToolbarBreakpoint()`
+(`client/src/components/useToolbarBreakpoint.js`) returns `phone | tablet | desktop | wide` and is
+the only JS mirror of those CSS tiers. Phones fold Advanced / Sort / Export / tools / Summary into the
+`··· More` bottom sheet (`QuerySheet` in `client/src/components/datapos.jsx`).
+
+```bash
+npm run dev & node server/index.js &   # :5173 + :3000
+node scripts/verify-toolbars.mjs
+# expect the last line: === TOOLBAR VERIFY: 0/204 failing ===
+```
+
+Filters: `TB_SCREENS=menu,inventory` · `TB_VIEWPORTS=desktop,tablet,phone` · `TB_THEMES=light,dark` ·
+`TB_KEEP=1` (screenshot every pass, not just failures) · `TB_APP` / `TB_API`. Screens are declared in
+the `SCREENS` list with `bar: 'query' | 'range' | 'action'`, `add`, `range`; add the key there in the
+same commit when you add a screen.
+
+```bash
+OV_WIDTHS=320x568,390x844 node scripts/verify-overflow.mjs   # 0/76 for owner,waiter
+```
+
+The 6 remaining `cashier/* @320/@390` rows in that sweep are 403 console noise, not layout: default
+cashier permissions deny `reports` / `analytics`, and `Dashboard` / `ExpiringItems` / `DailySales`
+still call those endpoints before the panel renders its "no permission" state.
+
 ---
 
 ## 6. Where things live when you change a screen
@@ -200,7 +243,8 @@ files are single-feature regression checks from earlier phases and also expect
 | Page implementation | `client/src/screens/<Page>.jsx` (one job per screen — keep it lazily loaded so it becomes its own chunk) |
 | Grant / change what a role may open | `server/services/permissions.js` (`PERMISSION_MODULES`, `DEFAULT_ROLE_PERMISSIONS`, `pathToModule`, `STRICT_OWNER_ONLY`) + the screen `client/src/screens/SettingsRoles.jsx` |
 | Translation | `client/src/i18n.jsx` — every new Burmese source string needs an `EN` and `ZH` entry; `MY` maps to natural Burmese or falls back to the key. Pick a **unique** source string: these are object literals, so a repeated key silently overrides every screen that uses it |
-| Shared page chrome (Modal, Field, Seg, toolbar, empty state) | `client/src/components/ui.jsx` |
+| Shared page chrome (Modal, Field, Seg, empty state) | `client/src/components/ui.jsx` |
+| Screen toolbar (search / filters / range / tools / +Add / More) | `client/src/components/DataTableToolbar.jsx` — `DataTableToolbar` (list), `ReportToolbar` (report), `ActionBar` (action-only) + chips & bottom sheets in `client/src/components/datapos.jsx` |
 | Design tokens / page CSS | `client/src/datapos.css`, plus screen-specific classes reused from existing `.ps-*`, `.cmp-*`, `.po-*` families |
 | Global shell CSS (full-width shell, breakpoints, semantic buttons, nav groups) | `client/src/ui-kit.css` — imported **last** in `client/src/main.jsx` so it wins over `styles.css` |
 | API endpoint | `server/routes/<domain>.js` mounted in `server/index.js`; role gating in `server/middleware/auth.js` |
@@ -212,6 +256,9 @@ Rules that the verification gate enforces:
 - RBAC stays owner ⊃ cashier ⊃ waiter, and every screen belongs to exactly one permission module
   (`NAV_TO_MODULE` on the client, `pathToModule` on the server) — the two must agree;
 - never reorder `NAV_GROUPS` so that the `system` group is not last (CSS depends on `.nav-group-last`).
+- one screen renders exactly one `.data-toolbar.qbar` row (§5.6): nothing in `.page-head`, no stacked
+  toolbar rows, no `.toolbar-row.page-toolbar` / `.cmp-presets` leftovers — and the screen is listed
+  in `scripts/verify-toolbars.mjs` with the right `bar` kind;
 
 ---
 

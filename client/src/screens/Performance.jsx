@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty, Seg, DateRangeField } from '../components/ui.jsx';
-import { PRESETS, windowFor } from '../reportRange.js';
+import { Icon, Empty } from '../components/ui.jsx';
+import { ReportToolbar } from '../components/DataTableToolbar.jsx';
+import { useDatePreset } from '../reportRange.js';
 
 /* စွမ်းဆောင်ရည် — who sold, who discounted, who voided (per staff).
    Reads the verified order/audit ledgers; no new tables. */
@@ -10,15 +11,9 @@ import { PRESETS, windowFor } from '../reportRange.js';
 export default function Performance({ staff, showToast }) {
   const allowed = staff.role === 'owner';
   const { t } = useI18n();
-  const [preset, setPreset] = useState('week');
-  const [range, setRange] = useState(windowFor('week'));
+  const range = useDatePreset('d7');
   const [staffRows, setStaffRows] = useState(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (preset === 'custom') return;
-    setRange(windowFor(preset));
-  }, [preset]);
 
   useEffect(() => {
     if (!allowed || !range?.from || !range?.to) return;
@@ -43,17 +38,7 @@ export default function Performance({ staff, showToast }) {
         <div className="page-sub">{t('ဝန်ထမ်းအလိုက် လုပ်ဆောင်ချက်')}</div>
       </div>
 
-      <div className="cmp-panel cmp-presets">
-        <Seg value={preset} onChange={setPreset} options={PRESETS.map((p) => ({ value: p.key, label: t(p.label) }))} />
-        {preset === 'custom' ? (
-          <div className="cmp-custom">
-            <DateRangeField from={range?.from || ''} to={range?.to || ''}
-              onFrom={(v) => setRange({ from: v, to: range?.to || '' })}
-              onTo={(v) => setRange({ from: range?.from || '', to: v })} />
-          </div>
-        ) : null}
-        {range?.from ? <span className="page-sub">{range.from === range.to ? range.to : `${range.from} – ${range.to}`}</span> : null}
-      </div>
+      <ReportToolbar range={range} />
 
       {busy && !staffRows ? <Empty text={t('ဖတ်နေသည်…')} /> : null}
 

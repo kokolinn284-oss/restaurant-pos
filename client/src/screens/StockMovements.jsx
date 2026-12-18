@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Empty, PageToolbar } from '../components/ui.jsx';
-import { Pagination } from '../components/DataTableToolbar.jsx';
+import { Icon, Empty } from '../components/ui.jsx';
+import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { useDatePreset } from '../reportRange.js';
 import { downloadCsv } from '../csv.js';
 import { shopDateTime12 } from '../time.js';
-
-const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
 
 const MOVE_LABEL = {
   in: 'ဝင်',
@@ -35,8 +33,8 @@ const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
 
 export default function StockMovements({ showToast }) {
   const { t } = useI18n();
-  const [from, setFrom] = useState(() => daysAgo(6));
-  const [to, setTo] = useState(() => ymd(new Date()));
+  const range = useDatePreset('d7');
+  const { from, to } = range;
   const [type, setType] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
@@ -91,49 +89,27 @@ export default function StockMovements({ showToast }) {
         <div>
           <h2>{t('စတော့ လှုပ်ရှားမှုများ')}</h2>
         </div>
-        <div className="row gap wrap">
-          <button type="button" className="btn ghost" onClick={exportCsv} disabled={!(data.rows || []).length}>
-            <Icon name="download" size={16} /> <span className="hide-mobile">CSV</span>
-          </button>
-        </div>
       </div>
 
-      <PageToolbar
+      <DataTableToolbar
         search={q}
-        onSearch={setQ}
-        placeholder={t('ပစ္စည်း / ဝန်ထမ်း / Order / GRN / မှတ်ချက် ရှာ')}
-        end={
-          <>
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label={t('မှ')} />
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label={t('အထိ')} />
-          </>
-        }
-      >
-        {[['today', t('ယနေ့'), 0], ['7', t('၇ ရက်'), 6], ['30', t('၃၀ ရက်'), 29]].map(([key, label, back]) => {
-          const activeRange = key === 'today'
-            ? from === ymd(new Date()) && to === ymd(new Date())
-            : from === daysAgo(back) && to === ymd(new Date());
-          return (
-            <button key={key} type="button" className={`chip ${activeRange ? 'on' : ''}`}
-              onClick={() => { setFrom(daysAgo(back)); setTo(ymd(new Date())); }}>
-              {label}
-            </button>
-          );
-        })}
-      </PageToolbar>
-
-      <div className="chips">
-        <button type="button" className={`chip ${type === '' ? 'on' : ''}`} onClick={() => setType('')}>
-          {t('အားလုံး')} ({typeTotal})
-        </button>
-        {(data.types || []).map(x => (
-          <button key={x.type} type="button" className={`chip ${type === x.type ? 'on' : ''}`}
-            onClick={() => setType(type === x.type ? '' : x.type)}>
-            {typeLabel(x.type)} ({x.n})
-          </button>
-        ))}
-        <span className="muted small">{data.total || 0} {t('မှတ်တမ်း')}</span>
-      </div>
+        setSearch={setQ}
+        searchPlaceholder={t('ပစ္စည်း / ဝန်ထမ်း / Order / GRN / မှတ်ချက် ရှာ')}
+        range={range}
+        filterGroups={[{
+          key: 'type',
+          icon: 'arrow',
+          label: t('အမျိုးအစား အားလုံး'),
+          sheetTitle: t('လှုပ်ရှားမှု အမျိုးအစား ရွေးရန်'),
+          allLabel: `${t('အားလုံး')} (${typeTotal})`,
+          allValue: '',
+          value: type,
+          onChange: setType,
+          options: (data.types || []).map((x) => ({ value: x.type, label: typeLabel(x.type), count: x.n })),
+        }]}
+        onExportExcel={(data.rows || []).length ? exportCsv : null}
+        exportLabel="CSV"
+      />
 
       <section className="panel">
         <div className="panel-head">
