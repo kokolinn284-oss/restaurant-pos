@@ -57,14 +57,14 @@ const SCREENS = [
   { key: 'kitchen', bar: 'action', add: false, range: false },
   { key: 'purchasing', bar: 'action', add: true, range: false, summary: true },
   { key: 'shifts', bar: 'action', add: true, range: false, summary: true },
-  { key: 'expensecats', bar: 'query', add: true, range: false },
-  { key: 'payments', bar: 'query', add: true, range: false },
+  { key: 'expensecats', bar: 'query', add: true, range: false, summary: true },
+  { key: 'payments', bar: 'query', add: true, range: false, summary: true },
   { key: 'settings', bar: 'action', add: true, range: false },
   { key: 'settings-tables', bar: 'action', add: true, range: false },
   { key: 'settings-staff', bar: 'action', add: true, range: false },
   { key: 'settings-roles', bar: 'action', add: true, range: false },
   { key: 'settings-printer', bar: 'action', add: false, range: false },
-  { key: 'tables', bar: 'action', add: false, range: false },
+  { key: 'tables', bar: 'action', add: false, range: false, summary: true },
 ];
 
 const VIEWPORTS = {
