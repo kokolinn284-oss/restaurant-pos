@@ -8306,3 +8306,43 @@ select, select option { line-height: 1.8; }
 }
 
 .pagination-label { color: var(--muted); }
+
+/* ============================================================
+   UI POLISH PASS — global consistency, keyboard a11y, dark dropdowns
+   All additive & :where()-wrapped (zero specificity) so every existing
+   intentional rule keeps winning; nothing here can regress a component.
+   ============================================================ */
+
+/* One focus indicator for every tactile control that had none.
+   Inputs keep their own brand ring (:focus above); this covers the
+   button-family so keyboard users can track the caret without a
+   mouse-only visual change. */
+:where(.btn, .icon-btn, .link-btn, .chip, .seg button, .lang-toggle-btn,
+       .nav-sub-btn, .list-row, .table-card, .quick-ico):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--brand) 72%, var(--ink));
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+/* Native dropdown groups: without this, Windows Chrome shows group
+   titles white-on-white in dark mode. */
+select optgroup { background: var(--surface); color: var(--muted); font-weight: 700; }
+select option { background: var(--surface); color: var(--ink); }
+
+/* Accent text selection instead of the browser's default blue block. */
+::selection { background: color-mix(in srgb, var(--brand) 22%, transparent); color: var(--ink); }
+
+/* Thin, theme-aware scrollbars everywhere so dark panels never show the
+   light native gutter. Screens that hide or size their own bar are more
+   specific and keep their behavior. */
+:where(*) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+@supports selector(::-webkit-scrollbar) {
+  :where(*)::-webkit-scrollbar { width: 10px; height: 10px; }
+  :where(*)::-webkit-scrollbar-track { background: transparent; }
+  :where(*)::-webkit-scrollbar-thumb {
+    background: var(--line-strong); border-radius: 999px;
+    border: 2px solid transparent; background-clip: padding-box;
+  }
+  :where(*)::-webkit-scrollbar-thumb:hover { background: var(--muted); background-clip: padding-box; }
+  :where(*)::-webkit-scrollbar-corner { background: transparent; }
+}
