@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api, getToken, today } from '../api.js';
 import { bleSupported, blePair, bleConnected, savedBle, printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
@@ -24,6 +24,8 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
   const [bleConn, setBleConn] = useState(false);
   const [bleBusy, setBleBusy] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const logoInput = useRef(null);
   const page = PAGES[section] || PAGES.shop;
   const isBluetooth = (form.printer_mode || 'browser') === 'bluetooth';
 
@@ -99,6 +101,27 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
     setBackupBusy(false);
   };
 
+  const onPickLogo = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) return showToast(t('PNG, JPG, WebP ပုံများကိုသာ တင်နိုင်ပါသည်'));
+    if (file.size > 5 * 1024 * 1024) return showToast(t('ပုံအရွယ်အစား ၅ MB ထက် မကျော်ရပါ'));
+    setLogoBusy(true);
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = () => reject(new Error(t('ပုံ ဖတ်ရန် မရနိုင်ပါ')));
+        fr.readAsDataURL(file);
+      });
+      const { url } = await api('/upload', { method: 'POST', body: JSON.stringify({ data: dataUrl }) });
+      setForm(f => ({ ...f, logo_url: url }));
+      showToast(t('လိုဂို တင်ပြီး — သိမ်းမည် ကို နှိပ်ပါ'));
+    } catch (err) { showToast(String(err?.message || err)); }
+    setLogoBusy(false);
+  };
+
   const pairBle = async () => {
     setBleBusy(true);
     try {
@@ -151,24 +174,67 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
         </div>
       </div>
 
-      {section === 'shop' && (
-        <section className="panel">
+      {section === 'shop' && (<>
+        <section className="panel shop-hero">
+          <div className={`logo-preview${form.logo_url ? ' is-custom' : ''}`} role="button" tabIndex={0}
+            aria-label={t('ဆိုင် လိုဂို')} onClick={() => logoInput.current?.click()}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); logoInput.current?.click(); } }}>
+            <img src={form.logo_url || '/icon.svg'} alt="" />
+          </div>
+          <div className="logo-meta">
+            <div className="logo-title"><Icon name="image" size={16} /> {t('ဆိုင် လိုဂို')}</div>
+            <p className="hint">{t('PNG, JPG, WebP · အများဆုံး ၅ MB · စတုရန်းပုံ အကြံပြု')}</p>
+            <div className="row gap">
+              <button className="btn ghost" disabled={logoBusy} onClick={() => logoInput.current?.click()}>
+                <Icon name="upload" size={16} /> {logoBusy ? '…' : t(form.logo_url ? 'လိုဂို ပြောင်းမည်' : 'လိုဂို တင်မည်')}
+              </button>
+              {form.logo_url && (
+                <button className="link-btn" onClick={() => setForm(f => ({ ...f, logo_url: '' }))}>{t('ဖယ်ရှားမည်')}</button>
+              )}
+            </div>
+          </div>
+          <input ref={logoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={onPickLogo} />
+        </section>
+
+        <section className="panel settings-group">
+          <div className="group-head"><Icon name="home" size={15} /> {t('ဆိုင် အမည်နှင့် လိပ်စာ')}</div>
           <div className="form-grid">
             <Field label={t('ဆိုင်အမည် (မြန်မာ)')}><input value={form.shop_name || ''} onChange={e => setForm({ ...form, shop_name: e.target.value })} /></Field>
             <Field label={t('ဆိုင်အမည် (English)')}><input value={form.shop_name_en || ''} onChange={e => setForm({ ...form, shop_name_en: e.target.value })} /></Field>
             <Field label={t('လိပ်စာ')}><input value={form.address || ''} onChange={e => setForm({ ...form, address: e.target.value })} /></Field>
             <Field label={t('ဖုန်း')}><input value={form.phone || ''} onChange={e => setForm({ ...form, phone: e.target.value })} /></Field>
+          </div>
+        </section>
+
+        <section className="panel settings-group">
+          <div className="group-head"><Icon name="cash" size={15} /> {t('အခွန်နှင့် ဝန်ဆောင်ခ')}</div>
+          <div className="form-grid">
             <Field label={t('အခွန် %')}><input type="number" value={form.tax_rate || 0} onChange={e => setForm({ ...form, tax_rate: e.target.value })} /></Field>
             <Field label={t('ဝန်ဆောင်ခ %')}><input type="number" value={form.service_rate || 0} onChange={e => setForm({ ...form, service_rate: e.target.value })} /></Field>
             <Field label={t('လျှော့ငွေ အများဆုံး %')} hint={t('ဒီရာခိုင်နှုန်းကျော် လျှော့ရင် ဆိုင်ရှင် PIN လိုမည် (ဆိုင်ရှင် ကိုယ်တိုင် လျှော့ရင် ကန့်သတ်မရှိ)')}>
               <input type="number" min="0" max="100" value={form.max_discount_pct ?? 10} onChange={e => setForm({ ...form, max_discount_pct: e.target.value })} />
             </Field>
+          </div>
+        </section>
+
+        <section className="panel settings-group">
+          <div className="group-head"><Icon name="spark" size={15} /> {t('အမှတ်စု အစီအစဉ်')}</div>
+          <div className="form-grid">
             <Field label={t('အမှတ် — ၁,၀၀၀ ကျပ်လျှင်')}><input type="number" value={form.points_per_1000 || 1} onChange={e => setForm({ ...form, points_per_1000: e.target.value })} /></Field>
             <Field label={t('အမှတ် ၁ ခု လဲလှယ်နှုန်း (ကျပ်)')} hint={t('ငွေရှင်းချိန် အမှတ်သုံးလျှင် ၁ မှတ် = ဤကျပ်ငွေ')}>
               <input type="number" min="0" value={form.point_value ?? 1} onChange={e => setForm({ ...form, point_value: e.target.value })} />
             </Field>
+          </div>
+        </section>
+
+        <section className="panel settings-group">
+          <div className="group-head"><Icon name="receipt" size={15} /> {t('ဘောက်ချာ')}</div>
+          <div className="form-grid">
             <Field label={t('ဘောက်ချာ အောက်ခြေ စာသား')}><input value={form.footer || ''} onChange={e => setForm({ ...form, footer: e.target.value })} /></Field>
           </div>
+        </section>
+
+        <section className="panel">
           <div className="panel-actions">
             <button className="btn danger" onClick={onLogout}><Icon name="logout" size={16} /> {t('အကောင့် ထွက်')}</button>
             <button className="btn ghost" disabled={backupBusy} onClick={downloadBackup}><Icon name="box" size={16} /> {backupBusy ? '…' : t('ဒေတာ Backup ရယူ')}</button>
@@ -177,7 +243,7 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
             {t('Backup ဖိုင် (.db) ကို ဖုန်း/ကွန်ပြူတာထဲ သိမ်းထားပါ။ ဟင်းပုံများသည် uploads ဖိုဒါထဲမှာသာ ရှိတဲ့အတွက် .db နဲ့အတူ ကူးထားပါ။ နေ့စဉ် အလိုအလျောက် backup ကို backups ဖိုဒါထဲ သိမ်းပေးထားပါတယ်။')}
           </p>
         </section>
-      )}
+      </>)}
 
       {section === 'tables' && (
         <section className="panel">

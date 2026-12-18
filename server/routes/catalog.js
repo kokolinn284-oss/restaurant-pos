@@ -36,6 +36,7 @@ catalogRouter.get('/api/catalog/menu', (req, res) => {
       name_en: settings.shop_name_en || 'Si Daw Gyi Restaurant',
       phone: settings.phone || '',
       address: settings.address || '',
+      logo: settings.logo_url || '',
       tax_rate: Number(settings.tax_rate || 0),
       service_rate: Number(settings.service_rate || 0)
     },

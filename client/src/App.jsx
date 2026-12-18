@@ -470,7 +470,7 @@ export default function App() {
       <aside className={`sidebar ${navOpen ? 'open' : ''} ${navEdges.above ? 'nav-above' : ''} ${navEdges.more ? 'nav-more' : ''}`}>
         <div className="brand">
           <div className="brand-top">
-            <img className="brand-mark" src="/icon.svg" alt="" width="40" height="40" />
+            <img className={`brand-mark${settings.logo_url ? ' is-custom' : ''}`} src={settings.logo_url || '/icon.svg'} alt="" width="40" height="40" />
             <div className="brand-text">
               <div className="brand-name">{shopName}</div>
               <div className="brand-sub"><span className="brand-dot" aria-hidden="true" />{shopSub}</div>

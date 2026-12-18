@@ -453,7 +453,7 @@ export default function CustomerCatalog({ onBackToPos = null }) {
       <header className="catalog-header" ref={headerRef}>
         <div className="catalog-header-inner">
           <div className="catalog-brand-info">
-            <img className="catalog-logo-badge" src="/icon.svg" alt="" width="42" height="42" />
+            <img className={`catalog-logo-badge${shop.logo ? ' is-custom' : ''}`} src={shop.logo || '/icon.svg'} alt="" width="42" height="42" />
             <div className="catalog-brand-text">
               <h1 className="catalog-brand-title">{shopTitle}</h1>
               <div className="catalog-brand-subtitle">

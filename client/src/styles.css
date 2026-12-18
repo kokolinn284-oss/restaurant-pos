@@ -8346,3 +8346,48 @@ select option { background: var(--surface); color: var(--ink); }
   :where(*)::-webkit-scrollbar-thumb:hover { background: var(--muted); background-clip: padding-box; }
   :where(*)::-webkit-scrollbar-corner { background: transparent; }
 }
+
+/* ============================================================
+   SETTINGS — SHOP LOGO + GROUPED SHOP FORM
+   Additive, scoped to the shop settings panel and the brand
+   surfaces that may now carry a user-uploaded logo.
+   ============================================================ */
+
+/* A custom logo is centred on a soft tile instead of being cropped by
+   the icon's cover fit. Real specificity so it beats the base class. */
+.brand-mark.is-custom,
+.login-logo.is-custom,
+.catalog-logo-badge.is-custom,
+.csm-qr-logo.is-custom {
+  object-fit: contain;
+  background: var(--surface);
+  padding: 3px;
+}
+
+/* Logo upload hero */
+.shop-hero { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.logo-preview {
+  width: 84px; height: 84px; flex: 0 0 84px; border-radius: 20px;
+  display: grid; place-items: center; overflow: hidden; cursor: pointer;
+  background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+  border: 1.5px dashed color-mix(in srgb, var(--brand) 45%, var(--line));
+  box-shadow: 0 4px 12px -6px rgba(6, 78, 59, .45);
+  transition: transform .15s ease, border-color .15s ease;
+}
+.logo-preview:hover { transform: translateY(-1px); border-color: var(--brand); }
+.logo-preview:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.logo-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.logo-preview.is-custom img { object-fit: contain; padding: 6px; background: var(--surface); }
+.logo-meta { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.logo-title { display: flex; align-items: center; gap: 7px; font-weight: 800; font-size: 14px; color: var(--ink); }
+.logo-meta .hint { margin: 0; }
+.logo-meta .row.gap { margin-top: 6px; }
+
+/* Grouped settings panels */
+.settings-group { display: flex; flex-direction: column; gap: 12px; }
+.group-head {
+  display: flex; align-items: center; gap: 8px;
+  font-weight: 800; font-size: 13px; color: var(--ink);
+  padding-bottom: 10px; border-bottom: 1px solid var(--line);
+}
+.group-head svg { color: var(--brand); }

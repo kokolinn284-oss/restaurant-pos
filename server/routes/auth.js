@@ -7,7 +7,7 @@ export const authRouter = Router();
 
 authRouter.get('/api/shop', (req, res) => {
   const s = getSettings();
-  res.json({ shop_name: s.shop_name, shop_name_en: s.shop_name_en, address: s.address, phone: s.phone });
+  res.json({ shop_name: s.shop_name, shop_name_en: s.shop_name_en, address: s.address, phone: s.phone, logo_url: s.logo_url || '' });
 });
 
 authRouter.post('/api/auth/login', async (req, res, next) => {

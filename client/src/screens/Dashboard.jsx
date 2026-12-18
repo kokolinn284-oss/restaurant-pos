@@ -382,7 +382,7 @@ export default function Dashboard({ data, go }) {
             <div className="csm-main">
               <div className="csm-qr-card">
                 <div className="csm-qr-top">
-                  <img className="csm-qr-logo" src="/icon.svg" alt="" width="30" height="30" />
+                  <img className={`csm-qr-logo${data.settings?.logo_url ? ' is-custom' : ''}`} src={data.settings?.logo_url || '/icon.svg'} alt="" width="30" height="30" />
                   <div className="csm-qr-meta">
                     <div className="csm-qr-shop-name">{data.settings?.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်'}</div>
                     <div className="csm-qr-sub">

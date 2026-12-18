@@ -50,7 +50,7 @@ export default function Login({ onLogin }) {
       </div>
 
       <div className="login-card">
-        <img className="login-logo" src="/icon.svg" alt="" width="74" height="74" />
+        <img className={`login-logo${shop.logo_url ? ' is-custom' : ''}`} src={shop.logo_url || '/icon.svg'} alt="" width="74" height="74" />
         <h1>{title}</h1>
         <div className="shop-en">{sub}</div>
         <p className="muted mt-14">{t('PIN ကို ထည့်ပါ')}</p>
