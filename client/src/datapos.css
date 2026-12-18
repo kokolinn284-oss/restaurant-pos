@@ -550,7 +550,7 @@
 }
 /* ---------------- Products setting (category / unit master data) ---------------- */
 .ps-page { gap: 12px; }
-.ps-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ps-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ps-stat {
   display: flex; align-items: center; gap: 10px;
   padding: 12px 14px;
@@ -614,7 +614,7 @@
 
 
 @media (max-width: 640px) {
-  .ps-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .ps-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .ps-stat { padding: 10px 10px; gap: 8px; }
   .ps-stat strong { font-size: 17px; }
   .ps-stat-ico { width: 30px; height: 30px; border-radius: 9px; }

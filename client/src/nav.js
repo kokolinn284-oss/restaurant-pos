@@ -4,8 +4,8 @@
 export const NAV_GROUPS = [
   { key: 'work', title: 'အလုပ်ခွင်', items: ['tables', 'dashboard', 'kitchen', 'catalog'] },
   { key: 'menu_cust', title: 'မီနူးနှင့် ဖောက်သည်', items: ['menu', 'menu-categories', 'promotions', 'members', 'credits'] },
-  { key: 'stock', title: 'စတော့နှင့် အဝယ်', items: ['inventory', 'stock-moves', 'reorder', 'expiring', 'purchasing', 'suppliers'] },
-  { key: 'books', title: 'အရောင်းနှင့် စာရင်း', items: ['sales', 'shifts', 'expenses', 'reports', 'compare', 'costs', 'performance', 'analytics', 'audit'] },
+  { key: 'stock', title: 'စတော့နှင့် အဝယ်', items: ['inventory', 'stock-moves', 'reorder', 'expiring', 'purchasing', 'purchase-history', 'suppliers'] },
+  { key: 'books', title: 'အရောင်းနှင့် စာရင်း', items: ['sales', 'shifts', 'expenses', 'reports', 'compare', 'costs', 'performance', 'alcohol', 'analytics', 'audit'] },
   { key: 'system', title: 'ဆက်တင်', items: ['settings'] }
 ];
 
@@ -27,6 +27,7 @@ export const NAV = [
   { key: 'reorder', label: 'မှာယူရန် အကြံပြုချက်', short: 'အမှာ', icon: 'cart', tone: 'amber' },
   { key: 'expiring', label: 'သက်တမ်း နီးကပ်နေသော ပစ္စည်းများ', short: 'သက်တမ်း', icon: 'calendar', tone: 'rose' },
   { key: 'purchasing', label: 'အဝယ်', short: 'အဝယ်', icon: 'cart', tone: 'emerald' },
+  { key: 'purchase-history', label: 'အဝယ်မှတ်တမ်း', short: 'အဝယ်မှတ်', icon: 'receipt', tone: 'emerald' },
   { key: 'suppliers', label: 'ကုန်သည်', short: 'ကုန်သည်', icon: 'users', tone: 'cyan' },
   // sales & accounting
   { key: 'sales', label: 'နေ့စဉ် အရောင်းစာရင်း', short: 'အရောင်း', icon: 'receipt', tone: 'cyan' },
@@ -36,6 +37,7 @@ export const NAV = [
   { key: 'compare', label: 'နှိုင်းယှဉ်စာရင်း', short: 'နှိုင်းယှဉ်', icon: 'chart', tone: 'sky' },
   { key: 'costs', label: 'ကုန်ကျစရိတ် & စတော့', short: 'ကုန်ကျ', icon: 'cash', tone: 'amber' },
   { key: 'performance', label: 'စွမ်းဆောင်ရည်', short: 'စွမ်း', icon: 'users', tone: 'cyan' },
+  { key: 'alcohol', label: 'အရက်/ဘီယာ အစီရင်ခံစာ', short: 'အရက်/ဘီယာ', icon: 'beer', tone: 'amber' },
   { key: 'analytics', label: 'ခွဲခြမ်းစိတ်ဖြာ', short: 'ခွဲခြမ်း', icon: 'chart', tone: 'violet' },
   { key: 'audit', label: 'မှတ်တမ်း (Audit Log)', short: 'မှတ်တမ်း (Audit Log)', icon: 'shield', tone: 'rose' },
   // settings (flyout parent; SETTINGS_LINKS[0] is shop info)
@@ -47,7 +49,8 @@ export const SETTINGS_LINKS = [
   { key: 'settings-tables', label: 'စားပွဲများ', short: 'စားပွဲ', icon: 'table', tone: 'sky' },
   { key: 'settings-staff', label: 'ဝန်ထမ်း', short: 'ဝန်ထမ်း', icon: 'users', tone: 'cyan' },
   { key: 'settings-printer', label: 'ပရင့်တာ', short: 'ပရင့်တာ', icon: 'print', tone: 'indigo' },
-  { key: 'product-settings', label: 'ကုန်ပစ္စည်း သတ်မှတ်ချက်', short: 'ပစ္စည်း သတ်မှတ်', icon: 'box', tone: 'amber' },
+  { key: 'product-categories', label: 'ကုန်ပစ္စည်း အမျိုးအစားများ', short: 'ပစ္စည်းအမျိုးအစား', icon: 'tag', tone: 'amber' },
+  { key: 'product-units', label: 'ကုန်ပစ္စည်း ယူနစ်များ', short: 'ပစ္စည်းယူနစ်', icon: 'list', tone: 'sky' },
   { key: 'expensecats', label: 'အသုံးစရိတ် အမျိုးအစား', short: 'အမျိုးအစား', icon: 'tag', tone: 'amber' },
   { key: 'payments', label: 'ငွေပေးချေမှု အမျိုးအစား', short: 'ငွေချေနည်း', icon: 'receipt2', tone: 'emerald' }
 ];

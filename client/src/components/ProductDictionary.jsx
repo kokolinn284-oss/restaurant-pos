@@ -1,23 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, PageToolbar } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, PageToolbar } from './ui.jsx';
 
-/* Products setting — master data for products (ဂိုဒေါင်း ပစ္စည်း):
-   the category list and the unit list. Every add / edit / delete here is
-   the single source of truth the product form pulls from, so nothing can
-   be typed as free text and drift out of sync. */
+/* Master data for stock products (ဂိုဒေါင်း ပစ္စည်း): the category list and the
+   unit list. Every add / edit / delete here is the single source of truth the
+   product form pulls from, so nothing can be typed as free text and drift out
+   of sync. */
 
-const TABS = [
-  { key: 'category', label: 'အမျိုးအစားများ', icon: 'tag' },
-  { key: 'unit', label: 'ယူနစ်များ', icon: 'list' },
-];
-
-export default function ProductSettings({ showToast }) {
+export default function ProductDictionary({ kind = 'category', showToast }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState('category');
-  const [cats, setCats] = useState([]);
-  const [units, setUnits] = useState([]);
+  const isCat = kind === 'category';
+  const base = isCat ? '/product-categories' : '/product-units';
+  const [rows, setRows] = useState([]);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState(null);   // { id?, name, short? }
@@ -26,16 +21,12 @@ export default function ProductSettings({ showToast }) {
 
   const load = async () => {
     try {
-      const [c, u] = await Promise.all([api('/product-categories'), api('/product-units')]);
-      setCats(Array.isArray(c) ? c : []);
-      setUnits(Array.isArray(u) ? u : []);
+      const r = await api(base);
+      setRows(Array.isArray(r) ? r : []);
     } catch (e) { showToast(e.message); }
   };
-  useEffect(() => { load(); }, []);
-  useEffect(() => { setQ(''); }, [tab]);
+  useEffect(() => { load(); }, [kind]);
 
-  const isCat = tab === 'category';
-  const rows = isCat ? cats : units;
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     if (!needle) return rows;
@@ -44,11 +35,7 @@ export default function ProductSettings({ showToast }) {
       (r.short || '').toLowerCase().includes(needle));
   }, [rows, q]);
 
-  const stats = useMemo(() => ({
-    categories: cats.length,
-    units: units.length,
-    inUse: [...cats, ...units].filter((r) => r.count > 0).length,
-  }), [cats, units]);
+  const inUse = useMemo(() => rows.filter((r) => r.count > 0).length, [rows]);
 
   const openNew = () => {
     setFormErr('');
@@ -60,7 +47,6 @@ export default function ProductSettings({ showToast }) {
     if (!name) { setFormErr(t(isCat ? 'အမျိုးအစား အမည် ထည့်ပါ' : 'ယူနစ် အမည် ထည့်ပါ')); return; }
     setBusy(true); setFormErr('');
     try {
-      const base = isCat ? '/product-categories' : '/product-units';
       const body = isCat ? { name } : { name, short: (edit.short || '').trim() };
       if (edit.id) await api(`${base}/${edit.id}`, { method: 'PATCH', body: JSON.stringify(body) });
       else await api(base, { method: 'POST', body: JSON.stringify(body) });
@@ -75,7 +61,7 @@ export default function ProductSettings({ showToast }) {
     if (!del) return;
     setBusy(true);
     try {
-      await api(`${isCat ? '/product-categories' : '/product-units'}/${del.id}`, { method: 'DELETE' });
+      await api(`${base}/${del.id}`, { method: 'DELETE' });
       setDel(null);
       await load();
       showToast(t('ဖျက်ပြီးပါပြီ'));
@@ -88,9 +74,9 @@ export default function ProductSettings({ showToast }) {
     const to = idx + dir;
     if (to < 0 || to >= next.length) return;
     [next[idx], next[to]] = [next[to], next[idx]];
-    if (isCat) setCats(next); else setUnits(next);
+    setRows(next);
     try {
-      await api(`${isCat ? '/product-categories' : '/product-units'}/reorder`, {
+      await api(`${base}/reorder`, {
         method: 'POST',
         body: JSON.stringify({ ids: next.map((r) => r.id) }),
       });
@@ -103,44 +89,25 @@ export default function ProductSettings({ showToast }) {
     <div className="stack ps-page">
       <div className="page-head">
         <div>
-          <h2>{t('ကုန်ပစ္စည်း သတ်မှတ်ချက်')}</h2>
+          <h2>{t(isCat ? 'ကုန်ပစ္စည်း အမျိုးအစားများ' : 'ကုန်ပစ္စည်း ယူနစ်များ')}</h2>
         </div>
       </div>
 
       <div className="ps-stats">
         <div className="dcard ps-stat">
-          <span className="ps-stat-ico t-amber"><Icon name="tag" size={16} /></span>
+          <span className={`ps-stat-ico ${isCat ? 't-amber' : 't-sky'}`}><Icon name={isCat ? 'tag' : 'list'} size={16} /></span>
           <div>
-            <strong>{stats.categories}</strong>
-            <span className="muted small">{t('အမျိုးအစားများ')}</span>
-          </div>
-        </div>
-        <div className="dcard ps-stat">
-          <span className="ps-stat-ico t-sky"><Icon name="list" size={16} /></span>
-          <div>
-            <strong>{stats.units}</strong>
-            <span className="muted small">{t('ယူနစ်များ')}</span>
+            <strong>{rows.length}</strong>
+            <span className="muted small">{t(isCat ? 'အမျိုးအစားများ' : 'ယူနစ်များ')}</span>
           </div>
         </div>
         <div className="dcard ps-stat">
           <span className="ps-stat-ico t-emerald"><Icon name="checkSquare" size={16} /></span>
           <div>
-            <strong>{stats.inUse}</strong>
+            <strong>{inUse}</strong>
             <span className="muted small">{t('အသုံးပြုနေသော အမည်များ')}</span>
           </div>
         </div>
-      </div>
-
-      <div className="tabs ps-tabs" role="tablist">
-        {TABS.map((x) => (
-          <button key={x.key} type="button" role="tab" aria-selected={tab === x.key}
-            className={`tab ${tab === x.key ? 'on' : ''}`}
-            onClick={() => setTab(x.key)}>
-            <Icon name={x.icon} size={15} />
-            <span>{t(x.label)}</span>
-            <span className="ps-tab-count">{x.key === 'category' ? cats.length : units.length}</span>
-          </button>
-        ))}
       </div>
 
       <PageToolbar

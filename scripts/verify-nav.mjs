@@ -3,12 +3,16 @@ import { chromium } from 'playwright';
 const APP = process.env.NAV_APP || 'http://127.0.0.1:3000/';
 const API = process.env.NAV_API || 'http://127.0.0.1:3000';
 const PINS = { owner: '1234', cashier: '1111', waiter: '2222' };
-const NEW_KEYS = ['stock-moves', 'reorder', 'expiring', 'shifts', 'credits', 'promotions', 'menu-categories'];
+const NEW_KEYS = [
+  'stock-moves', 'reorder', 'expiring', 'shifts', 'credits', 'promotions', 'menu-categories',
+  'purchase-history', 'alcohol', 'product-categories', 'product-units',
+  'settings-tables', 'settings-staff', 'settings-printer'
+];
 const OWNER_KEYS = [
   'tables', 'dashboard', 'kitchen', 'catalog',
   'menu', 'menu-categories', 'promotions', 'members', 'credits',
-  'inventory', 'stock-moves', 'reorder', 'expiring', 'purchasing', 'suppliers',
-  'sales', 'shifts', 'expenses', 'reports', 'compare', 'costs', 'performance', 'analytics', 'audit',
+  'inventory', 'stock-moves', 'reorder', 'expiring', 'purchasing', 'purchase-history', 'suppliers',
+  'sales', 'shifts', 'expenses', 'reports', 'compare', 'costs', 'performance', 'alcohol', 'analytics', 'audit',
   'settings'
 ];
 const CASHIER_KEYS = OWNER_KEYS.filter(k => k !== 'settings' && k !== 'audit');
@@ -56,6 +60,10 @@ const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); retur
 const movesFrom = daysAgo(6);
 const movesTo = ymd(new Date());
 const apiMoves = await api(`/api/stock-moves?from=${movesFrom}&to=${movesTo}&limit=25&offset=0`);
+const apiReceiptsRes = await api('/api/goods-receipts');
+const apiReceipts = apiReceiptsRes?.receipts || [];
+const apiProdCats = await api('/api/product-categories');
+const apiProdUnits = await api('/api/product-units');
 
 const browser = await chromium.launch();
 const MY_RE = /[\u1000-\u109F\uAA60-\uAA7F]/;
@@ -87,7 +95,18 @@ async function newPage({ width, height, role = 'owner', lang = 'my', theme = 'li
 
 async function gotoKey(page, key, width) {
   if (width > 980) {
-    await page.locator(`.sidebar .nav-btn[data-nav="${key}"]`).click();
+    const sub = page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
+    const navBtn = page.locator(`.sidebar .nav-btn[data-nav="${key}"]`);
+    if (await sub.count() && await sub.first().isVisible()) {
+      await sub.first().click();
+    } else if (!(await navBtn.count())) {
+      // settings sub-link: open the settings flyout first
+      await page.locator('.sidebar .nav-btn[data-nav="settings"]').click();
+      await page.waitForSelector(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
+      await page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`).click();
+    } else {
+      await navBtn.first().click();
+    }
   } else {
     const more = page.locator('.bottom-nav .bn-item[data-bn="more"]');
     if (await more.count() && await more.isVisible()) {
@@ -107,10 +126,14 @@ async function snapshot(page) {
     const txt = (el) => (el?.textContent || '').trim();
     const h2 = document.querySelector('main h2');
     const active = document.querySelector('.sidebar .nav-btn.active');
+    const activeSub = document.querySelector('.sidebar .nav-sub-btn.active');
+    const ptFull = txt(document.querySelector('.pt-full'));
+    const label = txt(activeSub?.querySelector('.nav-sub-label')) ||
+      (active?.dataset.nav === 'settings' ? ptFull : txt(active?.querySelector('.nav-label') || active));
     return {
       h2: txt(h2),
-      label: txt(active?.querySelector('.nav-label') || document.querySelector('.sidebar .nav-btn.active')),
-      ptFull: txt(document.querySelector('.pt-full')),
+      label,
+      ptFull,
       panelHeads: [...document.querySelectorAll('main .panel-head h3')].map(e => txt(e)),
       over: document.documentElement.scrollWidth - innerWidth,
       len: (document.querySelector('main')?.innerText || '').trim().length,
@@ -153,7 +176,7 @@ async function snapshot(page) {
     await page.waitForSelector('.ms-tile[data-ms]');
     const tiles = await page.evaluate(() => [...document.querySelectorAll('.ms-tile[data-ms]')].map(b => b.dataset.ms));
     const missing = expected[role].filter(k => !tiles.includes(k));
-    const extra = tiles.filter(k => !expected[role].includes(k) && !['settings-tables', 'settings-staff', 'settings-printer', 'settings-menu-unit', 'expensecats', 'payments', 'product-settings'].includes(k));
+    const extra = tiles.filter(k => !expected[role].includes(k) && !['settings-tables', 'settings-staff', 'settings-printer', 'expensecats', 'payments', 'product-categories', 'product-units'].includes(k));
     note(`${role} mobile sheet tiles cover role nav`, missing.length === 0 && (role === 'waiter' ? tiles.length === 2 : extra.length === 0),
       `tiles=${tiles.length} missing=${missing.join(',')} extra=${extra.join(',')}`);
     await ctx.close();
@@ -310,6 +333,80 @@ for (const vp of viewports) {
   note('Shifts page shows live formula with expected cash & creditCash',
     formulaOk && shiftInfo.historyRows >= 1,
     `formula="${shiftInfo.formula.slice(0, 140)}" expected=${curShift?.expectedCash} creditCash=${curShift?.creditCash}`);
+
+  // ---------- split screens: entry/log, product dictionaries, reports, settings ----------
+  const countRows = () => page.evaluate(() => {
+    const rows = document.querySelectorAll('main table tbody tr').length;
+    return rows || (document.querySelector('main .empty') ? 0 : -1);
+  });
+
+  await gotoKey(page, 'purchasing', 1280);
+  const purInfo = await page.evaluate(() => ({
+    tabs: document.querySelectorAll('main .tabs .tab').length,
+    cards: document.querySelectorAll('main .po-card').length,
+    historyLink: [...document.querySelectorAll('main button')].some(b => (b.textContent || '').replace(/\s+/g, '').includes('အဝယ်မှတ်တမ်း'))
+  }));
+  note('Purchasing is entry-only with history link',
+    purInfo.tabs === 0 && purInfo.cards === 0 && purInfo.historyLink, JSON.stringify(purInfo));
+
+  await gotoKey(page, 'purchase-history', 1280);
+  const receiptCards = await page.evaluate(() => document.querySelectorAll('main .po-card').length || (document.querySelector('main .empty') ? 0 : -1));
+  note('PurchaseHistory cards match API', receiptCards === apiReceipts.length, `ui=${receiptCards} api=${apiReceipts.length}`);
+
+  await gotoKey(page, 'product-categories', 1280);
+  const catInfo = await page.evaluate(() => ({
+    tabs: document.querySelectorAll('main .tabs .tab, main .ps-tabs .tab').length,
+    hasShortCol: (document.querySelector('main table thead')?.textContent || '').includes('အတိုကောက်')
+  }));
+  const catRows = await countRows();
+  note('ProductCategories rows match API, no tabs', catRows === apiProdCats.length && catInfo.tabs === 0 && !catInfo.hasShortCol,
+    `ui=${catRows} api=${apiProdCats.length} ${JSON.stringify(catInfo)}`);
+
+  await gotoKey(page, 'product-units', 1280);
+  const unitInfo = await page.evaluate(() => ({
+    tabs: document.querySelectorAll('main .tabs .tab, main .ps-tabs .tab').length,
+    hasShortCol: (document.querySelector('main table thead')?.textContent || '').includes('အတိုကောက်')
+  }));
+  const unitRows = await countRows();
+  note('ProductUnits rows match API + short column, no tabs', unitRows === apiProdUnits.length && unitInfo.tabs === 0 && (apiProdUnits.length === 0 || unitInfo.hasShortCol),
+    `ui=${unitRows} api=${apiProdUnits.length} ${JSON.stringify(unitInfo)}`);
+
+  await gotoKey(page, 'performance', 1280);
+  const perfInfo = await page.evaluate(() => ({
+    alcBars: document.querySelectorAll('main .alch-bars').length,
+    text: document.querySelector('main')?.innerText || ''
+  }));
+  note('Performance is staff-only (no alcohol panel)',
+    perfInfo.alcBars === 0 && !perfInfo.text.includes('အရက်/ဘီယာ') &&
+    (perfInfo.text.includes('ဝန်ထမ်းအလိုက် လုပ်ဆောင်ချက်') || perfInfo.text.includes('ဒီကာလအတွင်း မှတ်တမ်း မရှိပါ')), '');
+
+  await gotoKey(page, 'alcohol', 1280);
+  const alcInfo = await page.evaluate(() => ({
+    bars: document.querySelectorAll('main .alch-bars').length,
+    stats: document.querySelectorAll('main .stat-card-modern').length,
+    text: document.querySelector('main')?.innerText || ''
+  }));
+  note('AlcoholReport renders summary + chart only',
+    alcInfo.bars > 0 && alcInfo.stats === 2 && !alcInfo.text.includes('ဝန်ထမ်းအလိုက် လုပ်ဆောင်ချက်'),
+    JSON.stringify({ bars: alcInfo.bars, stats: alcInfo.stats }));
+
+  const settingsPages = {};
+  for (const key of ['settings', 'settings-tables', 'settings-staff', 'settings-printer']) {
+    await gotoKey(page, key, 1280);
+    settingsPages[key] = await page.evaluate(() => ({
+      hero: !!document.querySelector('main .shop-hero'),
+      printerHelp: !!document.querySelector('main .printer-help'),
+      text: document.querySelector('main')?.innerText || ''
+    }));
+  }
+  note('Settings split: each section renders only its own panel',
+    settingsPages.settings.hero && !settingsPages.settings.printerHelp &&
+    !settingsPages.settings.text.includes('စားပွဲ စီမံ') && !settingsPages.settings.text.includes('ဝန်ထမ်း စီမံ') &&
+    !settingsPages['settings-tables'].hero && settingsPages['settings-tables'].text.includes('စားပွဲ စီမံ') &&
+    !settingsPages['settings-staff'].hero && settingsPages['settings-staff'].text.includes('ဝန်ထမ်း စီမံ') &&
+    !settingsPages['settings-printer'].hero && settingsPages['settings-printer'].printerHelp,
+    JSON.stringify(Object.fromEntries(Object.entries(settingsPages).map(([k, v]) => [k, { hero: v.hero, printerHelp: v.printerHelp }]))));
+
   note('console clean (removals/sanity)', errs.length === 0, errs.slice(0, 2).join(' ; '));
   await ctx.close();
 }
