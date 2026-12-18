@@ -3,7 +3,7 @@
 ဒီဖိုင်က project ကို လွှဲပြောင်းရရှိသူ developer / agent အတွက် quick start + verification guide ဖြစ်ပါတယ်။
 Handoff zip (`restaurant-pos-clean-*.zip`) တွင် **source only** ပါဝင်ပြီး `node_modules/`, `dist/`, `data/` (live DB + uploads), `backups/`, `.env`, `.git/` တို့ကို ထည့်လေ့မထားပါ။
 
-Snapshot: commit `ff85172` — *feat: split remaining multi-section screens into standalone page chunks*
+Snapshot: commit `2ae0ae3` — *feat: dynamic role permissions, full-width borderless ui-kit & 2px mobile bleed*
 
 ---
 
@@ -85,7 +85,8 @@ These are seed defaults for a brand-new DB only — a real deployment changes th
 2. Run destructive/seed tests against an **isolated temp DB** by pointing `POS_DATA_DIR` at a throwaway directory (commands below already do this).
 3. Never wipe or rewrite real orders / shifts / expenses. Unknown test rows (e.g. a `[TEST] QA Vendor` expense) are removed manually by the operator, not by scripts.
 
-`scripts/smoke.mjs` and `scripts/smoke-offline.mjs` already spawn their own server on a random port inside a temp `POS_DATA_DIR`, so they are safe to run at any time.
+`scripts/smoke.mjs`, `scripts/smoke-offline.mjs` and `scripts/verify-roles.mjs` already spawn their
+own server on a random port inside a temp `POS_DATA_DIR`, so they are safe to run at any time.
 
 ---
 
@@ -133,7 +134,7 @@ exit $RC
 Expect the last line:
 
 ```
-=== NAV VERIFY: 0/401 failing ===
+=== NAV VERIFY: 0/419 failing ===
 ```
 
 What it asserts: sidebar group order, RBAC key lists per role (owner / cashier / waiter),
@@ -147,9 +148,37 @@ and the removal checks proving old tabs/panels are gone from `Purchasing`, `Perf
 `Inventory`, `Members`, `MenuAdmin`, `Reports`, `Analytics`.
 
 If you add / move a page, update `scripts/verify-nav.mjs` lists in the same commit:
-`NEW_KEYS`, `OWNER_KEYS`, the mobile-tile allow-list, and the parity/removal notes.
+`NEW_KEYS`, `OWNER_KEYS`, `OWNER_ONLY_KEYS` (modules hidden from Cashier until granted),
+`SETTINGS_EXTRA` (mobile-tile allow-list), and the parity/removal notes. The gate seeds
+`localStorage.pos_nav_groups` with every group expanded, because the collapsible sidebar hides
+items of a collapsed group.
 
-### 5.4 Overflow sweep (needs both dev servers running)
+### 5.4 Dynamic role permissions + UI-kit Playwright gate
+
+Fully self-contained — it spawns its own server on a random `33xx` port inside a throwaway
+`POS_DATA_DIR`, so run it right after `npm run build` (it drives `dist/`, nothing to start or stop):
+
+```bash
+node scripts/verify-roles.mjs
+# expect the last line: === ROLES VERIFY: 0/72 failing ===
+```
+
+What it asserts: desktop `.content` renders full width (`max-width: none`) and the phone shell is a
+2 px full-bleed (`padding-left/right: 2px`) with zero horizontal overflow; the sidebar group headers
+collapse/expand and persist through `pos_nav_groups`; `ဖောက်သည်များ / Customers / 客户管理` and
+`လုပ်ဆောင်မှုမှတ်တမ်း / Audit Log / 操作日志` match across sidebar, `<h2>` and topbar in all three
+languages; the Role Permissions screen renders 60 toggles on desktop and 15 full-bleed cards on phone
+across `1280×800` / `768×1024` / `390×844` × Light + Dark × MY/EN/ZH; a grant survives reload, unlocks
+the API for that role and appears in that role's sidebar (and the Settings flyout keeps
+`settings-roles` / `settings-staff` owner-only); Reset Defaults revokes it again; the Trusted Cashier
+preset grants Reports + Analytics but not Audit; AuditLog header/cell text is not clipped at 1280;
+the Order screen exposes the `အမျိုးအစားမသတ်မှတ်` (Uncategorized) chip in all three languages; the
+Waiter surface stays `tables + kitchen` everywhere — all with zero console/page/network errors.
+
+The gate writes only to its temp DB (it even seeds a dangling `category_id` there to force the
+Uncategorized chip). If you change the permission model, extend this script rather than `verify-nav`.
+
+### 5.5 Overflow sweep (needs both dev servers running)
 
 ```bash
 npm run dev &                 # :5173
@@ -167,23 +196,68 @@ files are single-feature regression checks from earlier phases and also expect
 
 | Task | Files |
 |---|---|
-| Add / rename a sidebar page | `client/src/nav.js` (`NAV`, `NAV_GROUPS`, `SETTINGS_LINKS`, `ROLE_NAV`) + lazy import & `switch` case in `client/src/App.jsx` |
+| Add / rename a sidebar page | `client/src/nav.js` (`NAV`, `NAV_GROUPS`, `SETTINGS_LINKS`, `NAV_TO_MODULE`, `OWNER_DEFAULT_ONLY`) + lazy import & `switch` case in `client/src/App.jsx` |
 | Page implementation | `client/src/screens/<Page>.jsx` (one job per screen — keep it lazily loaded so it becomes its own chunk) |
-| Translation | `client/src/i18n.jsx` — every new Burmese source string needs an `EN` and `ZH` entry; `MY` maps to natural Burmese or falls back to the key |
+| Grant / change what a role may open | `server/services/permissions.js` (`PERMISSION_MODULES`, `DEFAULT_ROLE_PERMISSIONS`, `pathToModule`, `STRICT_OWNER_ONLY`) + the screen `client/src/screens/SettingsRoles.jsx` |
+| Translation | `client/src/i18n.jsx` — every new Burmese source string needs an `EN` and `ZH` entry; `MY` maps to natural Burmese or falls back to the key. Pick a **unique** source string: these are object literals, so a repeated key silently overrides every screen that uses it |
 | Shared page chrome (Modal, Field, Seg, toolbar, empty state) | `client/src/components/ui.jsx` |
 | Design tokens / page CSS | `client/src/datapos.css`, plus screen-specific classes reused from existing `.ps-*`, `.cmp-*`, `.po-*` families |
+| Global shell CSS (full-width shell, breakpoints, semantic buttons, nav groups) | `client/src/ui-kit.css` — imported **last** in `client/src/main.jsx` so it wins over `styles.css` |
 | API endpoint | `server/routes/<domain>.js` mounted in `server/index.js`; role gating in `server/middleware/auth.js` |
 | Offline drafts / sync | `client/src/offline.js` (used by `App.jsx` and `Order.jsx`) |
 
 Rules that the verification gate enforces:
 - one primary job per sidebar entry — do not re-add tabs that duplicate a chunk;
 - `<h2>` equals the sidebar label in all three languages;
-- RBAC stays owner ⊃ cashier ⊃ waiter, with reporting screens (`/reports/*`, audit) owner-gated inside the screen;
+- RBAC stays owner ⊃ cashier ⊃ waiter, and every screen belongs to exactly one permission module
+  (`NAV_TO_MODULE` on the client, `pathToModule` on the server) — the two must agree;
 - never reorder `NAV_GROUPS` so that the `system` group is not last (CSS depends on `.nav-group-last`).
 
 ---
 
-## 7. Realtime + service worker notes
+## 7. Dynamic role permissions
+
+`server/services/permissions.js` is the single source of truth: **15 modules × 4 actions**
+(`PERMISSION_MODULES` × `ACTIONS` = `view / add / edit / delete`). The whole matrix is one JSON
+document stored in the `settings` table under the key `role_permissions` — there is no extra table
+and no migration. `DEFAULT_ROLE_PERMISSIONS` is what a reset restores, and only `cashier` /
+`waiter` (`EDITABLE_ROLES`) are editable.
+
+```
+login → middleware/auth.js → canRoleAccess(role, method, reqPath)   // reqPath without the /api prefix
+        ├─ ALWAYS_ALLOWED    /bootstrap, /events, /auth/me, /auth/logout   (any signed-in staff)
+        ├─ STRICT_OWNER_ONLY /backup, /staff*, /role-permissions*          (never delegatable)
+        ├─ pathToModule(path, method) → module + action → granted? 200 : 403
+        └─ unmapped path → fail-open (as before)
+```
+
+Behaviour worth knowing before you touch it:
+
+- **Owner is absolute.** `role === 'owner'` bypasses the matrix; the screen cannot downgrade Owner.
+- **Defaults are stricter than the old deny-list.** Cashier starts without `reports`, `analytics`
+  (compare / costs / performance), `audit` and `settings`; Waiter starts at `tables` + `kitchen`
+  only. So after this release an existing cashier will see 403 on Reports until the Owner grants it.
+- **Editing the matrix is Owner-only and atomic**: `GET /api/role-permissions` returns
+  `{ modules, defaults, permissions }` (the screen renders from it), `PUT /api/role-permissions`
+  takes `{ permissions: <matrix> }`, `POST /api/role-permissions/reset` restores defaults.
+  `PATCH /api/settings` strips `role_permissions`, so the generic settings screen can never
+  rewrite it by accident. Every write is audited as `settings_edit`.
+- **The client mirrors the server.** `/api/bootstrap` returns the matrix as `role_permissions`;
+  `keyAllowed()` / `navFor()` in `client/src/nav.js` filter the sidebar, bottom bar, Settings flyout
+  and menu sheet, and the guard in `App.jsx` bounces a revoked screen back to `tables`. Screens whose
+  endpoint is in `STRICT_OWNER_ONLY` are pinned in `OWNER_ONLY_KEYS` and never appear for other roles.
+- **Fail-open families** are `/api/order-items/*`, `/api/print/*`, `/api/sync/order` (plus any route
+  nobody mapped). They were equally open under the previous model; if you need to gate one, add the
+  rule to `pathToModule` *and* a case to `scripts/verify-roles.mjs`.
+- **UI kit layer**: `client/src/ui-kit.css` (imported last in `main.jsx`) owns the full-width
+  borderless shell, the three breakpoints (phone ≤ 720, tablet 721–1024, desktop ≥ 1025), the
+  semantic button palette (`.btn-add/.btn-edit/.btn-warn/.btn-export/.btn-danger`), collapsible
+  `.nav-cap-btn` group headers and every `.roles-*` / `.perm-toggle` / `.perm-pill` class on the
+  permissions screen. Group open/closed state lives in `localStorage.pos_nav_groups`.
+
+---
+
+## 8. Realtime + service worker notes
 
 - `services/sse.js` keeps the client lists; `App.jsx` opens `EventSource('/api/events?token=…')`
   and refreshes kitchen/dashboard on each message.
@@ -195,7 +269,7 @@ Rules that the verification gate enforces:
 
 ---
 
-## 8. Deploy (Hostinger Web App)
+## 9. Deploy (Hostinger Web App)
 
 `DEPLOY-HOSTINGER.md` is the full runbook. Summary:
 
@@ -220,13 +294,17 @@ releases never touch live data.
 
 ---
 
-## 9. Known leftovers / notes for the next operator
+## 10. Known leftovers / notes for the next operator
 
 - The DB in this zip is absent by design — a fresh `POS_DATA_DIR` seeds demo staff/menu. Copy
   the real `pos.db` + `uploads/` when migrating a live shop, and take a backup first.
 - Historical one-off verification scripts (`verify-bar*.mjs`, `verify-login.mjs`,
   `verify-pay.mjs`, `verify-peek.mjs`, `verify-badge.mjs`) are kept for regression reference;
-  only `smoke`, `smoke-offline` and `verify-nav` are the release gate.
+  the release gate is `smoke`, `smoke-offline`, `verify-nav` and `verify-roles`.
+- **First deploy after Dynamic Role Permissions**: real staff keep their old PINs but a Cashier who
+  used to open Reports / Analytics / Audit will now get 403 until the Owner grants those modules on
+  Settings → ရာထူး ခွင့်ပြုချက်များ (the စိတ်ချရသော ကောင်တာ preset is the usual starting point).
+  Do this from the Owner account, not by editing the DB.
 - Product categories/units master data is intentionally split from `Inventory`; both pages read
   `/api/product-categories` and `/api/product-units` (rename cascades to products automatically,
   deletion is blocked while a name is still in use).
