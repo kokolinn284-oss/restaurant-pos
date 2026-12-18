@@ -92,6 +92,33 @@ own server on a random port inside a temp `POS_DATA_DIR`, so they are safe to ru
 
 ## 5. Verify commands
 
+### 5.0 One-shot release gate
+
+```bash
+npm run gate
+```
+
+`scripts/gate.mjs` runs the whole suite in order — `vite build` → `smoke` → `smoke-offline` →
+`verify-nav` → `verify-roles` → `verify-toolbars` → `verify-overflow` — and prints a per-step summary
+ending with `=== GATE: 0/7 steps failing ===` (exit code 0 only when every step is clean). Nothing has
+to be started by hand: after the build it spawns **its own** `server/index.js` on a free port with
+`POS_DATA_DIR` / `POS_BACKUP_DIR` inside a fresh `mkdtemp` folder, serves `dist/` from it, points every
+UI gate at that origin, then kills the server and deletes the temp folder (`GATE_KEEP=1` keeps it and
+prints the path). The live `data/pos.db` is therefore never opened by a gate run.
+
+`PASS` spam is swallowed; `FAIL` lines stream through so you can see what broke. Gate env passes
+straight through: `GATE_ONLY=nav,toolbars` picks a subset (the build always runs), and `TB_SCREENS`,
+`TB_VIEWPORTS`, `TB_THEMES`, `TB_KEEP`, `NAV_*`, `OV_WIDTHS`, `OV_ROLES` still work. Overflow defaults to
+`OV_ROLES=owner,waiter` — the `cashier` rows at 320/390 are 403 permission noise (§5.6), opt back in with
+`OV_ROLES=owner,cashier,waiter npm run gate`. Each step has a 5–10 min watchdog that kills a hung
+Playwright run instead of wedging the suite.
+
+The individual sections below stay useful when you only want one gate against servers you already have
+running.
+
+Measured on this machine: `≈10 min` total — build 1.4s, `smoke` 2.2s, `smoke-offline` 1.0s,
+`verify-nav` 258s, `verify-roles` 72s, `verify-toolbars` 155s, `verify-overflow` 103s.
+
 ### 5.1 Build
 
 ```bash
@@ -117,7 +144,8 @@ npm run smoke:offline
 
 ### 5.3 Sidebar / page-chunk Playwright gate
 
-Start a throwaway server on the built `dist/`, then run `verify-nav.mjs` against it:
+Against your own running server (for a single re-run while debugging); `npm run gate` does this
+step with a throwaway server and needs nothing started:
 
 ```bash
 TMPD=$(mktemp -d)
@@ -178,7 +206,7 @@ Waiter surface stays `tables + kitchen` everywhere — all with zero console/pag
 The gate writes only to its temp DB (it even seeds a dangling `category_id` there to force the
 Uncategorized chip). If you change the permission model, extend this script rather than `verify-nav`.
 
-### 5.5 Overflow sweep (needs both dev servers running)
+### 5.5 Overflow sweep (dev servers, or `npm run gate` for a throwaway server)
 
 ```bash
 npm run dev &                 # :5173
@@ -190,7 +218,7 @@ Screenshots land in `data/verify-shots/` (git-ignored). The other `scripts/verif
 files are single-feature regression checks from earlier phases and also expect
 `:5173` + `:3000`.
 
-### 5.6 Toolbar standard gate (needs both dev servers running)
+### 5.6 Toolbar standard gate (dev servers, or `npm run gate` for a throwaway server)
 
 Every screen renders **one** unified query/action row — `.data-toolbar.qbar` inside
 `.data-toolbar-wrapper` — built by one of three public components in
@@ -354,7 +382,8 @@ releases never touch live data.
   the real `pos.db` + `uploads/` when migrating a live shop, and take a backup first.
 - Historical one-off verification scripts (`verify-bar*.mjs`, `verify-login.mjs`,
   `verify-pay.mjs`, `verify-peek.mjs`, `verify-badge.mjs`) are kept for regression reference;
-  the release gate is `smoke`, `smoke-offline`, `verify-nav` and `verify-roles`.
+  the release gate is **`npm run gate`** (§5.0) — build, `smoke`, `smoke-offline`, `verify-nav`,
+  `verify-roles`, `verify-toolbars`, `verify-overflow`, all against one throwaway DB + server.
 - **First deploy after Dynamic Role Permissions**: real staff keep their old PINs but a Cashier who
   used to open Reports / Analytics / Audit will now get 403 until the Owner grants those modules on
   Settings → ရာထူး ခွင့်ပြုချက်များ (the စိတ်ချရသော ကောင်တာ preset is the usual starting point).

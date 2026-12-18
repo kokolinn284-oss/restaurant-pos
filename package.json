@@ -12,7 +12,8 @@
     "start": "node --env-file-if-exists=.env server/index.js",
     "server:dev": "node --env-file-if-exists=.env --watch server/index.js",
     "smoke": "node scripts/smoke.mjs",
-    "smoke:offline": "node scripts/smoke-offline.mjs"
+    "smoke:offline": "node scripts/smoke-offline.mjs",
+    "gate": "node scripts/gate.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",

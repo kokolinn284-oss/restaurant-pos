@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 
-const APP = 'http://127.0.0.1:5173/';
-const API = 'http://127.0.0.1:3000';
+const APP = process.env.OV_APP || 'http://127.0.0.1:5173/';
+const API = process.env.OV_API || 'http://127.0.0.1:3000';
 const PINS = { owner: '1234', cashier: '1111', waiter: '2222' };
 const WIDTHS = (process.env.OV_WIDTHS || '320x568,390x844').split(',').map(s => { const [w, h] = s.split('x').map(Number); return { w, h }; });
 const SHOTS = 'data/verify-shots';
