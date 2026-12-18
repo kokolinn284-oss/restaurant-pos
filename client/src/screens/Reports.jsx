@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { api, money, today, METHOD_KEY } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field } from '../components/ui.jsx';
+import { Icon } from '../components/ui.jsx';
 import { downloadCsv } from '../csv.js';
-import { shopDate, shopTime } from '../time.js';
+import { shopTime } from '../time.js';
 
 export default function Reports({ showToast }) {
   const { t } = useI18n();
@@ -12,31 +12,22 @@ export default function Reports({ showToast }) {
   const [daily, setDaily] = useState([]);
   const [items, setItems] = useState([]);
   const [alcohol, setAlcohol] = useState([]);
-  const [shift, setShift] = useState(null);
-  const [shiftHistory, setShiftHistory] = useState([]);
-  const [shiftModal, setShiftModal] = useState(null);
-  const [cash, setCash] = useState('');
-  const [note, setNote] = useState('');
   const [staffSales, setStaffSales] = useState([]);
   const [voids, setVoids] = useState({ cancelledItems: [], voidedOrders: [] });
 
   const load = async (d) => {
     try {
-      const [s, it, sh, alc, st, hist, vd] = await Promise.all([
+      const [s, it, alc, st, vd] = await Promise.all([
         api(`/reports/summary?date=${d}`),
         api(`/reports/items?from=${d}&to=${d}`),
-        api('/shifts/current'),
         api(`/reports/items?from=${d}&to=${d}&alcohol=1`),
         api(`/reports/staff?from=${d}&to=${d}`),
-        api('/shifts'),
         api(`/reports/voids?from=${d}&to=${d}`)
       ]);
       setSum(s);
       setItems(it);
       setAlcohol(alc);
-      setShift(sh);
       setStaffSales(st);
-      setShiftHistory(hist);
       setVoids(vd || { cancelledItems: [], voidedOrders: [] });
       const from = new Date(d);
       from.setDate(from.getDate() - 6);
@@ -71,22 +62,6 @@ export default function Reports({ showToast }) {
     showToast(t('CSV ရယူပြီးပါပြီ'));
   };
 
-  const submitShift = async () => {
-    try {
-      if (shiftModal === 'open') {
-        await api('/shifts/open', { method: 'POST', body: JSON.stringify({ opening_cash: cash }) });
-        showToast(t('ဆိုင်ဖွင့်ပြီးပါပြီ'));
-      } else {
-        const r = await api('/shifts/close', { method: 'POST', body: JSON.stringify({ closing_cash: cash, note }) });
-        showToast(`${t('ဆိုင်ပိတ်ပြီး')} · ${t('ကွာခြားငွေ')} ${money(r.difference || 0)}`);
-      }
-      setShiftModal(null);
-      setCash('');
-      setNote('');
-      load(date);
-    } catch (e) { showToast(e.message); }
-  };
-
   return (
     <div className="stack">
       <div className="page-head">
@@ -95,35 +70,6 @@ export default function Reports({ showToast }) {
         </div>
         <input type="date" value={date} onChange={e => setDate(e.target.value)} className="w180" />
       </div>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h3><Icon name="clock" size={16} /> {t('ဆိုင် ဖွင့်/ပိတ် · ငွေရှင်း')}</h3>
-          {shift ? (
-            <button className="btn sm" onClick={() => { setCash(''); setNote(''); setShiftModal('close'); }}>{t('ဆိုင်ပိတ်')}</button>
-          ) : (
-            <button className="btn sm" onClick={() => { setCash(''); setShiftModal('open'); }}>{t('ဆိုင်ဖွင့်')}</button>
-          )}
-        </div>
-        {!shift ? <div className="empty">{t('ဆိုင် မဖွင့်ရသေးပါ')}</div> : (
-          <div className="shift-grid">
-            <div><span>{t('ဖွင့်ချိန်')}</span><strong>{shopDate(shift.shift.opened_at)} {shopTime(shift.shift.opened_at)}</strong></div>
-            <div><span>{t('အစ လက်ကျန်ငွေ')}</span><strong>{money(shift.shift.opening_cash || 0)}</strong></div>
-            <div><span>{t('ဝင်ငွေ')}</span><strong>{money(shift.sales)}</strong></div>
-            <div><span>{t('Order')}</span><strong>{shift.orderCount}</strong></div>
-            <div><span>{t('လက်ငင်း ငွေ')}</span><strong>{money(shift.cash)}</strong></div>
-            <div><span>{t('အကြွေး')}</span><strong>{money(shift.byMethod.find(m => m.method === 'credit')?.amount || 0)}</strong></div>
-            <div><span>{t('အကြွေး ပြန်ရငွေ')}</span><strong>{money(shift.creditTotal || 0)}</strong></div>
-            <div><span>{t('လက်ငင်း အသုံးစရိတ်')}</span><strong>{money(shift.expenseCash || 0)}</strong></div>
-            <div><span>{t('ပိတ်ရန် မျှော်မှန်း')}</span><strong>{money(shift.expectedCash)}</strong></div>
-          </div>
-        )}
-        {shift && (
-          <div className="shift-formula hint">
-            {t('အစ လက်ကျန်ငွေ')} {money(shift.shift.opening_cash || 0)} + {t('လက်ငင်း ငွေ')} {money(shift.cash)} + {t('အကြွေး ပြန်ရငွေ')} {money(shift.creditTotal || 0)} − {t('လက်ငင်း အသုံးစရိတ်')} {money(shift.expenseCash || 0)} = {t('ပိတ်ရန် မျှော်မှန်း')} {money(shift.expectedCash)}
-          </div>
-        )}
-      </section>
 
       <div className="stat-grid fluid">
         <div className="stat-card"><span>{t('အရောင်း')}</span><strong>{money(sum?.total || 0)}</strong><small className="muted">{sum?.orderCount || 0} {t('အော်ဒါ')}</small></div>
@@ -242,48 +188,6 @@ export default function Reports({ showToast }) {
 
       <section className="panel">
         <div className="panel-head">
-          <h3><Icon name="clock" size={16} /> {t('ဆိုင်ဖွင့်/ပိတ် မှတ်တမ်း')}</h3>
-          <span className="badge">{shiftHistory.length}</span>
-        </div>
-        {shiftHistory.length === 0 ? <div className="empty">{t('ဒေတာ မရှိပါ')}</div> : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t('ဖွင့်ချိန်')}</th>
-                  <th>{t('ဝန်ထမ်း')}</th>
-                  <th>{t('အရောင်း')}</th>
-                  <th>{t('လက်ငင်း ငွေ')}</th>
-                  <th>{t('အကြွေး ပြန်ရငွေ')}</th>
-                  <th>{t('မျှော်မှန်း')}</th>
-                  <th>{t('ပိတ်ငွေ')}</th>
-                  <th>{t('ကွာခြားငွေ')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shiftHistory.map(h => (
-                  <tr key={h.shift.id}>
-                    <td>
-                      <div>{shopDate(h.shift.opened_at)}</div>
-                      <small className="muted">{shopTime(h.shift.opened_at)}{h.shift.closed_at ? ` → ${shopTime(h.shift.closed_at)}` : ` · ${t('ဖွင့်ထားဆဲ')}`}</small>
-                    </td>
-                    <td>{h.staff_name || '—'}</td>
-                    <td>{money(h.sales)}</td>
-                    <td>{money(h.cash)}</td>
-                    <td>{money(h.creditTotal || 0)}</td>
-                    <td>{money(h.expectedCash)}</td>
-                    <td>{h.shift.closing_cash != null ? money(h.shift.closing_cash) : '—'}</td>
-                    <td><strong className={h.difference ? (h.difference < 0 ? 'neg' : 'pos') : ''}>{h.difference != null ? money(h.difference) : '—'}</strong></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section className="panel">
-        <div className="panel-head">
           <h3><Icon name="close" size={16} /> {t('ပယ်ဖျက်မှု စစ်ဆေးချက်')}</h3>
           <div className="inline">
             {voids.summary && (
@@ -366,26 +270,6 @@ export default function Reports({ showToast }) {
           </div>
         )}
       </section>
-
-      {shiftModal && (
-        <Modal title={shiftModal === 'open' ? t('ဆိုင် ဖွင့်') : t('ဆိုင် ပိတ် · ငွေရှင်း')} onClose={() => setShiftModal(null)} footer={<>
-          <button className="btn ghost" onClick={() => setShiftModal(null)}>{t('မလုပ်တော့')}</button>
-          <button className="btn" onClick={submitShift}>{shiftModal === 'open' ? t('ဖွင့်မည်') : t('ပိတ်မည်')}</button>
-        </>}>
-          {shiftModal === 'close' && shift && (
-            <div className="pay-summary">
-              <div className="row between"><span>{t('မျှော်မှန်း လက်ကျန်ငွေ')}</span><strong>{money(shift.expectedCash)}</strong></div>
-              <div className="row between"><span>{t('စုစုပေါင်း အရောင်း')}</span><span>{money(shift.sales)}</span></div>
-            </div>
-          )}
-          <Field label={shiftModal === 'open' ? t('အစ လက်ကျန်ငွေ') : t('ပိတ်ချိန် လက်ကျန်ငွေ')}>
-            <input type="number" value={cash} onChange={e => setCash(e.target.value)} placeholder="0" />
-          </Field>
-          {shiftModal === 'close' && (
-            <Field label={t('မှတ်ချက်')}><input value={note} onChange={e => setNote(e.target.value)} /></Field>
-          )}
-        </Modal>
-      )}
     </div>
   );
 }

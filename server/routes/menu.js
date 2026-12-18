@@ -7,6 +7,16 @@ import { logAudit } from '../services/audit-trail.js';
 
 export const menuRouter = Router();
 
+menuRouter.get('/api/categories', (req, res) => {
+  const rows = db.prepare(`
+    SELECT c.id, c.name, c.sort,
+      (SELECT COUNT(*) FROM menu_items i WHERE i.category_id = c.id) AS dish_count,
+      (SELECT COUNT(*) FROM menu_items i WHERE i.category_id = c.id AND i.available = 1) AS active_count
+    FROM categories c ORDER BY c.sort, c.id
+  `).all();
+  res.json(rows);
+});
+
 menuRouter.post('/api/categories', (req, res) => {
   const { name, sort } = req.body || {};
   if (!name) return res.status(400).json({ error: 'အမည် ထည့်ပါ' });

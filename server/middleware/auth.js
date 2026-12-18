@@ -40,7 +40,7 @@ export function getStaffByToken(token) {
 
 export const WAITER_DENY = [
   ['*', /^\/(shifts|reports|settings|backup|staff|credits|credit-payments|expenses|expense-categories)(\/|$)/],
-  ['*', /^\/(suppliers|purchase-orders|goods-receipts|supplier-ledger|analytics|audit-logs|stock-counts)(\/|$)/],
+  ['*', /^\/(suppliers|purchase-orders|goods-receipts|supplier-ledger|analytics|audit-logs|stock-counts|stock-moves|categories)(\/|$)/],
   ['POST|PATCH|PUT|DELETE', /^\/payment-methods(\/|$)/],
   ['POST', /^\/orders\/\d+\/(pay|void)$/],
   ['PATCH', /^\/customers(\/|$)/],

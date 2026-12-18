@@ -151,7 +151,7 @@ function expiringSoon(days = 30, limit = 30) {
       AND date(gi.expiry_date) <= date('now', 'localtime', ?)
     ORDER BY gi.expiry_date, i.name
     LIMIT ?
-  `).all(`+${Math.max(1, Math.min(365, Number(days) || 30))} day`, Math.min(100, Number(limit) || 30));
+  `).all(`+${Math.max(1, Math.min(365, Number(days) || 30))} day`, Math.min(200, Number(limit) || 30));
 }
 
 /* ---------- period comparison: current window vs the one just before it ----------
@@ -450,6 +450,16 @@ function costsSummary(from, to) {
     expenses: { total: expenses, pct_of_revenue: revenue > 0 ? Math.round((expenses / revenue) * 1000) / 10 : null, by_category: expRows.map((r) => ({ category: r.category, total: int(r.total), n: Number(r.n) || 0 })) }
   };
 }
+
+analyticsRouter.get('/api/analytics/expiring', (req, res) => {
+  try {
+    const days = Math.max(1, Math.min(365, Number(req.query.days) || 30));
+    const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 100));
+    res.json({ days, rows: expiringSoon(days, limit) });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
 
 analyticsRouter.get('/api/analytics/costs', (req, res) => {
   try {

@@ -1,14 +1,7 @@
 import React, { useEffect } from 'react';
 import { Icon } from './ui.jsx';
 import { useI18n } from '../i18n.jsx';
-
-// grouped so the sheet reads as an app menu rather than a flat list
-const GROUPS = [
-  { key: 'work', title: 'အလုပ်ခွင်', items: ['tables', 'dashboard', 'kitchen', 'catalog'] },
-  { key: 'manage', title: 'စီမံခန့်ခွဲမှု', items: ['menu', 'inventory', 'purchasing', 'suppliers', 'members'] },
-  { key: 'books', title: 'စာရင်းများ', items: ['sales', 'reports', 'analytics', 'compare', 'costs', 'performance', 'expenses', 'audit'] },
-  { key: 'system', title: 'ဆက်တင်', items: ['settings', 'settings-tables', 'settings-staff', 'settings-printer', 'product-settings', 'expensecats', 'payments'] }
-];
+import { groupItems, isActive } from '../nav.js';
 
 export function MenuSheet({ items, view, inSettings, badge, onPick, onClose }) {
   const { t } = useI18n();
@@ -19,10 +12,7 @@ export function MenuSheet({ items, view, inSettings, badge, onPick, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const byKey = new Map(items.map(n => [n.key, n]));
-  const groups = GROUPS
-    .map(g => ({ ...g, list: g.items.map(k => byKey.get(k)).filter(Boolean) }))
-    .filter(g => g.list.length);
+  const groups = groupItems(items, { expandSystem: true });
 
   return (
     <div className="overlay ms-layer"
@@ -40,9 +30,9 @@ export function MenuSheet({ items, view, inSettings, badge, onPick, onClose }) {
             <section className="ms-group" key={g.key}>
               <div className="ms-title">{t(g.title)}</div>
               <div className="ms-grid">
-                {g.list.map(n => {
+                {g.items.map(n => {
                   const count = badge(n.key);
-                  const active = view === n.key || (n.key === 'tables' && view === 'order') || (n.key === 'settings' && inSettings);
+                  const active = isActive(view, n.key, inSettings);
                   return (
                     <button key={n.key} data-ms={n.key} className={`ms-tile ${active ? 'active' : ''}`} onClick={() => onPick(n.key)}>
                       <span className={`ms-ico t-${n.tone}`}><Icon name={n.icon} size={19} /></span>

@@ -71,6 +71,58 @@ inventoryRouter.get('/api/inventory', (req, res) => {
   });
 });
 
+/* Server-side paged ledger for the Stock Movements page: joins item name/unit, the
+   staff who posted it and the booking reference (order / GRN), with search, type and
+   date filters — mirrors the /api/audit-logs envelope. */
+const MOVE_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const moveDay = (raw, fallback) => { const s = String(raw || '').slice(0, 10); return MOVE_DATE_RE.test(s) ? s : fallback; };
+const clampInt = (raw, min, max, fallback) => { const n = Math.round(Number(raw)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
+
+inventoryRouter.get('/api/stock-moves', (req, res) => {
+  const to = moveDay(req.query.to, ymdLocal());
+  const from = moveDay(req.query.from, ymdLocal(new Date(Date.now() - 29 * 86400000)));
+  const type = String(req.query.type || '').trim();
+  if (type && !MOVE_TYPES.includes(type)) return res.status(400).json({ error: 'မမှန်သော လှုပ်ရှားမှု အမျိုးအစား' });
+  const q = String(req.query.q || '').trim().slice(0, 60);
+  const limit = clampInt(req.query.limit, 1, 200, 25);
+  const offset = clampInt(req.query.offset, 0, 1000000, 0);
+
+  const joins = `
+    LEFT JOIN inventory_items i ON i.id = m.item_id
+    LEFT JOIN staff s ON s.id = m.staff_id
+    LEFT JOIN orders o ON m.ref_type = 'order' AND o.id = m.ref_id
+    LEFT JOIN goods_receipts g ON m.ref_type = 'grn' AND g.id = m.ref_id
+  `;
+  const where = ['m.deleted_at IS NULL', 'date(m.created_at) BETWEEN ? AND ?'];
+  const args = [from, to];
+  if (type) { where.push('m.type = ?'); args.push(type); }
+  if (q) {
+    where.push(`(i.name LIKE ? OR m.note LIKE ? OR m.reason LIKE ? OR s.name LIKE ? OR o.order_no LIKE ? OR g.grn_no LIKE ?)`);
+    args.push(...Array(6).fill(`%${q}%`));
+  }
+  const whereSql = where.join(' AND ');
+
+  const rows = db.prepare(`
+    SELECT m.id, m.item_id, m.type, m.qty, m.note, m.reason, m.created_at,
+           m.balance_after, m.unit_cost, m.ref_type, m.ref_id,
+           COALESCE(i.name, '—') AS item_name, COALESCE(i.unit, '') AS unit,
+           s.name AS staff_name, o.order_no AS order_no, g.grn_no AS grn_no
+    FROM stock_moves m ${joins}
+    WHERE ${whereSql}
+    ORDER BY m.id DESC LIMIT ? OFFSET ?
+  `).all(...args, limit, offset);
+
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM stock_moves m ${joins} WHERE ${whereSql}`).get(...args).n;
+
+  const types = db.prepare(`
+    SELECT m.type, COUNT(*) AS n FROM stock_moves m
+    WHERE m.deleted_at IS NULL AND date(m.created_at) BETWEEN ? AND ?
+    GROUP BY m.type ORDER BY n DESC
+  `).all(from, to);
+
+  res.json({ from, to, rows, total: Number(total) || 0, types, limit, offset });
+});
+
 inventoryRouter.post('/api/inventory', (req, res) => {
   const { name, unit, reorder_level, cost } = req.body || {};
   if (!name) return res.status(400).json({ error: 'အမည် ထည့်ပါ' });

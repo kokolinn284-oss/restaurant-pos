@@ -28,7 +28,7 @@ for (const role of (process.env.OV_ROLES || 'owner,cashier,waiter').split(',')) 
   await page.waitForSelector('.bottom-nav', { timeout: 12000 });
 
   // the sheet is the single source of truth for what this role can open
-  await page.locator('.bottom-nav .bn-item[data-bn="menu"][aria-haspopup="dialog"]').tap();
+  await page.locator('.bottom-nav .bn-item[data-bn="more"][aria-haspopup="dialog"]').tap();
   await page.waitForTimeout(500);
   const keys = await page.evaluate(() => [...document.querySelectorAll('.ms-tile[data-ms]')].map(b => b.dataset.ms));
   // an empty list means the sheet moved: never let the sweep pass by checking nothing
@@ -45,7 +45,7 @@ for (const role of (process.env.OV_ROLES || 'owner,cashier,waiter').split(',')) 
     await page.setViewportSize({ width: w, height: h });
     for (const key of keys) {
       errs.length = 0;
-      await page.locator('.bottom-nav .bn-item[data-bn="menu"][aria-haspopup="dialog"]').tap({ timeout: 4000 }).catch(() => { });
+      await page.locator('.bottom-nav .bn-item[data-bn="more"][aria-haspopup="dialog"]').tap({ timeout: 4000 }).catch(() => { });
       await page.waitForTimeout(350);
       const opened = await page.locator(`.ms-tile[data-ms="${key}"]`).tap({ timeout: 4000 }).then(() => true).catch(() => false);
       await page.waitForTimeout(900);

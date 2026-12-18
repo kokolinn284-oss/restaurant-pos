@@ -6,14 +6,13 @@ import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx
 import CardActionMenu from '../components/CardMenu.jsx';
 import StockCountModal from '../components/StockCountModal.jsx';
 import { downloadCsv } from '../csv.js';
-import { shopDateTime } from '../time.js';
 
 const fmtQty = (value) => String(Math.round((Number(value) || 0) * 1000) / 1000);
 
 
 export default function Inventory({ reload, showToast, go }) {
   const { t } = useI18n();
-  const [inv, setInv] = useState({ items: [], moves: [] });
+  const [inv, setInv] = useState({ items: [] });
   const [moveItem, setMoveItem] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
   const [editItem, setEditItem] = useState(null);
@@ -29,7 +28,6 @@ export default function Inventory({ reload, showToast, go }) {
   });
   const [move, setMove] = useState({ type: 'in', qty: '', note: '', reason: '' });
   const [countOpen, setCountOpen] = useState(false);
-  const [suggestions, setSuggestions] = useState({ rows: [], totalCost: 0 });
   const [suppliers, setSuppliers] = useState([]);
 
   // Toolbar & Data Management States
@@ -49,9 +47,6 @@ export default function Inventory({ reload, showToast, go }) {
   const load = async () => {
     try {
       setInv(await api('/inventory'));
-    } catch {}
-    try {
-      setSuggestions(await api('/inventory/suggestions'));
     } catch {}
     try {
       setSuppliers((await api('/suppliers')).suppliers || []);
@@ -611,106 +606,6 @@ export default function Inventory({ reload, showToast, go }) {
           />
         </>
       )}
-
-      {/* Reorder suggestions (Phase B): pace of real usage vs the shelf */}
-      {(suggestions.rows || []).length > 0 && (
-        <section className="panel mt-12">
-          <div className="panel-head">
-            <h3>
-              <Icon name="cart" size={16} /> <span className="lbl">{t('မှာယူရန် အကြံပြုချက်')}</span>
-              <span className="muted small">
-                {' '}· {t('လာမည့်')} {suggestions.coverDays} {t('ရက် အတွက်')} · {money(suggestions.totalCost || 0)}
-              </span>
-            </h3>
-            <div className="row gap">
-              <button type="button" className="btn ghost" onClick={load}>
-                <Icon name="arrow" size={14} /> {t('ပြန် တွက်ချက်')}
-              </button>
-              <button type="button" className="btn" onClick={() => go('purchasing')}>
-                <Icon name="cart" size={14} /> {t('မှာယူမည်')}
-              </button>
-            </div>
-          </div>
-          <div className="list">
-            {(suggestions.rows || []).slice(0, 6).map((r) => (
-              <div className="list-row static" key={r.item_id}>
-                <div className="grow">
-                  <strong>{r.name}</strong>
-                  <small className="muted">
-                    {' '}{t('လက်ကျန်')} {fmtQty(r.qty)} {r.unit}
-                    {' '}· {t('တစ်ရက် သုံး')} {fmtQty(r.avg_daily)} {r.unit}
-                    {r.qty <= r.reorder_level && ` · ${t('သတိပေးအဆင့် ရောက်နေသည်')}`}
-                    {r.supplier_name ? ` · ${t('ကုန်သည်')} ${r.supplier_name}` : ''}
-                  </small>
-                </div>
-                <span className="amount">
-                  +{fmtQty(r.suggest_qty)} {r.unit}
-                  <small className="muted"> · {money(r.est_cost)}</small>
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Recent Movements Section */}
-      <section className="panel mt-12">
-        <div className="panel-head">
-          <h3>
-            <Icon name="box" size={16} /> <span className="lbl">{t('မကြာမီ လှုပ်ရှားမှုများ')}</span>
-          </h3>
-        </div>
-        {inv.moves.length === 0 ? (
-          <div className="empty">{t('မရှိသေးပါ')}</div>
-        ) : (
-          <div className="list">
-            {inv.moves.slice(0, 15).map((m) => {
-              const item = (inv.items || []).find((i) => i.id === m.item_id);
-              /* sign comes from the stored (signed) delta, never from the type */
-              const signed = Number(m.qty) || 0;
-              const label =
-                m.type === 'in'
-                  ? t('ဝင်')
-                  : m.type === 'purchase'
-                  ? t('အဝယ်မှ ဝင်')
-                  : m.type === 'out'
-                  ? t('ထွက်')
-                  : m.type === 'sale'
-                  ? t('အရောင်း အတွက် နုတ်')
-                  : m.type === 'sale_cancel'
-                  ? t('ပြန်သွင်း')
-                  : m.type === 'waste'
-                  ? t('ပျက်စီး / အလေအလွင့်')
-                  : m.type === 'transfer'
-                  ? t('လွှဲပြောင်း')
-                  : t('ညှိ');
-              return (
-                <div className="list-row static" key={m.id}>
-                  <div className="grow">
-                    <strong>
-                      {(m.item_name || item?.name) || '—'}{' '}
-                      <span
-                        className={`badge ${signed < 0 ? 'bad' : 'ok'}`}
-                      >
-                        {label}
-                      </span>
-                    </strong>
-                    <small className="muted">
-                      {shopDateTime(m.created_at)}
-                      {m.reason && `· ${m.reason === 'stock_count' ? t('စာရင်းချိန်ညှိ') : m.reason}`}
-                      {m.note && `· ${m.note}`}
-                    </small>
-                  </div>
-                  <span className="amount">
-                    {signed < 0 ? '-' : '+'}
-                    {fmtQty(Math.abs(signed))}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
 
       {/* Add / Edit Inventory Modal */}
       {addOpen && (

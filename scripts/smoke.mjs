@@ -243,6 +243,39 @@ try {
   assert((await req('/api/kitchen', { token: waiter })).status === 200, 'waiter should read kitchen');
   assert((await req('/api/orders', { method: 'POST', token: waiter, body: { type: 'takeaway' } })).status === 200, 'waiter should create orders');
 
+  // ---- extracted-page endpoints: stock movement ledger, expiring watch, category list ----
+  assert((await req('/api/stock-moves', { token: waiter })).status === 403, 'waiter must not read the stock movement ledger');
+  const ledgerOwner = await req('/api/stock-moves?limit=200', { token: owner });
+  assert(ledgerOwner.status === 200 && Array.isArray(ledgerOwner.data.rows) && ledgerOwner.data.total >= ledgerOwner.data.rows.length, 'stock movement ledger failed');
+  assert(ledgerOwner.data.rows.length > 0 && ledgerOwner.data.rows.every(r => r.item_name && r.item_name !== '—'), 'movement rows must carry an item name');
+  assert(Array.isArray(ledgerOwner.data.types) && ledgerOwner.data.types.some(t => t.type === 'sale'), 'movement type facet missing');
+  const ledgerSale = await req('/api/stock-moves?type=sale&limit=5', { token: cashier });
+  assert(ledgerSale.status === 200 && ledgerSale.data.rows.length > 0 && ledgerSale.data.rows.every(r => r.type === 'sale'), 'stock movement type filter must hold');
+  const ledgerAll = await req('/api/stock-moves?from=2000-01-01&to=2100-01-01&limit=1', { token: owner });
+  const ledgerDb = new DatabaseSync(dbPath, { readOnly: true });
+  const moveCount = ledgerDb.prepare('SELECT COUNT(*) AS n FROM stock_moves WHERE deleted_at IS NULL').get().n;
+  ledgerDb.close();
+  assert(ledgerAll.data.total === Number(moveCount), `stock movement total wrong: ${ledgerAll.data.total} vs ${moveCount}`);
+  const ledgerPage2 = await req('/api/stock-moves?from=2000-01-01&to=2100-01-01&limit=1&offset=1', { token: owner });
+  assert(ledgerPage2.data.rows[0]?.id !== ledgerAll.data.rows[0]?.id, 'stock movement offset paging must advance');
+  assert((await req('/api/stock-moves?type=teleport', { token: owner })).status === 400, 'unknown movement type filter must be rejected');
+
+  const expEndpoint = await req('/api/analytics/expiring?days=30', { token: owner });
+  assert(expEndpoint.status === 200 && Array.isArray(expEndpoint.data.rows), 'expiring items endpoint failed');
+  assert((await req('/api/analytics/expiring', { token: waiter })).status === 403, 'waiter must not read expiring items');
+
+  const catsList = await req('/api/categories', { token: owner });
+  assert(catsList.status === 200 && Array.isArray(catsList.data) && catsList.data.length > 0, 'category list failed');
+  assert(typeof catsList.data[0].dish_count === 'number', 'category list must include dish_count');
+  assert((await req('/api/categories', { token: cashier })).status === 200, 'cashier should read categories');
+  assert((await req('/api/categories', { token: waiter })).status === 403, 'waiter must not list categories');
+
+  // the cash drawer formula the Shifts page prints must match the server ledger
+  const shiftForFormula = (await req('/api/shifts/current', { token: cashier })).data;
+  assert(shiftForFormula && shiftForFormula.expectedCash ===
+    shiftForFormula.shift.opening_cash + shiftForFormula.cash + shiftForFormula.creditCash - shiftForFormula.expenseCash,
+    'expected cash must equal opening + cash + creditCash - expenseCash');
+
   assert((await req('/api/staff', { token: cashier })).status === 403, 'cashier must not list staff');
   assert((await req('/api/backup', { token: cashier })).status === 403, 'cashier must not download backup');
   const shiftOpen = await req('/api/shifts/current', { token: cashier });
@@ -402,6 +435,9 @@ try {
 
   const suggestions = await req('/api/inventory/suggestions', { token: owner });
   assert(suggestions.status === 200 && Array.isArray(suggestions.data.rows) && suggestions.data.coverDays === 7, 'reorder suggestions failed');
+
+  const ledgerStaff = await req('/api/stock-moves?from=2000-01-01&to=2100-01-01&limit=200', { token: owner });
+  assert(ledgerStaff.status === 200 && ledgerStaff.data.rows.some(r => r.staff_name), 'movement rows must carry the staff who posted them');
 
   assert((await req('/api/inventory/bulk-delete', { method: 'POST', token: owner, body: { ids: [newInv.data.id] } })).status === 200, 'bulk delete failed');
 

@@ -27,69 +27,23 @@ const Performance = lazy(() => import('./screens/Performance.jsx'));
 const Settings = lazy(() => import('./screens/Settings.jsx'));
 const ProductSettings = lazy(() => import('./screens/ProductSettings.jsx'));
 const CustomerCatalog = lazy(() => import('./screens/CustomerCatalog.jsx'));
+const StockMovements = lazy(() => import('./screens/StockMovements.jsx'));
+const ReorderSuggestions = lazy(() => import('./screens/ReorderSuggestions.jsx'));
+const ExpiringItems = lazy(() => import('./screens/ExpiringItems.jsx'));
+const Shifts = lazy(() => import('./screens/Shifts.jsx'));
+const Credits = lazy(() => import('./screens/Credits.jsx'));
+const Promotions = lazy(() => import('./screens/Promotions.jsx'));
+const MenuCategories = lazy(() => import('./screens/MenuCategories.jsx'));
 import CalculatorModal from './components/CalculatorModal.jsx';
 import { Icon, ThemeToggle, LangToggle, Modal, Field, Empty, ConfirmDialog } from './components/ui.jsx';
 import { MenuSheet } from './components/MenuSheet.jsx';
 import {
+  NAV, SETTINGS_LINKS, MOBILE_NAV, ROLE_KEY, ROLE_NAV,
+  navFor, groupsFor, findNav, isActive, isSettingsKey, dedupeFirst
+} from './nav.js';
+import {
   getDrafts, subscribeDrafts, pendingCount, syncDrafts, cacheBootstrap, getCachedBootstrap, removeDraft
 } from './offline.js';
-
-// grouped so the rail reads as a data-pos-lite menu rather than one long list
-const NAV_GROUPS = [
-  { key: 'work', title: 'အလုပ်ခွင်', items: ['tables', 'dashboard', 'kitchen', 'catalog'] },
-  { key: 'manage', title: 'စီမံခန့်ခွဲမှု', items: ['menu', 'inventory', 'purchasing', 'suppliers', 'members'] },
-  { key: 'books', title: 'စာရင်းများ', items: ['sales', 'compare', 'costs', 'performance', 'reports', 'analytics', 'expenses', 'audit'] },
-  { key: 'system', title: 'ဆက်တင်', items: ['settings'] }
-];
-
-const NAV = [
-  // business workspace
-  { key: 'tables', label: 'စားပွဲ & အရောင်း', short: 'စားပွဲ', icon: 'table', tone: 'sky' },
-  { key: 'dashboard', label: 'ဒက်ရှ်ဘုတ်', short: 'ဒက်ရှ်', icon: 'home', tone: 'indigo' },
-  { key: 'catalog', label: 'အွန်လိုင်း ကတ်တလောက်', short: 'ကတ်တလောက်', icon: 'menu', tone: 'emerald' },
-  { key: 'kitchen', label: 'မီးဖိုချောင်', short: 'မီးဖို', icon: 'fire', tone: 'orange' },
-  // management
-  { key: 'menu', label: 'မီနူးစာရင်း', short: 'စာရင်း', icon: 'tag', tone: 'emerald' },
-  { key: 'inventory', label: 'ဂိုဒေါင်း', short: 'ဂိုဒေါင်း', icon: 'box', tone: 'amber' },
-  { key: 'purchasing', label: 'အဝယ်', short: 'အဝယ်', icon: 'cart', tone: 'emerald' },
-  { key: 'suppliers', label: 'ကုန်သည်', short: 'ကုန်သည်', icon: 'users', tone: 'cyan' },
-  { key: 'members', label: 'အဖွဲ့ဝင်', short: 'အဖွဲ့ဝင်', icon: 'users', tone: 'cyan' },
-  // reports & bookkeeping
-  { key: 'sales', label: 'နေ့စဉ် အရောင်းစာရင်း', short: 'အရောင်း', icon: 'receipt', tone: 'cyan' },
-  { key: 'compare', label: 'နှိုင်းယှဉ်စာရင်း', short: 'နှိုင်းယှဉ်', icon: 'chart', tone: 'sky' },
-  { key: 'costs', label: 'ကုန်ကျစရိတ် & စတော့', short: 'ကုန်ကျ', icon: 'cash', tone: 'amber' },
-  { key: 'performance', label: 'စွမ်းဆောင်ရည်', short: 'စွမ်း', icon: 'users', tone: 'cyan' },
-  { key: 'reports', label: 'အစီရင်ခံစာ', short: 'စာရင်း', icon: 'chart', tone: 'violet' },
-  { key: 'analytics', label: 'ခွဲခြမ်းစိတ်ဖြာ', short: 'ခွဲခြမ်း', icon: 'chart', tone: 'violet' },
-  { key: 'expenses', label: 'အသုံးစရိတ်', short: 'အသုံးစရိတ်', icon: 'cash', tone: 'rose' },
-  { key: 'audit', label: 'မှတ်တမ်း (Audit Log)', short: 'မှတ်တမ်း (Audit Log)', icon: 'shield', tone: 'rose' },
-  // settings
-  { key: 'settings', label: 'ဆက်တင်', short: 'ဆက်တင်', icon: 'gear', tone: 'slate' }
-];
-
-const SETTINGS_LINKS = [
-  { key: 'settings', label: 'ဆိုင် အချက်အလက်', short: 'ဆိုင်', icon: 'gear', tone: 'slate' },
-  { key: 'settings-tables', label: 'စားပွဲများ', short: 'စားပွဲ', icon: 'table', tone: 'sky' },
-  { key: 'settings-staff', label: 'ဝန်ထမ်း', short: 'ဝန်ထမ်း', icon: 'users', tone: 'cyan' },
-  { key: 'settings-printer', label: 'ပရင့်တာ', short: 'ပရင့်တာ', icon: 'print', tone: 'indigo' },
-  { key: 'product-settings', label: 'ကုန်ပစ္စည်း သတ်မှတ်ချက်', short: 'ပစ္စည်း သတ်မှတ်', icon: 'box', tone: 'amber' },
-  { key: 'expensecats', label: 'အသုံးစရိတ် အမျိုးအစား', short: 'အမျိုးအစား', icon: 'tag', tone: 'amber' },
-  { key: 'payments', label: 'ငွေပေးချေမှု အမျိုးအစား', short: 'ငွေချေနည်း', icon: 'receipt2', tone: 'emerald' }
-];
-
-// mobile bar = the few things a shop touches every day; everything else
-// (reports, inventory, purchasing…) stays inside the menu sheet
-const MOBILE_NAV = {
-  owner: ['tables', 'kitchen', 'sales', 'expenses'],
-  cashier: ['tables', 'kitchen', 'sales', 'menu'],
-  waiter: ['tables', 'kitchen']
-};
-const ROLE_KEY = { owner: 'ပိုင်ရှင်', cashier: 'ကောင်တာ', waiter: 'စားပွဲထိုး' };
-const ROLE_NAV = {
-  owner: [...new Set([...NAV.map(n => n.key), ...SETTINGS_LINKS.map(n => n.key)])],
-  cashier: NAV.map(n => n.key).filter(k => k !== 'settings' && k !== 'audit'),
-  waiter: ['tables', 'kitchen']
-};
 
 export default function App() {
   const { t, isEn } = useI18n();
@@ -199,16 +153,10 @@ export default function App() {
       if (r.top < box.top) nav.scrollTop -= box.top - r.top + pad;
       else if (r.bottom > box.bottom) nav.scrollTop += r.bottom - box.bottom + pad;
     };
-    if (sideCollapsed) {
-      // the icon rail always starts at the top: every group fits without scrolling
-      nav.scrollTop = 0;
-    } else {
-      // an open settings group should show its whole sub-menu, not just the first link
-      const openGroup = settingsOpen ? nav.querySelector('.nav-group-last') : null;
-      const active = nav.querySelector('.nav-btn.active, .nav-sub-btn.active');
-      if (openGroup) reveal(openGroup);
-      else reveal(active);
-    }
+    const openGroup = !sideCollapsed && settingsOpen ? nav.querySelector('.nav-group-last') : null;
+    const active = nav.querySelector('.nav-btn.active, .nav-sub-btn.active');
+    if (openGroup) reveal(openGroup);
+    else reveal(active);
     const sync = () => setNavEdges(prev => {
       const above = nav.scrollTop > 4;
       const more = nav.scrollHeight - nav.clientHeight - nav.scrollTop > 6;
@@ -379,6 +327,7 @@ export default function App() {
   const goto = (key) => {
     setView(key);
     if (key !== 'order') setOrderId(null);
+    if (!isSettingsKey(key)) setSettingsOpen(false);
     setNavOpen(false);
     setMenuOpen(false);
     setUserOpen(false);
@@ -390,13 +339,11 @@ export default function App() {
   });
 
   const settings = data?.settings || {};
-  const navItems = NAV.filter(n => (ROLE_NAV[staff.role] || ROLE_NAV.cashier).includes(n.key));
-  const navGroups = NAV_GROUPS
-    .map(g => ({ ...g, items: g.items.map(k => navItems.find(n => n.key === k)).filter(Boolean) }))
-    .filter(g => g.items.length);
+  const navItems = navFor(staff.role);
+  const navGroups = groupsFor(staff.role);
   const shopName = isEn ? (settings.shop_name_en || 'Si Daw Gyi Restaurant') : (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်');
   const shopSub = isEn ? (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်') : (settings.shop_name_en || 'Si Daw Gyi Restaurant');
-  const pageNav = view === 'order' ? NAV[0] : ([...NAV, ...SETTINGS_LINKS].find(n => n.key === view) || NAV[0]);
+  const pageNav = view === 'order' ? NAV[0] : (findNav(view) || NAV[0]);
   const inSettings = SETTINGS_LINKS.some(s => s.key === view);
   const roleLabel = t(ROLE_KEY[staff.role] || 'ကောင်တာ');
   const badge = (key) => {
@@ -443,7 +390,14 @@ export default function App() {
       case 'suppliers': return <Suppliers staff={staff} showToast={showToast} go={goto} />;
       case 'analytics': return <Analytics showToast={showToast} go={goto} />;
       case 'audit': return <AuditLog staff={staff} showToast={showToast} go={goto} />;
-      case 'members': return <Members data={data} staff={staff} reload={reload} showToast={showToast} />;
+      case 'members': return <Members data={data} staff={staff} reload={reload} showToast={showToast} go={goto} />;
+      case 'credits': return <Credits data={data} staff={staff} reload={reload} showToast={showToast} go={goto} />;
+      case 'promotions': return <Promotions reload={reload} showToast={showToast} />;
+      case 'menu-categories': return <MenuCategories showToast={showToast} go={goto} reload={reload} />;
+      case 'stock-moves': return <StockMovements showToast={showToast} />;
+      case 'reorder': return <ReorderSuggestions showToast={showToast} go={goto} />;
+      case 'expiring': return <ExpiringItems showToast={showToast} />;
+      case 'shifts': return <Shifts showToast={showToast} />;
       case 'expenses': return <Expenses staff={staff} reload={reload} showToast={showToast} />;
       case 'product-settings': return <ProductSettings showToast={showToast} />;
       case 'expensecats': return <ExpenseCategories staff={staff} showToast={showToast} />;
@@ -495,7 +449,7 @@ export default function App() {
               {g.items.map(n => (
                 <React.Fragment key={n.key}>
                   <button data-nav={n.key}
-                    className={`nav-btn ${view === n.key || (n.key === 'tables' && view === 'order') || (n.key === 'settings' && inSettings) ? 'active' : ''}`}
+                    className={`nav-btn ${isActive(view, n.key, inSettings) ? 'active' : ''}`}
                     onClick={() => {
                       if (n.key === 'settings') {
                         if (view === 'settings' || inSettings) { setSettingsOpen(v => !v); return; }
@@ -667,14 +621,14 @@ export default function App() {
           .map(k => navItems.find(x => x.key === k))
           .filter(Boolean).map(n => (
           <button key={n.key} data-bn={n.key}
-            className={`bn-item t-${n.tone} ${view === n.key || (n.key === 'tables' && view === 'order') ? 'active' : ''}`}
+            className={`bn-item t-${n.tone} ${isActive(view, n.key) ? 'active' : ''}`}
             onClick={() => goto(n.key)} aria-label={t(n.label)} aria-current={view === n.key ? 'page' : undefined}>
             <span className="bi"><Icon name={n.icon} size={20} /></span>
             <span className="bl">{t(n.short)}</span>
             {badge(n.key) > 0 && <span className="nav-count">{badge(n.key)}</span>}
           </button>
         ))}
-        <button data-bn="menu" className={`bn-item t-slate ${menuOpen || inSettings || !navItems.some(x => x.key === view && (MOBILE_NAV[staff.role] || MOBILE_NAV.cashier).includes(view)) ? 'active' : ''}`}
+        <button data-bn="more" className={`bn-item t-slate ${menuOpen || inSettings || !navItems.some(x => x.key === view && (MOBILE_NAV[staff.role] || MOBILE_NAV.cashier).includes(view)) ? 'active' : ''}`}
           onClick={() => setMenuOpen(true)} aria-label={t('Menu')} aria-haspopup="dialog" aria-expanded={menuOpen}>
           <span className="bi"><Icon name="menu" size={20} /></span>
           <span className="bl">{t('Menu')}</span>
@@ -683,7 +637,7 @@ export default function App() {
 
       {menuOpen && (
         <MenuSheet
-          items={[...NAV, ...SETTINGS_LINKS].filter(n => (ROLE_NAV[staff.role] || ROLE_NAV.cashier).includes(n.key))}
+          items={dedupeFirst([...NAV, ...SETTINGS_LINKS]).filter(n => (ROLE_NAV[staff.role] || ROLE_NAV.cashier).includes(n.key))}
           view={view}
           inSettings={inSettings}
           badge={badge}

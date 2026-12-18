@@ -24,7 +24,6 @@ export default function Analytics({ showToast, go }) {
   const usage = data?.usage || [];
   const suppliers = data?.suppliers || [];
   const priceChanges = data?.price_changes || [];
-  const expiring = data?.expiring || [];
 
   return (
     <div className="stack">
@@ -215,47 +214,6 @@ export default function Analytics({ showToast, go }) {
           )}
         </section>
       </div>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h3><Icon name="calendar" size={16} /> {t('သက်တမ်း နီးကပ်နေသော ပစ္စည်းများ')}</h3>
-          <small className="muted">{t('နောက် ၃၀ ရက်')}</small>
-        </div>
-        {expiring.length === 0 ? (
-          <Empty text={t('သက်တမ်း သတ်မှတ်ထားသော ပစ္စည်း မရှိပါ')} />
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t('ပစ္စည်း')}</th>
-                  <th>{t('ကုန်သည်')}</th>
-                  <th>{t('GRN')}</th>
-                  <th>{t('သက်တမ်းကုန်')}</th>
-                  <th className="right">{t('အရေအတွက်')}</th>
-                  <th className="right">{t('ကျန်ရက်')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {expiring.map((e) => (
-                  <tr key={e.id}>
-                    <td><strong>{e.name}</strong></td>
-                    <td className="muted">{e.supplier_name || '—'}</td>
-                    <td className="muted">{e.grn_no}</td>
-                    <td className="muted">{e.expiry_date}</td>
-                    <td className="right">{fmtQty(e.qty)} {e.unit}</td>
-                    <td className="right">
-                      <span className={`badge ${e.days_left < 0 ? 'bad' : e.days_left <= 7 ? 'amber' : 'ok'}`}>
-                        {e.days_left < 0 ? t('လွန်ပြီး') : `${e.days_left} ${t('ရက်')}`}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
     </div>
   );
 }
