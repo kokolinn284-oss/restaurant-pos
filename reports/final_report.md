@@ -153,3 +153,63 @@ drill reproduces every row of 23 tables byte-for-byte after a restore.
 - **上线注意**：监控必须指向 `/api/health`（裸 `/health` 会被 SPA 回退成 HTML 200），超时设为 10 秒以上；
   部署前需重新生成此前旧代码产出的备份文件；反向代理需配置 `POS_TRUST_PROXY=1`、HSTS，并且
   `/api/events` 的访问日志不要记录查询串。
+
+## Production live verification / 線上實測 (2026-12-18, `https://restaurant.dataitm.com`)
+
+Ran against the deployed till with the owner PIN through the real UI. All artefacts (downloaded
+production ledger, scripts, screenshots) were written to `%TEMP%/pos-live` and deleted afterwards —
+no production data is kept in the repo.
+
+- **Deploy fingerprint** — live HTML references `assets/index-X6riO5FO.js` + `assets/index-C-Pc0QFF.css`,
+  byte-identical names to the local `npm run build` output, so the running client is this HEAD.
+- **SSE fix `aacfa73` verified live** — `X-Accel-Buffering: no` clears Hostinger's edge buffering:
+  `/api/events?token=…` returns `200 text/event-stream` and the first frame (`retry: 3000`) arrives
+  after **50 ms**; heartbeats `: ping` arrive at **25 049 ms** and **50 048 ms**, proving the stream stays
+  open instead of sitting buffered. Before the fix the same request delivered 0 bytes in 35 s.
+  The browser opens its own `/api/events` stream in all 6 UI combos below.
+- **Backup correctness on real trading data** — the Settings button downloaded `pos-backup-2026-12-18.db`,
+  **376,832 bytes**, `SQLite format 3` magic, `PRAGMA integrity_check = ok`, `journal_mode = delete`
+  (a WAL copy would have needed a `-wal` sidecar), and opening it created no sidecar. Content matches
+  the live API exactly: orders **21 = open 1 + paid 3 + void 17**, expenses **1** (2026-12-05),
+  menu items **45**, tables **15**, audit rows **6**, stock moves **19**, payments 3, order items 34.
+  The last five paid bills (#13 261202-002 7,000 / #11 261129-001 17,500 / #7 261119-001 8,500 …) match
+  the API row-for-row. Ledger reach: last paid bill `2026-12-02 04:13:41`, highest order number
+  `261217-006`, so nothing after the newest open order is missing.
+- **UI sweep — 102/102** — Desktop `1280x800` and phone `390x844` × မြန်မာ/English/中文 (light, dark,
+  light), each logging in on the PIN keypad and navigating like an owner (bottom-sheet tile on phone):
+  one backup button only with the localized label, `uploads` warning rendered, tap target ≥ 44 px
+  (138×55 phone MY, 181×46 phone EN), `scrollWidth == innerWidth` (390 vs 390, 1280 vs 1280),
+  correct `lang` attribute, Bearer header on `/api/backup`, a real `.db` download that passes
+  `integrity_check`, localized success toast, **zero console errors and zero 4xx/5xx responses**.
+- **Negative controls** — anonymous `GET /api/backup` → `401 {"error":"ပြန်လည် ဝင်ရောက်ပါ"}`; a forged
+  Bearer token → `401` on all 7 ledger routes (`/api/backup`, `/api/orders`, `/api/bootstrap`,
+  `/api/staff`, `/api/audit-logs`, `/api/expenses`, `/api/inventory`); a wrong PIN → `401` with no token;
+  `/api/staff` returns no PIN material; the edge answers `403 Forbidden` for `/.env`, `/.env.local`,
+  `/server/.env`; `/backups/pos-2026-12-18.db` and `/data/pos.db` fall through to the SPA HTML
+  (`text/html`, 1,312 bytes), so neither the daily backups nor the live ledger are web-readable.
+  `/api/health` → `{"ok":true,"db":"up",…}`.
+- **Test-side corrections found while verifying (not app bugs)** — `/api/orders` with no `status`
+  returns **open orders only** and `/api/expenses` defaults to **today**, so a naive "backup count ==
+  API count" comparison under-reports. Re-run with the correct scopes (`?status=paid|void`, explicit
+  `from`/`to`) gives an exact match; the second apparent failure was reading a stream whose only
+  traffic is the 25 s heartbeat, fixed by a 62 s watch that caught both pings.
+
+### Open items for the owner / 需要店主决定的事项
+
+1. The owner PIN on the live till is `1234`. Anyone standing at the counter can sign in as owner and
+   export the complete sales ledger with one button. Recommend rotating it (and the cashier/waiter
+   PINs) from **ဆက်တင် → ဝန်ထမ်း**, and keeping the "download backup" step to the owner's own device.
+2. The hourly in-app backup writes to `POS_BACKUP_DIR`/`<data>/backups` on the host. Without shell
+   access this cannot be listed from outside (it is correctly not web-readable). Ask the hoster for
+   the daily `.db` retention and copy it **off the VPS**, together with `uploads/`.
+3. `POS_DATA_DIR` must live outside the auto-deploy build directory — Hostinger's Web App creates a new
+   `hbuilds/versions/<id>` per push, so a data dir inside the checkout would be reset on every deploy.
+4. Monitoring must target `/api/health` with a ≥ 10 s timeout (bare `/health` is the SPA fallback and
+   answers `200` HTML even when SQLite is stuck).
+
+中文小結：線上實測已通過 — SSE 修復上線後首幀 50 ms、心跳 25 s/50 s 正常送達；備份按鈕下載到
+376,832 字節的獨立 `.db`（`integrity_check=ok`、`journal_mode=delete`），訂單 21（open 1 / paid 3 / void 17）、
+支出 1、菜單 45、桌台 15 與線上 API 完全一致；6 種「尺寸 × 語言 × 主題」組合 102/102，無横向溢出、
+無 console 錯誤、無 4xx/5xx；未授權與偽造令牌一律 401，`.env` 403，`/backups`、`/data` 只回 SPA HTML。
+風險提示：店主持倉 PIN 為 `1234`，建議立即更換。
+
