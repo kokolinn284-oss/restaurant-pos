@@ -150,7 +150,7 @@ export default function SettingsRoles({ data, reload, showToast }) {
   return (
     <div className="stack roles-page">
       <div className="page-head">
-        <div>
+        <div className="roles-head-copy">
           <h2>{t('ရာထူး ခွင့်ပြုချက်များ')}</h2>
           <p className="muted small">
             {t('ပုံမှန်အားဖြင့် အစီရင်ခံစာ၊ ခွဲခြမ်းစိတ်ဖြာမှု၊ မှတ်တမ်းနှင့် ဆက်တင်တို့ကို ဆိုင်ရှင်သာ ကြည့်နိုင်ပါသည်။ စိတ်ချရသော ဝန်ထမ်းအတွက် အောက်တွင် အဖွင့်အပိတ် သတ်မှတ်နိုင်ပါသည်။')}

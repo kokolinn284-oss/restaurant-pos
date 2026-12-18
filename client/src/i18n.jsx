@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 const EN = {
   // --- Compare screen (နှိုင်းယှဉ်စာရင်း) ---
@@ -3854,7 +3854,14 @@ const MY = {
 const Ctx = createContext(null);
 
 export function I18nProvider({ children }) {
-  const [lang, setLang] = useState(() => localStorage.getItem('pos_lang') || 'my');
+  const [lang, setLangState] = useState(() => localStorage.getItem('pos_lang') || 'my');
+
+  // money() in api.js reads document.documentElement.lang during render, so the attribute has to
+  // be in place before the re-render it triggers — an effect would leave currency one pass behind.
+  const setLang = useCallback((next) => {
+    document.documentElement.lang = next;
+    setLangState(next);
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('pos_lang', lang);

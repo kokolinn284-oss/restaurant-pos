@@ -404,6 +404,126 @@ try {
     await ctx.close();
   }
 
+  // ---------- 9. live-check polish: currency, audit width, label clipping, roles head ----------
+  {
+    const probe = new DatabaseSync(path.join(dataDir, 'pos.db'));
+    const seedAudit = probe.prepare(`INSERT INTO audit_logs
+      (action, order_no, table_name, item_name, qty, amount, reason, staff_name, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'ဆိုင်ရှင်', datetime('now','localtime'))`);
+    seedAudit.run('payment_void', 'T12-20261218-0147', 'VIP အခန်း ၀၂ (ကြိုတင်မှာ)',
+      'ကြက်သားဟင်း Extra Large Family Combo Platter supersplitpartialrefundreconciliation', 3, 12345678,
+      'Payment voided supersplitpartialrefundreconciliation across counter shift audit trail');
+    seedAudit.run('discount_apply', 'T1-20261218-0031', 'Table 12', 'မြန်မာထမင်းကြော်', 1, 9500,
+      'Happy hour promotion applied');
+    probe.prepare("UPDATE categories SET name='ဝက်အမျိုးအစားကြက်သားဟင်းပွဲ' WHERE id=(SELECT MIN(id) FROM categories)").run();
+    probe.close();
+
+    const auditProbe = () => {
+      const wrap = document.querySelector('main .table-wrap');
+      const tbl = wrap.querySelector('table');
+      const cells = [...tbl.querySelector('tbody tr').children];
+      const time = cells[0].getBoundingClientRect();
+      const act = cells[1].getBoundingClientRect();
+      return {
+        overflow: tbl.scrollWidth - wrap.clientWidth,
+        canScroll: wrap.scrollWidth > wrap.clientWidth,
+        overlap: time.right > act.left,
+        rowOverflow: [...tbl.querySelectorAll('.audit-item-row')].filter(r => r.scrollWidth > r.clientWidth + 1).length
+      };
+    };
+    for (const theme of ['light', 'dark']) {
+      const { ctx, page, errs } = await newPage({ width: 1280, height: 800, theme, groups: ALL_OPEN });
+      await openDesktopKey(page, 'audit');
+      const a = await page.evaluate(auditProbe);
+      note(`${theme} audit fits 1280 with no horizontal scrollbar`, a.overflow <= 0 && a.canScroll === false, JSON.stringify(a));
+      note(`${theme} audit time/actions never overlap`, a.overlap === false, JSON.stringify(a));
+      note(`${theme} audit item qty never pushed out`, a.rowOverflow === 0, JSON.stringify(a));
+      note(`${theme} audit console clean`, errs.length === 0, errs.slice(0, 2).join(' ; '));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(300);
+      const m = await page.evaluate(auditProbe);
+      note(`${theme} audit still scrolls inside .table-wrap on phone`, m.canScroll === true, JSON.stringify(m));
+      await ctx.close();
+    }
+  }
+
+  // currency label must follow the language click in the same render, not the next one
+  {
+    const { ctx, page, errs } = await newPage({ width: 1280, height: 800, groups: ALL_OPEN });
+    await openDesktopKey(page, 'tables');
+    await page.locator('.table-card').first().click();
+    await page.waitForTimeout(900);
+    const read = () => page.evaluate(() => [...document.querySelectorAll('.item-price')].slice(0, 3).map(e => e.textContent.trim()));
+    const seen = [];
+    for (let i = 0; i < 3; i++) {
+      await page.locator('.lang-toggle-btn').first().click();
+      await page.waitForTimeout(60);
+      seen.push(await read());
+    }
+    note('currency turns Ks right after the EN click', /^[\d,]+ Ks$/.test(seen[0][0] || ''), (seen[0] || []).join('|'));
+    note('currency turns 缅币 right after the ZH click', (seen[1][0] || '').endsWith('缅币'), (seen[1] || []).join('|'));
+    note('currency turns ကျပ် right after the MY click', (seen[2][0] || '').endsWith('ကျပ်'), (seen[2] || []).join('|'));
+    note('currency cycle never repeats a label', new Set(seen.map(s => s.join('|'))).size === 3, seen.map(s => s[0]).join(' -> '));
+    note('order currency console clean', errs.length === 0, errs.slice(0, 2).join(' ; '));
+    await ctx.close();
+  }
+
+  // Burmese dish category, page-size label, roles header row + neutral off switches
+  {
+    const { ctx, page, errs } = await newPage({ width: 1280, height: 800, groups: ALL_OPEN });
+    await openDesktopKey(page, 'menu');
+    const meta = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.dish-meta-row')];
+      const cs = rows[0] ? getComputedStyle(rows[0]) : null;
+      return {
+        n: rows.length,
+        clipped: rows.filter(r => r.scrollHeight > r.clientHeight + 1).length,
+        ratio: cs ? Math.round((parseFloat(cs.lineHeight) / parseFloat(cs.fontSize)) * 100) / 100 : 0
+      };
+    });
+    note('menu category row never clips Burmese stacks', meta.n > 0 && meta.clipped === 0 && meta.ratio >= 1.6, JSON.stringify(meta));
+    for (const key of ['inventory', 'audit']) {
+      await openDesktopKey(page, key);
+      const pg = await page.evaluate(() => {
+        const sp = document.querySelector('.page-size-selector span');
+        if (!sp) return null;
+        return { ws: getComputedStyle(sp).whiteSpace, h: Math.round(sp.getBoundingClientRect().height) };
+      });
+      note(`${key} page-size label stays on one line`, !!pg && pg.ws === 'nowrap' && pg.h <= 24, JSON.stringify(pg));
+    }
+    await ctx.close();
+
+    for (const theme of ['light', 'dark']) {
+      const r = await newPage({ width: 1280, height: 800, theme, groups: ALL_OPEN });
+      await openDesktopKey(r.page, 'settings-roles');
+      const head = await r.page.evaluate(() => {
+        const chan = (c) => {
+          const cv = document.createElement('canvas').getContext('2d');
+          cv.fillStyle = c;
+          const s = cv.fillStyle;
+          if (s.startsWith('#')) return [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+          const n = (s.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+          return s.startsWith('color(srgb') ? n.map(v => Math.round(v * 255)) : n;
+        };
+        const chroma = (c) => { const k = chan(c); return k.length === 3 ? Math.max(...k) - Math.min(...k) : 999; };
+        const headB = Math.round(document.querySelector('.page-head').getBoundingClientRect().bottom);
+        const btns = [...document.querySelectorAll('.roles-head-actions .btn')].map(b => b.getBoundingClientRect());
+        const off = [...document.querySelectorAll('.perm-toggle:not(.on)')].map(el => chroma(getComputedStyle(el).backgroundColor));
+        return {
+          n: btns.length,
+          sameRow: btns.length === 3 && btns.every(b => Math.abs(b.y - btns[0].y) <= 2),
+          oneLine: btns.length === 3 && btns.every(b => Math.abs(b.bottom - headB) <= 2),
+          offN: off.length,
+          offMax: off.length ? Math.max(...off) : 999
+        };
+      });
+      note(`${theme} roles head actions stay on one row at 1280`, head.sameRow && head.oneLine, JSON.stringify(head));
+      note(`${theme} roles off switches read neutral slate`, head.offN > 0 && head.offMax <= 32, JSON.stringify(head));
+      note(`${theme} roles console clean`, r.errs.length === 0, r.errs.slice(0, 2).join(' ; '));
+      await r.ctx.close();
+    }
+  }
+
   const bad = log.filter(l => !l.ok).length;
   console.log(`\n=== ROLES VERIFY: ${bad}/${log.length} failing ===`);
   process.exitCode = bad ? 1 : 0;

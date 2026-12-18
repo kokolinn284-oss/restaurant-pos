@@ -22,6 +22,12 @@
   --kit-ctrl-r: 11px;
   --kit-card-r: 14px;
   --kit-hairline: color-mix(in srgb, var(--line) 72%, transparent);
+  --kit-off-track: color-mix(in srgb, var(--line-strong) 62%, var(--surface));
+}
+
+/* Off switches keep a neutral slate track; the theme surfaces carry a navy tint in dark. */
+:root[data-theme="dark"] {
+  --kit-off-track: color-mix(in srgb, #94a3b8 22%, var(--surface));
 }
 
 /* ---------------- 1. Full-Width, Clean, Borderless Shell ---------------- */
@@ -310,6 +316,11 @@ select {
 .perm-toggle.on.tone-emerald { background: var(--kit-add); border-color: var(--kit-add); }
 .perm-toggle.on.tone-amber { background: var(--kit-warn); border-color: var(--kit-warn); }
 .perm-toggle.on.tone-rose { background: var(--kit-danger); border-color: var(--kit-danger); }
+/* Off state stays a neutral slate track in both themes. */
+.perm-toggle:not(.on) {
+  background: var(--kit-off-track);
+  border-color: var(--line-strong);
+}
 
 .roles-mobile {
   display: none;
@@ -365,4 +376,62 @@ select {
   .roles-owner-note { width: 100%; margin-left: 0; }
   .roles-head-actions { width: 100%; }
   .roles-head-actions .btn { flex: 1 1 auto; justify-content: center; }
+}
+
+/* ---------------- 7. Live-check polish (audit width, Burmese labels, roles header) ---------------- */
+
+/* AuditLog: all 7 columns have to fit the desktop shell, so the free-text
+   columns are capped instead of expanding to their longest cell. Phones keep the scroll. */
+.audit-table .audit-bill,
+.audit-table .audit-item,
+.audit-table .audit-reason {
+  overflow-wrap: anywhere;
+}
+.audit-table .audit-bill {
+  max-width: 152px;
+}
+.audit-table .audit-item {
+  max-width: 150px;
+}
+.audit-table .audit-item-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+.audit-table .audit-item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audit-table .audit-reason {
+  max-width: 176px;
+  white-space: normal;
+}
+
+/* Burmese stacks sit below the 10.5px baseline box, so the chip row needs the height. */
+.dish-meta-row {
+  line-height: 1.7;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+/* "/ page" was breaking onto a second line next to the page-size select. */
+.page-size-selector {
+  white-space: nowrap;
+}
+.page-size-selector span {
+  white-space: nowrap;
+}
+
+@media (min-width: 1025px) {
+  .roles-head-copy {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+  .roles-head-actions {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
 }

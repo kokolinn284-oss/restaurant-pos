@@ -198,15 +198,15 @@ export default function AuditLog({ showToast }) {
           <Empty text={t('ဒီကာလအတွင်း မှတ်တမ်း မရှိပါ')} />
         ) : (
           <div className="table-wrap">
-            <table className="table" style={{ width: '100%' }}>
+            <table className="table audit-table" style={{ width: '100%' }}>
               <colgroup>
-                <col style={{ minWidth: '152px', width: '15%' }} />
-                <col style={{ minWidth: '132px', width: '15%' }} />
-                <col style={{ minWidth: '76px', width: '9%' }} />
-                <col style={{ minWidth: '110px', width: '12%' }} />
-                <col style={{ minWidth: '180px', width: '23%' }} />
-                <col style={{ minWidth: '92px', width: '10%' }} />
-                <col style={{ minWidth: '130px', width: '16%' }} />
+                <col style={{ minWidth: '148px' }} />
+                <col style={{ minWidth: '104px' }} />
+                <col style={{ minWidth: '72px' }} />
+                <col style={{ minWidth: '132px' }} />
+                <col style={{ minWidth: '132px', width: '20%' }} />
+                <col style={{ minWidth: '96px' }} />
+                <col style={{ minWidth: '120px', width: '18%' }} />
               </colgroup>
               <thead>
                 <tr>
@@ -225,18 +225,18 @@ export default function AuditLog({ showToast }) {
                     <td className="nowrap muted">{shopDateTime12(r.created_at)}</td>
                     <td><span className={`badge ${ACTION_TONE[r.action] || 'indigo'}`}>{actionLabel(r.action)}</span></td>
                     <td>{r.actor_name || '—'}</td>
-                    <td className="nowrap">
+                    <td className="audit-bill">
                       {r.order_no ? <strong>{r.order_no}</strong> : '—'}
                       {r.table_name ? <div><small className="muted">{r.table_name}</small></div> : null}
                     </td>
-                    <td title={r.item_name || ''}>
-                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, minWidth: 0 }}>
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.item_name || '—'}</span>
+                    <td className="audit-item" title={r.item_name || ''}>
+                      <div className="audit-item-row">
+                        <span className="audit-item-name">{r.item_name || '—'}</span>
                         {r.qty ? <small className="muted nowrap">× {String(Math.round(r.qty * 1000) / 1000)}</small> : null}
                       </div>
                     </td>
                     <td className="right nowrap">{r.amount ? money(r.amount) : '—'}</td>
-                    <td className="muted" style={{ maxWidth: 220, whiteSpace: 'normal' }}>{r.reason || '—'}</td>
+                    <td className="muted audit-reason">{r.reason || '—'}</td>
                   </tr>
                 ))}
               </tbody>
