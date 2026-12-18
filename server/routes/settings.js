@@ -108,7 +108,9 @@ settingsRouter.get('/api/bootstrap', (req, res) => {
       WHERE i.status = 'cooking'
       GROUP BY COALESCE(m.station, 'kitchen')
     `).all(),
-    me: req.staff
+    me: req.staff,
+    // stored timestamps are server-local wall time; the client needs this to show shop time
+    server_tz_offset_minutes: -new Date().getTimezoneOffset()
   });
 });
 

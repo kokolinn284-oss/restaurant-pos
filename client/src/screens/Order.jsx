@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api, money, PAY_METHODS_FALLBACK } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, stationLabel } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, stationLabel, ConfirmDialog } from '../components/ui.jsx';
 import Receipt from '../components/Receipt.jsx';
 import { getFoodImage } from '../foodPresets.js';
 import { printViaBluetooth } from '../ble.js';
@@ -27,6 +27,8 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
   const [moveOpen, setMoveOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
+  const [localVoidOpen, setLocalVoidOpen] = useState(false);
+  const [mergeTarget, setMergeTarget] = useState(null);
   const [voidReason, setVoidReason] = useState('');
   const [busyAction, setBusyAction] = useState(false);
   const catsRef = useRef(null);
@@ -263,10 +265,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
 
   const voidOrder = () => {
     if (isLocal) {
-      if (!window.confirm(t('ဒီ order ကို ပယ်ဖျက်မှာ သေချာပါသလား?'))) return;
-      removeDraft(orderId);
-      showToast(t('ဖျက်ပြီးပါပြီ'));
-      onBack();
+      setLocalVoidOpen(true);
       return;
     }
     if (!online) return showToast(t('ချိတ်ဆက်မှု ပြန်ရမှ ပယ်ဖျက်နိုင်မည်'));
@@ -321,12 +320,18 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     finally { setBusyAction(false); }
   };
 
-  const mergeOrder = async (into) => {
+  const mergeOrder = (into) => {
     if (busyAction || isLocal || !online) return;
-    if (!window.confirm(`${t('ဤဘီလ်ကို ရွေးထားသော ဘီလ်ထဲ ပေါင်းမှာ သေချာပါသလား?')}\n#${into.order_no} · ${money(into.total)}`)) return;
+    setMergeTarget(into);
+  };
+
+  const confirmMerge = async () => {
+    const into = mergeTarget;
+    if (!into || busyAction) return;
     setBusyAction(true);
     try {
       const r = await api(`/orders/${orderId}/merge`, { method: 'POST', body: JSON.stringify({ intoId: into.id }) });
+      setMergeTarget(null);
       setMergeOpen(false);
       await reload();
       showToast(`${t('ဘီလ် ပေါင်းပြီးပါပြီ')} · #${r.order_no}`);
@@ -435,7 +440,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
               </div>
               <span className={`pos-count ${q ? 'on' : ''}`}>
                 <strong>{items.length}</strong>
-                <span>{t('မျိုး')}</span>
+                <span>{t(items.length === 1 ? 'ပစ္စည်း တစ်မျိုး' : 'မျိုး')}</span>
               </span>
             </div>
             <div className="pos-cats" ref={catsRef} role="group" aria-label={t('အမျိုးအစား')}>
@@ -486,7 +491,6 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
                     }}
                   />
                   {i.is_alcohol ? <span className="alc-flag">18+</span> : null}
-                  {i.code ? <span className="item-code-badge">{i.code}</span> : null}
                 </div>
                 <div className="item-card-content">
                   <span className="item-name">{t(i.name)}</span>
@@ -516,7 +520,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
           <div>
             <div className="cart-title-row">
               <h3>{title}</h3>
-              <span className="cart-count-pill">{activeItems.length} {t('မျိုး')}</span>
+              <span className="cart-count-pill">{activeItems.length} {t(activeItems.length === 1 ? 'ပစ္စည်း တစ်မျိုး' : 'မျိုး')}</span>
             </div>
             <div className="order-tag">
               #{order.order_no} · {t('ထိုင်ခုံ')} {order.guests}
@@ -639,10 +643,10 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
       </aside>
 
       <button className="cart-fab mobile-only" onClick={() => setCartOpen(true)}
-        aria-label={`${t('ဟင်းလျာ')} · ${activeItems.length} ${t('မျိုး')}`}>
+        aria-label={`${t('ဟင်းလျာ')} · ${activeItems.length} ${t(activeItems.length === 1 ? 'ပစ္စည်း တစ်မျိုး' : 'မျိုး')}`}>
         <span className="fab-left">
           <span className="fab-ico"><Icon name="cart" size={18} /></span>
-          <span className="fab-label">{activeItems.length} {t('မျိုး')}</span>
+          <span className="fab-label">{activeItems.length} {t(activeItems.length === 1 ? 'ပစ္စည်း တစ်မျိုး' : 'မျိုး')}</span>
         </span>
         <span className="fab-right">
           {money(subtotal)}
@@ -678,6 +682,29 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
             <Icon name="trash" size={16} /> {editItem.status === 'cooking' || editItem.status === 'served' ? t('ဟင်းပယ်ဖျက်မည်') : t('ဖျက်မည်')}
           </button>
         </Modal>
+      )}
+
+      {localVoidOpen && (
+        <ConfirmDialog
+          title={t('ဘီလ်တစ်ခုလုံး ပယ်ဖျက်မည်')}
+          message={t('ဒီ order ကို ပယ်ဖျက်မှာ သေချာပါသလား?')}
+          detail={<><strong>#{order.order_no}</strong><span>{title} · {money(subtotal)}</span></>}
+          confirmLabel={t('ပယ်ဖျက်မည်')}
+          onConfirm={() => { removeDraft(orderId); showToast(t('ဖျက်ပြီးပါပြီ')); onBack(); }}
+          onCancel={() => setLocalVoidOpen(false)}
+        />
+      )}
+
+      {mergeTarget && (
+        <ConfirmDialog
+          title={t('ဘီလ်ပေါင်းမည်')}
+          message={t('ဤဘီလ်ကို ရွေးထားသော ဘီလ်ထဲ ပေါင်းမှာ သေချာပါသလား?')}
+          detail={<><strong>#{mergeTarget.order_no}</strong><span>{money(mergeTarget.total)}</span></>}
+          confirmLabel={t('ဘီလ်ပေါင်းမည်')}
+          tone="primary"
+          onConfirm={confirmMerge}
+          onCancel={() => setMergeTarget(null)}
+        />
       )}
 
       {voidOpen && (
@@ -741,7 +768,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
                   <strong>#{o.order_no}</strong>
                   <small className="muted">
                     {o.type === 'dine_in' ? (o.table_name || t('စားပွဲ')) : o.type === 'delivery' ? t('ပို့ဆောင်') : t('ပါဆယ်')}
-                    {' · '}{o.item_count} {t('မျိုး')}
+                    {' · '}{o.item_count} {t(o.item_count === 1 ? 'ပစ္စည်း တစ်မျိုး' : 'မျိုး')}
                   </small>
                 </div>
                 <span className="amount">{money(o.total)}</span>

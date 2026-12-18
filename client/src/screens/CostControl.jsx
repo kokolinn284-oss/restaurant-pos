@@ -82,7 +82,7 @@ export default function CostControl({ staff, showToast }) {
       </div>
 
       <div className="cmp-panel cmp-presets">
-        <Seg value={preset} onChange={setPreset} options={PRESETS.map((p) => ({ value: p.key, label: p.label }))} />
+        <Seg value={preset} onChange={setPreset} options={PRESETS.map((p) => ({ value: p.key, label: t(p.label) }))} />
         {preset === 'custom' ? (
           <div className="cmp-custom">
             <DateRangeField from={range?.from || ''} to={range?.to || ''}

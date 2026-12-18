@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { api, money, today } from '../api.js';
 import { printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, PageToolbar, DateRangeField } from '../components/ui.jsx';
+import { Icon, Modal, PageToolbar, DateRangeField, ConfirmDialog } from '../components/ui.jsx';
 import { Chip3D, QuerySheet, SheetOption } from '../components/datapos.jsx';
 import { Pagination } from '../components/DataTableToolbar.jsx';
 import Receipt from '../components/Receipt.jsx';
 import { downloadCsv } from '../csv.js';
+import { shopDate, shopTime, shopDateTime } from '../time.js';
 
-const dayKey = (o) => (o.closed_at || o.opened_at || '').slice(0, 10) || '—';
+const dayKey = (o) => shopDate(o.closed_at || o.opened_at) || '—';
 
 export default function DailySales({ data, staff, showToast }) {
   const { t } = useI18n();
@@ -25,6 +26,7 @@ export default function DailySales({ data, staff, showToast }) {
   const [history, setHistory] = useState([]);
   const [histDaily, setHistDaily] = useState([]);
   const [receipt, setReceipt] = useState(null);
+  const [voidOpen, setVoidOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const settings = data?.settings || {};
@@ -67,14 +69,15 @@ export default function DailySales({ data, staff, showToast }) {
   /* A bill already paid can still be wrong (wrong table, guest left, cashier mistyped).
      Only the owner may take it out, and taking it out also removes its money, credit
      and points — the reason is kept in the audit log. */
-  const voidPaid = async () => {
+  const voidPaid = () => {
+    if (receipt) setVoidOpen(true);
+  };
+
+  const confirmVoidPaid = async (why) => {
     if (!receipt) return;
-    if (!window.confirm(t('ငွေရှင်းပြီးသား ဘီလ်ပါ — ပယ်ဖျက်လျှင် ရောင်းငွေ၊ အကြွေးနှင့် အမှတ်မှ ပြန်ဖျက်ပါမည်'))) return;
-    const why = window.prompt(t('ပယ်ဖျက်ရသည့် အကြောင်းပြချက်'), '');
-    if (why == null) return;
-    if (!why.trim()) return showToast(t('ဘီလ်ပယ်ဖျက်ရသည့် အကြောင်းပြချက် ထည့်ပါ'));
     try {
-      await api(`/orders/${receipt.id}/void`, { method: 'POST', body: JSON.stringify({ reason: why.trim() }) });
+      await api(`/orders/${receipt.id}/void`, { method: 'POST', body: JSON.stringify({ reason: why }) });
+      setVoidOpen(false);
       setReceipt(null);
       await loadHistory();
       showToast(t('အော်ဒါ ပယ်ဖျက်ပြီးပါပြီ'));
@@ -85,7 +88,7 @@ export default function DailySales({ data, staff, showToast }) {
     downloadCsv(`orders-${from}_${to}.csv`,
       [t('Order'), t('ရက်စွဲ'), t('စားပွဲ'), t('အမျိုးအစား'), t('ပစ္စည်း'), t('စုစုပေါင်း'), t('လျော့ငွေ'), t('ကျသင့်ငွေ'), t('အခြေအနေ')],
       history.map(o => [
-        o.order_no, o.closed_at || '', o.table_name || '',
+        o.order_no, shopDateTime(o.closed_at || o.opened_at), o.table_name || '',
         o.type === 'dine_in' ? t('စားပွဲ') : o.type === 'delivery' ? t('ပို့ဆောင်') : t('ပါဆယ်'),
         o.item_count, o.subtotal, o.discount, o.total,
         o.status === 'void' ? t('ပယ်ဖျက်ပြီး') : t('ရှင်းပြီး')
@@ -220,7 +223,7 @@ export default function DailySales({ data, staff, showToast }) {
                         <small className="muted">
                           {o.table_name || (o.type === 'delivery' ? t('ပို့ဆောင်') : o.type === 'takeaway' ? t('ပါဆယ်') : t('စားပွဲ'))}
                           {o.customer_name ? ` · ${o.customer_name}` : ''}
-                          {' · '}{o.item_count} {t('မျိုး')} · {o.closed_at?.slice(11, 16)}
+                          {' · '}{o.item_count} {t('မျိုး')} · {shopTime(o.closed_at)}
                         </small>
                       </div>
                       <span className="amount">{money(o.total)}</span>
@@ -238,9 +241,20 @@ export default function DailySales({ data, staff, showToast }) {
             totalItems={history.length}
             onPageChange={setPage}
             onPageSizeChange={(n) => { setPageSize(n); setPage(1); }}
-            label={t('မှတ်တမ်း')}
           />
         </>
+      )}
+
+      {voidOpen && receipt && (
+        <ConfirmDialog
+          title={t('ငွေရှင်းပြီး ဘီလ်ပယ်ဖျက်မည်')}
+          message={t('ငွေရှင်းပြီးသား ဘီလ်ပါ — ပယ်ဖျက်လျှင် ရောင်းငွေ၊ အကြွေးနှင့် အမှတ်မှ ပြန်ဖျက်ပါမည်')}
+          detail={<><strong>#{receipt.order_no}</strong><span>{money(receipt.total)}</span></>}
+          reason={t('ပယ်ဖျက်ရသည့် အကြောင်းပြချက်')}
+          confirmLabel={t('ဘီလ်ပယ်ဖျက်')}
+          onConfirm={confirmVoidPaid}
+          onCancel={() => setVoidOpen(false)}
+        />
       )}
 
       {receipt && (

@@ -147,7 +147,7 @@ export default function Compare({ staff, showToast }) {
               sub={`${t('လျှော့ငွေ')} ${money(c.discount)}`} />
             <Kpi tone="cyan" icon="bowl" title={t('အကြမ်းအမြတ်')}
               value={money(c.gross_profit)} delta={d.gross_profit}
-              sub={`${c.gross_margin_pct}% · ကုန်ကျ ${money(c.cogs)}`} />
+              sub={`${c.gross_margin_pct}% · ${t('COGS')} ${money(c.cogs)}`} />
             <Kpi tone="rose" icon="undo" title={t('ခန့်မှန်း အသားတင် အမြတ်')}
               value={money(c.net)} delta={d.net}
               sub={`${t('အသုံးစရိတ်')} ${money(c.expenses)}`} invert />
@@ -185,7 +185,7 @@ export default function Compare({ staff, showToast }) {
 
           <div className="cmp-foot">
             <span className="tag red">{t('Void')}: {c.voided_orders} {t('ဘီလ်')} · {money(c.voided_amount)} ({deltaText(d.voided_amount)})</span>
-            <span className="tag amb">{t('ကုန်ကျစရိတ်')}: {money(c.expenses)} ({deltaText(d.expenses)})</span>
+            <span className="tag amb">{t('အသုံးစရိတ်')}: {money(c.expenses)} ({deltaText(d.expenses)})</span>
             <span className="tag gra">{t('ပျမ်းမျှဘီလ်')}: {money(c.avg_ticket)} ({deltaText(d.avg_ticket)})</span>
           </div>
         </>

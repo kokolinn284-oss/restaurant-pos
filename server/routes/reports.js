@@ -34,11 +34,14 @@ reportsRouter.get('/api/reports/summary', (req, res) => {
   `).all(date);
   const openCount = db.prepare("SELECT COUNT(*) AS c FROM orders WHERE status='open'").get().c;
   const creditOutstanding = db.prepare("SELECT COALESCE(SUM(amount - paid),0) AS amount FROM credits WHERE settled_at IS NULL").get().amount;
-  const cost = ids.length ? db.prepare(`
-    SELECT COALESCE(SUM(COALESCE(m.cost, 0) * oi.qty), 0) AS cost
-    FROM order_items oi LEFT JOIN menu_items m ON m.id = oi.item_id
+  const costRow = ids.length ? db.prepare(`
+    SELECT COALESCE(SUM(COALESCE(m.cost, 0) * oi.qty), 0) AS cost,
+           COALESCE(SUM(CASE WHEN m.id IS NULL OR COALESCE(m.cost, 0) <= 0 THEN 1 ELSE 0 END), 0) AS missing
+    FROM order_items oi
+    LEFT JOIN menu_items m ON m.id = oi.item_id OR (oi.item_id IS NULL AND m.name = oi.name)
     WHERE oi.order_id IN (${ids.map(() => '?').join(',')}) AND oi.status != 'cancelled'
-  `).get(...ids).cost : 0;
+  `).get(...ids) : { cost: 0, missing: 0 };
+  const cost = costRow.cost;
   const netSales = orders.reduce((s, o) => s + o.subtotal - o.discount, 0);
   const profit = netSales - cost;
   const netProfit = profit - expenses;
@@ -65,6 +68,7 @@ reportsRouter.get('/api/reports/summary', (req, res) => {
     date, orderCount: orders.length, total, discount, tax, service, expenses, creditOutstanding,
     netSales, cost, profit, margin: netSales ? Math.round(profit / netSales * 100) : 0,
     netProfit, netMargin: netSales ? Math.round(netProfit / netSales * 100) : 0,
+    costMissing: Number(costRow.missing) || 0,
     creditPaid, expenseByCategory,
     avg: orders.length ? Math.round(total / orders.length) : 0,
     byMethod, topItems, byHour, openCount, onlineOrderCount,
@@ -122,11 +126,11 @@ reportsRouter.get('/api/reports/staff', (req, res) => {
   }));
 
   const voids = db.prepare(`
-    SELECT s.id AS staff_id, s.name AS name, COUNT(*) AS c, COALESCE(SUM(o.total), 0) AS v
-    FROM orders o JOIN staff s ON s.id = o.voided_by
+    SELECT o.voided_by AS staff_id, COALESCE(s.name, '—') AS name, COUNT(*) AS c, COALESCE(SUM(o.total), 0) AS v
+    FROM orders o LEFT JOIN staff s ON s.id = o.voided_by
     WHERE o.status='void' AND date(COALESCE(o.closed_at, o.opened_at)) BETWEEN ? AND ?
       AND COALESCE(o.note, '') NOT LIKE '%(merged →%'
-    GROUP BY s.id
+    GROUP BY o.voided_by
   `).all(from, to);
 
   const cancels = db.prepare(`
@@ -263,14 +267,22 @@ reportsRouter.get('/api/reports/voids', (req, res) => {
     LIMIT 100
   `).all(from, to);
 
+  const voidedAgg = db.prepare(`
+    SELECT COUNT(*) AS c, COALESCE(SUM(o.total), 0) AS v
+    FROM orders o
+    WHERE o.status = 'void'
+      AND COALESCE(o.note, '') NOT LIKE '%(merged →%'
+      AND date(COALESCE(o.closed_at, o.opened_at)) BETWEEN ? AND ?
+  `).get(from, to);
+
   const hasAudit = Number(agg.void_count || 0) + Number(agg.cancel_count || 0) > 0;
   const round = (v) => Math.round(Number(v) || 0);
   const itemCancelAmount = hasAudit
     ? round(agg.cancel_amount)
     : cancelledItems.reduce((s, c) => s + Math.round(c.price * c.qty), 0);
-  const orderVoidAmount = hasAudit
-    ? round(agg.void_amount)
-    : voidedOrders.reduce((s, v) => s + (v.total || 0), 0);
+  // orders is the canonical void source so Compare / Performance / Reports agree
+  const orderVoidCount = Number(voidedAgg.c) || 0;
+  const orderVoidAmount = round(voidedAgg.v);
 
   res.json({
     auditLogs,
@@ -279,7 +291,7 @@ reportsRouter.get('/api/reports/voids', (req, res) => {
     summary: {
       itemCancelCount: hasAudit ? Number(agg.cancel_count) : cancelledItems.length,
       itemCancelAmount,
-      orderVoidCount: hasAudit ? Number(agg.void_count) : voidedOrders.length,
+      orderVoidCount,
       orderVoidAmount
     }
   });

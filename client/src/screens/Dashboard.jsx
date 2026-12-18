@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api, money, today, METHOD_KEY, METHOD_COLORS } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { shopTime } from '../time.js';
 import { Icon, ModalFrame, stationLabel } from '../components/ui.jsx';
 import { SummarySection, SummaryChip } from '../components/datapos.jsx';
 import { AlinnThitPromo } from '../components/AlinnThitPromo.jsx';
@@ -345,7 +346,7 @@ export default function Dashboard({ data, go }) {
                       {ro.source === 'online' && (
                         <span className="roc-online-pill">📱 {t('အွန်လိုင်း')}</span>
                       )}
-                      <span className="roc-time">{ro.opened_at ? ro.opened_at.slice(11, 16) : ''}</span>
+                      <span className="roc-time">{shopTime(ro.opened_at)}</span>
                     </div>
                   </div>
                   <div className="roc-right">

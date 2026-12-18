@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money, PAY_METHODS_FALLBACK } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, PageToolbar } from '../components/ui.jsx';
+import { shopDate, shopDateTime } from '../time.js';
+import { Icon, Modal, Field, PageToolbar, ConfirmDialog } from '../components/ui.jsx';
 
 const TIER_KEY = { normal: 'ပုံမှန်', silver: 'ငွေရောင်', gold: 'ရွှေရောင်' };
 const TIER_ORDER = ['gold', 'silver', 'normal'];
@@ -18,6 +19,7 @@ export default function Members({ data, staff, reload, showToast }) {
   const [credits, setCredits] = useState([]);
   const [settle, setSettle] = useState(null);
   const [settlePays, setSettlePays] = useState([]);
+  const [undoRow, setUndoRow] = useState(null);
 
   const customers = data.customers || [];
   const totalPoints = useMemo(() => customers.reduce((s, c) => s + Number(c.points || 0), 0), [customers]);
@@ -90,11 +92,12 @@ export default function Members({ data, staff, reload, showToast }) {
     api(`/credits/${c.id}/payments`).then(setSettlePays).catch(() => {});
   };
 
-  const undoPay = async (row) => {
-    if (!window.confirm(t('ဆပ်မှုကို ပြန်ညှိမည် — အကြွေး ပြန်တိုးပြီး အဲဒီနေ့ ကောင်တာစာရင်းမှ ငွေ ပြန်လျော့မည်။ ဆက်လုပ်မလား?'))) return;
-    const why = window.prompt(t('ပြန်ညှိရသည့် အကြောင်းပြချက်'), '');
-    if (why == null) return;
-    if (!why.trim()) return showToast(t('ပြန်ညှိရသည့် အကြောင်းပြချက် ထည့်ပါ'));
+  const undoPay = (row) => setUndoRow(row);
+
+  const confirmUndoPay = async (why) => {
+    const row = undoRow;
+    if (!row) return;
+    setUndoRow(null);
     try {
       await api(`/credit-payments/${row.id}`, { method: 'DELETE', body: JSON.stringify({ reason: why.trim() }) });
       const all = await api('/credits?all=1');
@@ -230,7 +233,7 @@ export default function Members({ data, staff, reload, showToast }) {
                         {c.order_no ? <span className="credit-order">#{c.order_no}</span> : null}
                       </span>
                       <span className="credit-meta">
-                        {c.created_at ? `${c.created_at.slice(0, 10)} · ` : ''}
+                        {c.created_at ? `${shopDate(c.created_at)} · ` : ''}
                         {t('ဖြတ်ပြီး')} {money(c.paid || 0)}
                       </span>
                     </span>
@@ -331,7 +334,7 @@ export default function Members({ data, staff, reload, showToast }) {
               <span className="muted small">{t('ဆပ်မှု မှတ်တမ်း')}</span>
               {settlePays.map(p => (
                 <div className="credit-pay-row" key={p.id}>
-                  <span className="credit-pay-when">{String(p.paid_at || '').slice(0, 16).replace('T', ' ')}</span>
+                  <span className="credit-pay-when">{shopDateTime(p.paid_at)}</span>
                   <span className="credit-pay-amt">{money(p.amount)}</span>
                   <span className="muted small">{t(p.method_name || p.method)}</span>
                   {staff?.role === 'owner' && (
@@ -344,6 +347,17 @@ export default function Members({ data, staff, reload, showToast }) {
             </div>
           )}
         </Modal>
+      )}
+      {undoRow && (
+        <ConfirmDialog
+          title={t('အကြွေး ဆပ်မှု ပြန်ညှိမည်')}
+          message={t('ဆပ်မှုကို ပြန်ညှိမည် — အကြွေး ပြန်တိုးပြီး အဲဒီနေ့ ကောင်တာစာရင်းမှ ငွေ ပြန်လျော့မည်။ ဆက်လုပ်မလား?')}
+          detail={<><strong>{settle?.name || ''}</strong><span>{money(undoRow.amount)}</span></>}
+          reason={t('ပြန်ညှိရသည့် အကြောင်းပြချက်')}
+          confirmLabel={t('ပြန်ညှိမည်')}
+          onConfirm={confirmUndoPay}
+          onCancel={() => setUndoRow(null)}
+        />
       )}
     </div>
   );

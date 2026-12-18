@@ -63,7 +63,9 @@ const paths = {
   calculator: 'M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm4 4h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h.01M16 18h.01',
   copy: 'M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.5L16.5 4H10a2 2 0 0 0-2 2zm-4 4h2v12h10v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8z',
   volume: 'M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14',
-  volumeMute: 'M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6'
+  volumeMute: 'M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6',
+  backspace: 'M21 6H9l-6 6 6 6h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1zM18 9l-6 6M12 9l6 6',
+  wallet: 'M3 6h18v12H3zM16 12h.01'
 };
 
 export function Icon({ name, size = 20, strokeWidth = 1.8, className = '', style }) {
@@ -204,6 +206,38 @@ export function Field({ label, children, hint }) {
   );
 }
 
+/* Styled replacement for window.confirm/window.prompt so destructive actions
+   show the exact item and amount in the app's own voice. When `reason` is
+   passed, the confirm button stays disabled until the owner types why. */
+export function ConfirmDialog({ title, message, detail, confirmLabel, tone = 'danger', reason, onConfirm, onCancel }) {
+  const { t } = useI18n();
+  const [why, setWhy] = useState('');
+  const needsReason = !!reason;
+  const blocked = needsReason && !why.trim();
+  const confirm = () => { if (!blocked) onConfirm(needsReason ? why.trim() : undefined); };
+  return (
+    <Modal
+      title={title || t('အတည်ပြုပါ')}
+      onClose={onCancel}
+      footer={<>
+        <button type="button" className="btn ghost" onClick={onCancel}>{t('မလုပ်တော့')}</button>
+        <button type="button" className={`btn ${tone === 'danger' ? 'danger' : ''}`} disabled={blocked} onClick={confirm}>
+          {confirmLabel || t('အတည်ပြုပါ')}
+        </button>
+      </>}
+    >
+      {message && <p className="confirm-msg">{message}</p>}
+      {detail && <div className="confirm-detail">{detail}</div>}
+      {needsReason && (
+        <Field label={reason}>
+          <input autoFocus value={why} onChange={(e) => setWhy(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirm(); } }} />
+        </Field>
+      )}
+    </Modal>
+  );
+}
+
 /* dropdown with a small ＋ button — add a missing option (unit / category /
    supplier) right inside the form instead of sending the owner to another page */
 export function SelectAdd({ value, onChange, children, placeholder, onAdded }) {
@@ -313,7 +347,6 @@ export function DateRangeField({ from, to, onFrom, onTo, className = '' }) {
   return (
     <div className={`date-field ${className}`.trim()} ref={ref}>
       <div className="date-range date-field-range">
-        <Icon name="calendar" size={15} />
         <input type="date" value={from} onChange={(e) => onFrom(e.target.value)} aria-label={t('မှ ရက်စွဲ')} />
         <span className="date-sep">~</span>
         <input type="date" value={to} onChange={(e) => onTo(e.target.value)} aria-label={t('အထိ ရက်စွဲ')} />

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 
 export default function ExpenseCategories({ staff, showToast }) {
   const { t } = useI18n();
@@ -10,6 +10,7 @@ export default function ExpenseCategories({ staff, showToast }) {
   const [newCat, setNewCat] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [editCat, setEditCat] = useState(null);
+  const [pendingCat, setPendingCat] = useState(null);
 
   const loadCats = async () => {
     try { setCats(await api('/expense-categories')); } catch (e) { showToast(e.message); }
@@ -45,7 +46,7 @@ export default function ExpenseCategories({ staff, showToast }) {
   };
 
   const removeCat = async (c) => {
-    if (!window.confirm(`${t('ဖျက်မှာ သေချာပါသလား?')}\n${c.name}`)) return;
+    setPendingCat(null);
     try {
       await api(`/expense-categories/${c.id}`, { method: 'DELETE' });
       await loadCats();
@@ -128,7 +129,7 @@ export default function ExpenseCategories({ staff, showToast }) {
                       aria-label={t('ပြင်')} title={t('ပြင်')}>
                       <Icon name="edit" size={15} />
                     </button>
-                    <button className="icon-btn act-delete" onClick={() => removeCat(c)} aria-label={t('ဖျက်')} title={t('ဖျက်')}>
+                    <button className="icon-btn act-delete" onClick={() => setPendingCat(c)} aria-label={t('ဖျက်')} title={t('ဖျက်')}>
                       <Icon name="trash" size={15} />
                     </button>
                   </>
@@ -138,6 +139,17 @@ export default function ExpenseCategories({ staff, showToast }) {
           ))}
         </div>
       </section>
+
+      {pendingCat && (
+        <ConfirmDialog
+          title={t('အမျိုးအစား ဖျက်မည်')}
+          message={t('ဖျက်မှာ သေချာပါသလား?')}
+          detail={<strong>{pendingCat.name}</strong>}
+          confirmLabel={t('ဖျက်')}
+          onConfirm={() => removeCat(pendingCat)}
+          onCancel={() => setPendingCat(null)}
+        />
+      )}
 
       {addOpen && (
         <Modal title={t('အမျိုးအစား အသစ်')} onClose={() => setAddOpen(false)} footer={<>

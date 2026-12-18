@@ -1336,13 +1336,13 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   position: fixed; inset: 0; background: rgba(4, 12, 10, .55); z-index: 100;
   display: flex; align-items: center; justify-content: center; padding: 16px;
   backdrop-filter: blur(4px);
-  animation: fade .16s ease-out;
+  animation: fade .12s ease-out;
 }
 .modal {
   background: var(--surface); border-radius: 22px; width: min(560px, 100%); max-height: 92vh;
   display: flex; flex-direction: column; box-shadow: var(--shadow-lg);
   border: 1px solid var(--line);
-  animation: pop .18s cubic-bezier(.2, .9, .3, 1.2);
+  animation: pop .14s cubic-bezier(.2, .9, .3, 1.2);
 }
 .modal.wide { width: min(720px, 100%); }
 .modal.modal-frame { overflow-y: auto; }
@@ -3348,10 +3348,10 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   padding-right: 0;
   font-size: 13.5px;
   line-height: 1.35;
-  /* two lines instead of one clipped line: on a phone the Burmese dish
-     names are long and a single "…" makes similar dishes indistinguishable */
+  /* three lines when needed: two lines still clipped the trailing variant
+     parenthetical ("(Cho Seint)", "(Pawt Kya)", "(Bottle)") on narrow cards */
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
   min-height: calc(1.35em * 2);
@@ -8271,3 +8271,38 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 /* plain class repeat so the red ring wins over the flat skin loaded later */
 :is(.search-box .clear-btn) { width: 24px; height: 24px; background: color-mix(in srgb, var(--rose) 13%, transparent); color: var(--rose); border-color: transparent; }
 :is(.search-box .clear-btn):hover { background: var(--rose); color: #fff; }
+
+/* ============================================================
+   LIVE AUDIT POLISH — confirm dialog, selects, KDS, shift math
+   ============================================================ */
+.confirm-msg { margin: 0; font-size: 14.5px; line-height: 1.7; color: var(--ink); }
+.confirm-detail {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px;
+  padding: 12px 14px; border-radius: 12px;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.confirm-detail strong { font-size: 15.5px; color: var(--ink); }
+.confirm-detail span { font-weight: 800; color: var(--brand); }
+.confirm-detail small { flex-basis: 100%; }
+
+/* Myanmar glyphs are tall; native selects clip them vertically without room */
+select, select option { line-height: 1.8; }
+.field select, .modal select, .addable-row select {
+  min-height: 44px;
+  padding-top: 8px; padding-bottom: 8px;
+  line-height: 1.8;
+}
+
+/* KDS tokens never split mid-ticket number or "0 min ago" */
+.kds-order-no { white-space: nowrap; flex-shrink: 0; }
+.kds-ago { white-space: nowrap; }
+.kds-head .badge { white-space: nowrap; }
+
+.shift-formula {
+  margin-top: 10px; padding: 10px 13px;
+  border-radius: 12px; border: 1px dashed var(--line-strong);
+  background: var(--surface-2);
+  font-size: 12.5px; line-height: 1.9; color: var(--muted);
+}
+
+.pagination-label { color: var(--muted); }

@@ -1155,3 +1155,46 @@
 .sc-diff { text-align: right; font-size: 13px; font-weight: 800; color: var(--muted); }
 .sc-diff.neg { color: var(--rose); }
 .sc-diff.pos { color: var(--ok); }
+
+/* Laptop widths (<=1360px): compact secondary chips and icon-only tools so the
+   primary action and ··· More button never clip off the right edge. */
+@media (max-width: 1360px) {
+  .qbar .qbar-tools > .btn {
+    width: var(--dchip-h, 40px); min-width: var(--dchip-h, 40px);
+    height: var(--dchip-h, 40px); padding: 0; justify-content: center; flex: 0 0 auto;
+  }
+  .qbar .qbar-tools > .btn .lbl,
+  .qbar .qbar-tools > .btn > span { display: none; }
+  .qbar .qbar-search { flex: 1 1 160px; min-width: 120px; }
+  .qbar .qbar-start, .qbar .qbar-end, .qbar .qbar-tools { gap: 6px; }
+}
+
+
+/* ---------------- Live audit: phone query bar & order categories ---------------- */
+@media (max-width: 720px) {
+  .data-toolbar.qbar .qbar-search { flex: 0 0 auto; min-width: 0; }
+  .data-toolbar.qbar .qbar-add .btn {
+    width: var(--dchip-h, 42px); min-width: var(--dchip-h, 42px);
+    height: var(--dchip-h, 42px); min-height: var(--dchip-h, 42px);
+    padding: 0; justify-content: center; flex: 0 0 auto;
+  }
+  .data-toolbar.qbar .qbar-add .btn .lbl,
+  .data-toolbar.qbar .qbar-add .btn > span { display: none; }
+  .page-toolbar .toolbar-meta .member-tier-chips {
+    flex-wrap: wrap; overflow: visible; padding-right: 0;
+    -webkit-mask-image: none; mask-image: none;
+  }
+}
+
+.more-toolbar-row { display: grid; gap: 8px; margin-bottom: 10px; }
+.more-toolbar-label { font-size: 12px; font-weight: 700; color: var(--muted); }
+.more-toolbar-actions .qbar-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.more-toolbar-actions .qbar-tools > .btn { height: 42px; min-height: 42px; border-radius: 12px; padding: 0 14px; }
+.more-toolbar-actions .qbar-tools > .badge { height: 30px; display: inline-flex; align-items: center; }
+
+.pos-cats {
+  flex-wrap: wrap; overflow: visible; padding-right: 0; margin-bottom: 0;
+  -webkit-mask-image: none; mask-image: none; cursor: default;
+}
+.pos-cats .pos-chip { max-width: 100%; min-width: 0; }
+.pos-cats .pos-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

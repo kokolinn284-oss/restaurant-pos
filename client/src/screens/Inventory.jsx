@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, SelectAdd } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, SelectAdd, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
 import CardActionMenu from '../components/CardMenu.jsx';
 import StockCountModal from '../components/StockCountModal.jsx';
 import { downloadCsv } from '../csv.js';
+import { shopDateTime } from '../time.js';
 
 const fmtQty = (value) => String(Math.round((Number(value) || 0) * 1000) / 1000);
 
@@ -43,6 +44,7 @@ export default function Inventory({ reload, showToast, go }) {
   const [bulkMoveModal, setBulkMoveModal] = useState(false);
   const [bulkMoveForm, setBulkMoveForm] = useState({ type: 'in', qty: '', note: '' });
   const [menuOpenId, setMenuOpenId] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
 
   const load = async () => {
     try {
@@ -94,7 +96,7 @@ export default function Inventory({ reload, showToast, go }) {
   };
 
   const deleteItem = async (it) => {
-    if (!window.confirm(`"${it.name}" ${t('ဖျက်မှာ သေချာပါသလား?')}`)) return;
+    setPendingDelete(null);
     try {
       await api(`/inventory/${it.id}`, { method: 'DELETE' });
       await load();
@@ -119,7 +121,7 @@ export default function Inventory({ reload, showToast, go }) {
 
   // Bulk Actions
   const handleBulkDelete = async () => {
-    if (!window.confirm(`${selectedIds.length} ${t('ခု ဖျက်မှာ သေချာပါသလား?')}`)) return;
+    setPendingDelete(null);
     try {
       await api('/inventory/bulk-delete', {
         method: 'POST',
@@ -291,7 +293,7 @@ export default function Inventory({ reload, showToast, go }) {
       label: t('ဖျက်မည်'),
       icon: 'trash',
       variant: 'danger',
-      onClick: handleBulkDelete,
+      onClick: () => setPendingDelete({ kind: 'bulk' }),
     },
   ];
 
@@ -359,10 +361,10 @@ export default function Inventory({ reload, showToast, go }) {
         toolbarStart={
           <span className="qbar-tools">
             {lowCount > 0 && <span className="badge bad">{lowCount} {t('ပြတ်တော့မည်')}</span>}
-            <button type="button" className="btn ghost" onClick={() => go('expenses')}>
+            <button type="button" className="btn ghost" title={t('အသုံးစရိတ်')} aria-label={t('အသုံးစရိတ်')} onClick={() => go('expenses')}>
               <Icon name="cash" size={16} /> <span className="lbl">{t('အသုံးစရိတ်')}</span>
             </button>
-            <button type="button" className="btn ghost" onClick={() => setCountOpen(true)}>
+            <button type="button" className="btn ghost" title={t('စာရင်းချိန်ညှိ')} aria-label={t('စာရင်းချိန်ညှိ')} onClick={() => setCountOpen(true)}>
               <Icon name="checkSquare" size={16} /> <span className="lbl">{t('စာရင်းချိန်ညှိ')}</span>
             </button>
           </span>
@@ -384,7 +386,7 @@ export default function Inventory({ reload, showToast, go }) {
       />
 
       {sortedItems.length === 0 ? (
-        <Empty text={t('ပစ္စည်း မတွေ့ပါ')} />
+        <Empty text={search.trim() || activeFilterCount ? t('ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ') : t('ပစ္စည်း စာရင်း မရှိသေးပါ')} />
       ) : (
         <>
           {/* VIEW MODE 1: GRID VIEW */}
@@ -454,7 +456,7 @@ export default function Inventory({ reload, showToast, go }) {
                               icon: 'trash',
                               label: t('ဖျက်'),
                               danger: true,
-                              onClick: () => deleteItem(it),
+                              onClick: () => setPendingDelete({ kind: 'item', item: it }),
                             },
                           ]}
                         />
@@ -586,7 +588,7 @@ export default function Inventory({ reload, showToast, go }) {
                           <button
                             type="button"
                             className="link-btn danger"
-                            onClick={() => deleteItem(it)}
+                            onClick={() => setPendingDelete({ kind: 'item', item: it })}
                           >
                             {t('ဖျက်')}
                           </button>
@@ -686,7 +688,7 @@ export default function Inventory({ reload, showToast, go }) {
                 <div className="list-row static" key={m.id}>
                   <div className="grow">
                     <strong>
-                      {item?.name || '—'}{' '}
+                      {(m.item_name || item?.name) || '—'}{' '}
                       <span
                         className={`badge ${signed < 0 ? 'bad' : 'ok'}`}
                       >
@@ -694,7 +696,7 @@ export default function Inventory({ reload, showToast, go }) {
                       </span>
                     </strong>
                     <small className="muted">
-                      {m.created_at}
+                      {shopDateTime(m.created_at)}
                       {m.reason && `· ${m.reason === 'stock_count' ? t('စာရင်းချိန်ညှိ') : m.reason}`}
                       {m.note && `· ${m.note}`}
                     </small>
@@ -913,6 +915,19 @@ export default function Inventory({ reload, showToast, go }) {
             />
           </Field>
         </Modal>
+      )}
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title={pendingDelete.kind === 'bulk' ? t('ပစ္စည်းများ ဖျက်မည်') : t('ပစ္စည်း ဖျက်မည်')}
+          message={t('ဖျက်မှာ သေချာပါသလား?')}
+          detail={pendingDelete.kind === 'bulk'
+            ? <strong>{selectedIds.length} {t('ခု')}</strong>
+            : <strong>{pendingDelete.item.name}</strong>}
+          confirmLabel={t('ဖျက်')}
+          onConfirm={() => (pendingDelete.kind === 'bulk' ? handleBulkDelete() : deleteItem(pendingDelete.item))}
+          onCancel={() => setPendingDelete(null)}
+        />
       )}
 
       {countOpen && (

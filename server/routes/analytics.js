@@ -22,15 +22,17 @@ function sinceDate(days) {
 function usageVariance(since) {
   const rows = db.prepare(`
     SELECT m.item_id, i.name, i.unit, i.cost,
-      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN -m.qty END), 0) AS sale_qty,
-      COALESCE(SUM(CASE WHEN m.type = 'waste' THEN -m.qty END), 0) AS waste_qty,
-      COALESCE(SUM(CASE WHEN m.type IN ('out', 'transfer') THEN -m.qty END), 0) AS other_qty,
-      COALESCE(SUM(CASE WHEN m.type = 'adjust' AND m.qty < 0 THEN -m.qty END), 0) AS shortage_qty,
+      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN ABS(m.qty)
+                        WHEN m.type = 'sale_cancel' THEN -ABS(m.qty) END), 0) AS sale_qty,
+      COALESCE(SUM(CASE WHEN m.type = 'waste' THEN ABS(m.qty) END), 0) AS waste_qty,
+      COALESCE(SUM(CASE WHEN m.type IN ('out', 'transfer') THEN ABS(m.qty) END), 0) AS other_qty,
+      COALESCE(SUM(CASE WHEN m.type = 'adjust' AND m.qty < 0 THEN ABS(m.qty) END), 0) AS shortage_qty,
       COALESCE(SUM(CASE WHEN m.type = 'adjust' AND m.qty > 0 THEN m.qty END), 0) AS surplus_qty,
       COALESCE(SUM(CASE WHEN m.type = 'purchase' THEN m.qty END), 0) AS purchase_qty,
-      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS cogs,
-      COALESCE(SUM(CASE WHEN m.type = 'waste' THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS waste_cost,
-      COALESCE(SUM(CASE WHEN m.type = 'adjust' AND m.qty < 0 THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS shortage_cost
+      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN ABS(m.qty) * COALESCE(NULLIF(m.unit_cost, 0), i.cost, 0)
+                        WHEN m.type = 'sale_cancel' THEN -ABS(m.qty) * COALESCE(NULLIF(m.unit_cost, 0), i.cost, 0) END), 0) AS cogs,
+      COALESCE(SUM(CASE WHEN m.type = 'waste' THEN ABS(m.qty) * COALESCE(NULLIF(m.unit_cost, 0), i.cost, 0) END), 0) AS waste_cost,
+      COALESCE(SUM(CASE WHEN m.type = 'adjust' AND m.qty < 0 THEN ABS(m.qty) * COALESCE(NULLIF(m.unit_cost, 0), i.cost, 0) END), 0) AS shortage_cost
     FROM stock_moves m
     JOIN inventory_items i ON i.id = m.item_id
     WHERE m.deleted_at IS NULL AND date(m.created_at) >= ? ${NOT_VOIDED_ORDER}
@@ -39,18 +41,19 @@ function usageVariance(since) {
   `).all(since);
 
   return rows.map((r) => {
+    const saleQty = Math.max(0, num(r.sale_qty));
     const lossQty = num(r.waste_qty) + num(r.shortage_qty) - num(r.surplus_qty);
-    const lossCost = int(num(r.waste_cost) + num(r.shortage_cost));
-    const basis = num(r.sale_qty) + num(r.waste_qty) + num(r.shortage_qty);
+    const lossCost = Math.abs(int(num(r.waste_cost) + num(r.shortage_cost)));
+    const basis = saleQty + num(r.waste_qty) + num(r.shortage_qty);
     return {
       item_id: r.item_id, name: r.name, unit: r.unit,
-      sale_qty: roundQty(r.sale_qty), waste_qty: roundQty(r.waste_qty), other_qty: roundQty(r.other_qty),
-      shortage_qty: roundQty(r.shortage_qty), surplus_qty: roundQty(r.surplus_qty),
-      purchase_qty: roundQty(r.purchase_qty),
+      sale_qty: roundQty(saleQty), waste_qty: roundQty(Math.abs(num(r.waste_qty))), other_qty: roundQty(num(r.other_qty)),
+      shortage_qty: roundQty(Math.abs(num(r.shortage_qty))), surplus_qty: roundQty(num(r.surplus_qty)),
+      purchase_qty: roundQty(num(r.purchase_qty)),
       loss_qty: roundQty(lossQty), loss_cost: lossCost,
-      cogs: int(r.cogs), waste_cost: int(r.waste_cost), shortage_cost: int(r.shortage_cost),
+      cogs: Math.abs(int(r.cogs)), waste_cost: Math.abs(int(r.waste_cost)), shortage_cost: Math.abs(int(r.shortage_cost)),
       /* how much of what left the shelf was not sold: the share the owner eats */
-      loss_pct: basis > 0 ? Math.round((lossQty / basis) * 1000) / 10 : 0
+      loss_pct: basis > 0 ? Math.round((Math.max(0, lossQty) / basis) * 1000) / 10 : 0
     };
   });
 }
@@ -76,7 +79,6 @@ function supplierPerformance(since) {
     FROM suppliers s
     LEFT JOIN purchase_orders p ON p.supplier_id = s.id AND date(p.order_date) >= ?
     GROUP BY s.id
-    HAVING po_count > 0 OR purchased > 0
     ORDER BY purchased DESC
   `).all(since, since);
 
@@ -163,10 +165,12 @@ function expiringSoon(days = 30, limit = 30) {
    Stock-move cost is a shelf diagnostic only: most menu items have no recipe,
    so the two figures can never agree. */
 const MENU_COST_SQL = `
-  SELECT COALESCE(SUM(COALESCE(mi.cost, 0) * oi.qty), 0) AS v
+  SELECT COALESCE(SUM(COALESCE(mi.cost, 0) * oi.qty), 0) AS v,
+         COALESCE(SUM(CASE WHEN mi.id IS NULL OR COALESCE(mi.cost, 0) <= 0 THEN 1 ELSE 0 END), 0) AS missing
   FROM orders o
   JOIN order_items oi ON oi.order_id = o.id AND oi.status != 'cancelled'
   LEFT JOIN menu_items mi ON mi.id = oi.item_id
+    OR (oi.item_id IS NULL AND mi.name = oi.name)
   WHERE o.status = 'paid' AND date(o.closed_at) BETWEEN ? AND ?
 `;
 const menuCost = (from, to) => int(db.prepare(MENU_COST_SQL).get(from, to).v);
@@ -195,7 +199,8 @@ function periodStats(from, to) {
   ).get(...args).v);
   const voided = db.prepare(`
     SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS v
-    FROM orders WHERE status = 'void' AND date(closed_at) BETWEEN ? AND ? ${NOT_MERGED}
+    FROM orders WHERE status = 'void'
+      AND date(COALESCE(closed_at, opened_at)) BETWEEN ? AND ? ${NOT_MERGED}
   `).get(...args);
   const methods = db.prepare(`
     SELECT p.method, COALESCE(m.name, p.method) AS name,
@@ -324,6 +329,13 @@ analyticsRouter.get('/api/analytics/summary', (req, res) => {
     };
     totals.gross_profit = totals.net_sales - totals.cogs;
     totals.gross_margin_pct = totals.net_sales > 0 ? Math.round((totals.gross_profit / totals.net_sales) * 1000) / 10 : 0;
+    const today = ymdLocal(new Date());
+    totals.expenses = int(db.prepare(
+      `SELECT COALESCE(SUM(amount), 0) AS v FROM expenses WHERE ${EXPENSE_DAY} BETWEEN ? AND ?`
+    ).get(since, today).v);
+    totals.net_profit = totals.gross_profit - totals.expenses;
+    totals.net_margin_pct = totals.net_sales > 0 ? Math.round((totals.net_profit / totals.net_sales) * 1000) / 10 : 0;
+    totals.cogs_missing = Number(db.prepare(MENU_COST_SQL).get(since, today).missing) || 0;
     totals.loss_pct_of_revenue = totals.revenue > 0 ? Math.round((totals.loss_cost / totals.revenue) * 1000) / 10 : 0;
 
     res.json({
@@ -367,16 +379,16 @@ function costsSummary(from, to) {
   /* flow through the window: sold, wasted, shorted, bought */
   const moves = db.prepare(`
     SELECT
-      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS cogs,
-      COALESCE(SUM(CASE WHEN m.type = 'waste' THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS waste_cost,
-      COALESCE(SUM(CASE WHEN m.type = 'adjust' AND m.qty < 0 THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS shortage_cost,
-      COALESCE(SUM(CASE WHEN m.type IN ('out', 'transfer') THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS other_cost
+      COALESCE(SUM(CASE WHEN m.type = 'waste' THEN ABS(m.qty) * COALESCE(NULLIF(m.unit_cost, 0), i.cost, 0) END), 0) AS waste_cost,
+      COALESCE(SUM(CASE WHEN m.type = 'adjust' AND m.qty < 0 THEN ABS(m.qty) * COALESCE(NULLIF(m.unit_cost, 0), i.cost, 0) END), 0) AS shortage_cost,
+      COALESCE(SUM(CASE WHEN m.type IN ('out', 'transfer') THEN ABS(m.qty) * COALESCE(NULLIF(m.unit_cost, 0), i.cost, 0) END), 0) AS other_cost
     FROM stock_moves m
+    JOIN inventory_items i ON i.id = m.item_id
     WHERE m.deleted_at IS NULL AND date(m.created_at) BETWEEN ? AND ? ${NOT_VOIDED_ORDER}
   `).get(...args);
   const cogs = menuCost(from, to);
-  const wasteCost = int(moves.waste_cost);
-  const shortageCost = int(moves.shortage_cost);
+  const wasteCost = Math.abs(int(moves.waste_cost));
+  const shortageCost = Math.abs(int(moves.shortage_cost));
   const lossCost = wasteCost + shortageCost;
 
   /* purchases: posted GRNs in the window, split paid vs on credit.
@@ -394,32 +406,36 @@ function costsSummary(from, to) {
   /* kitchen: which ingredients ate the most money */
   const topItems = db.prepare(`
     SELECT m.item_id, i.name, i.unit, i.qty AS stock_qty, i.reorder_level,
-      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN -m.qty END), 0) AS sale_qty,
-      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN -m.qty * COALESCE(m.unit_cost, 0) END), 0) AS cogs,
-      COALESCE(SUM(CASE WHEN m.type = 'waste' THEN -m.qty END), 0) AS waste_qty,
+      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN ABS(m.qty)
+                        WHEN m.type = 'sale_cancel' THEN -ABS(m.qty) END), 0) AS sale_qty,
+      COALESCE(SUM(CASE WHEN m.type = 'sale' THEN ABS(m.qty) * COALESCE(NULLIF(m.unit_cost, 0), i.cost, 0)
+                        WHEN m.type = 'sale_cancel' THEN -ABS(m.qty) * COALESCE(NULLIF(m.unit_cost, 0), i.cost, 0) END), 0) AS cogs,
+      COALESCE(SUM(CASE WHEN m.type = 'waste' THEN ABS(m.qty) END), 0) AS waste_qty,
       COALESCE(SUM(CASE WHEN m.type = 'purchase' THEN m.qty END), 0) AS purchase_qty
     FROM stock_moves m
     JOIN inventory_items i ON i.id = m.item_id
     WHERE m.deleted_at IS NULL AND date(m.created_at) BETWEEN ? AND ? ${NOT_VOIDED_ORDER}
     GROUP BY m.item_id
-    HAVING cogs > 0 OR sale_qty != 0
+    HAVING cogs > 0 OR sale_qty != 0 OR waste_qty != 0
     ORDER BY cogs DESC
     LIMIT 12
   `).all(...args).map((r) => {
-    const basis = num(r.sale_qty) + num(r.waste_qty);
+    const saleQty = Math.max(0, num(r.sale_qty));
+    const wasteQty = Math.abs(num(r.waste_qty));
+    const basis = saleQty + wasteQty;
     return {
       item_id: r.item_id, name: r.name, unit: r.unit,
       stock_qty: roundQty(r.stock_qty), reorder_level: roundQty(r.reorder_level),
-      sale_qty: roundQty(r.sale_qty), purchase_qty: roundQty(r.purchase_qty),
-      waste_qty: roundQty(r.waste_qty), cogs: int(r.cogs),
-      waste_pct: basis > 0 ? Math.round((num(r.waste_qty) / basis) * 1000) / 10 : 0
+      sale_qty: roundQty(saleQty), purchase_qty: roundQty(r.purchase_qty),
+      waste_qty: roundQty(wasteQty), cogs: Math.abs(int(r.cogs)),
+      waste_pct: basis > 0 ? Math.round((wasteQty / basis) * 1000) / 10 : 0
     };
   });
 
   /* out-of-pocket: expenses grouped by category */
   const expRows = db.prepare(`
     SELECT category, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS n
-    FROM expenses WHERE date(created_at) BETWEEN ? AND ?
+    FROM expenses WHERE ${EXPENSE_DAY} BETWEEN ? AND ?
     GROUP BY category ORDER BY total DESC
   `).all(...args);
   const expenses = int(expRows.reduce((s, r) => s + Number(r.total) || 0, 0));

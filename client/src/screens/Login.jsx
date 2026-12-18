@@ -67,7 +67,7 @@ export default function Login({ onLogin }) {
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(k => (
             <button key={k} className="key" onClick={() => press(k)}>{k}</button>
           ))}
-          <button className="key subtle" onClick={() => press('back')} aria-label="back">⌫</button>
+          <button className="key subtle" onClick={() => press('back')} aria-label={t('ဖျက်')}><Icon name="backspace" size={24} /></button>
           <button className="key" onClick={() => press('0')}>0</button>
           <button className="key go" disabled={busy || !pin} onClick={() => press('ok')}>
             {busy ? '…' : t('ဝင်ရန်')}

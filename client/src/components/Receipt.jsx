@@ -1,6 +1,7 @@
 import React from 'react';
 import { money, METHOD_KEY } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { shopDateTime } from '../time.js';
 
 export default function Receipt({ order, settings, tableName }) {
   const { t } = useI18n();
@@ -30,7 +31,7 @@ export default function Receipt({ order, settings, tableName }) {
       {order.staff_name && <div className="r-row"><span>{t('ဝန်ထမ်း')}</span><span>{order.staff_name}</span></div>}
       {order.member_name && <div className="r-row"><span>{t('အဖွဲ့ဝင်')}</span><span>{order.member_name}</span></div>}
       <div className="r-row"><span>{t('အမျိုးအစား')}</span><span>{typeLabel}</span></div>
-      <div className="r-row"><span>{t('ရက်စွဲ')}</span><span>{order.closed_at || order.opened_at}</span></div>
+      <div className="r-row"><span>{t('ရက်စွဲ')}</span><span>{shopDateTime(order.closed_at || order.opened_at)}</span></div>
       <hr />
       <table className="r-items">
         <tbody>

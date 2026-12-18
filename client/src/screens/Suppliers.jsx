@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
+import { shopDate, shopDateTime } from '../time.js';
+import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
 
 const BLANK = { name: '', contact_person: '', phone: '', address: '', payment_terms: '', note: '' };
@@ -18,6 +19,7 @@ export default function Suppliers({ staff, showToast, go }) {
   const [pay, setPay] = useState(null);
   const [methods, setMethods] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [pendingToggle, setPendingToggle] = useState(null);
 
   const load = async () => {
     try {
@@ -48,8 +50,7 @@ export default function Suppliers({ staff, showToast, go }) {
     } catch (e) { showToast(e.message); } finally { setBusy(false); }
   };
 
-  const toggleActive = async (row) => {
-    if (row.active && !window.confirm(t('ဒီကုန်သည်ကို ပိတ်မှာ သေချာပါသလား? (မှာယူမှု သမိုင်း မပျက်ပါ)').replace('{name}', row.name))) return;
+  const doToggleActive = async (row) => {
     try {
       if (row.active) await api(`/suppliers/${row.id}`, { method: 'DELETE' });
       else await api(`/suppliers/${row.id}`, { method: 'PATCH', body: JSON.stringify({ active: 1 }) });
@@ -57,6 +58,11 @@ export default function Suppliers({ staff, showToast, go }) {
       await load();
       showToast(t('ပြီးပါပြီ'));
     } catch (e) { showToast(e.message); }
+  };
+
+  const toggleActive = (row) => {
+    if (row.active) { setPendingToggle(row); return; }
+    doToggleActive(row);
   };
 
   const submitPay = async () => {
@@ -186,7 +192,7 @@ export default function Suppliers({ staff, showToast, go }) {
                       ? <span className="badge amber">{money(r.balance)}</span>
                       : <span className="muted">—</span>}
                   </td>
-                  <td className="muted">{(r.last_receipt || '').slice(0, 10) || '—'}</td>
+                  <td className="muted">{r.last_receipt ? shopDate(r.last_receipt) : '—'}</td>
                   <td className="right nowrap">
                     <button type="button" className="link-btn" onClick={() => openDetail(r.id)}>{t('ကြည့်')}</button>
                     <button type="button" className="link-btn" onClick={() => setEdit({ ...r })}>{t('ပြင်')}</button>
@@ -286,7 +292,7 @@ export default function Suppliers({ staff, showToast, go }) {
                     <div className="grow">
                       <strong>{isPay ? t('ငွေချေ') : t('ကုန်ပစ္စည်း လက်ခံ')}</strong>
                       <small className="muted">
-                        {[String(l.created_at || '').slice(0, 16), l.method, l.note].filter(Boolean).join(' · ')}
+                        {[l.created_at ? shopDateTime(l.created_at) : '', l.method, l.note].filter(Boolean).join(' · ')}
                       </small>
                     </div>
                     <span className={`amount ${isPay ? 'paid' : ''}`}>{money(l.amount)}</span>
@@ -306,7 +312,7 @@ export default function Suppliers({ staff, showToast, go }) {
                     <div className="grow">
                       <strong>{g.grn_no}</strong>
                       <small className="muted">
-                        {[g.po_no, String(g.received_at || '').slice(0, 16)].filter(Boolean).join(' · ')}
+                        {[g.po_no, g.received_at ? shopDateTime(g.received_at) : ''].filter(Boolean).join(' · ')}
                       </small>
                     </div>
                     <span className="amount">{money(g.invoice_total)}</span>
@@ -342,6 +348,16 @@ export default function Suppliers({ staff, showToast, go }) {
             <input value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} />
           </Field>
         </Modal>
+      )}
+      {pendingToggle && (
+        <ConfirmDialog
+          title={t('ကုန်သည် ပိတ်မည်')}
+          message={t('ဒီကုန်သည်ကို ပိတ်မှာ သေချာပါသလား? (မှာယူမှု သမိုင်း မပျက်ပါ)')}
+          detail={<strong>{pendingToggle.name}</strong>}
+          confirmLabel={t('အတည်ပြုပါ')}
+          onConfirm={() => { const row = pendingToggle; setPendingToggle(null); doToggleActive(row); }}
+          onCancel={() => setPendingToggle(null)}
+        />
       )}
     </div>
   );

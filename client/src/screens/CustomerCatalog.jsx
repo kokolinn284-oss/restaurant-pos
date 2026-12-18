@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { getFoodImage } from '../foodPresets.js';
-import { Icon, ThemeToggle, LangToggle, ModalFrame, stationLabel } from '../components/ui.jsx';
+import { Icon, ThemeToggle, LangToggle, ModalFrame, stationLabel, ConfirmDialog } from '../components/ui.jsx';
 import { AlinnThitCredit } from '../components/AlinnThitPromo.jsx';
 import { useI18n } from '../i18n.jsx';
 
@@ -60,6 +60,7 @@ export default function CustomerCatalog({ onBackToPos = null }) {
   const [detailItem, setDetailItem] = useState(null);
   const [detailQty, setDetailQty] = useState(1);
   const [detailNote, setDetailNote] = useState('');
+  const [agePending, setAgePending] = useState(null);
   const [tableModalOpen, setTableModalOpen] = useState(false);
   const [installEvt, setInstallEvt] = useState(null);
   const [installDismissed, setInstallDismissed] = useState(false);
@@ -274,13 +275,13 @@ export default function CustomerCatalog({ onBackToPos = null }) {
 
   const addToTray = (item, qty = 1, note = '') => {
     if (item.is_alcohol && sessionStorage.getItem('customer_age_ok') !== '1') {
-      const ok = window.confirm(L(
-        'အရက်ပါဝင်သော ပစ္စည်းများကို အသက် ၁၈ နှစ်ပြည့်ပြီးသူများသာ ဝယ်ယူနိုင်ပါသည်။ ဆက်လုပ်မည်လား?',
-        'Alcoholic items are for customers aged 18 and over. Continue?'
-      ));
-      if (!ok) return;
-      sessionStorage.setItem('customer_age_ok', '1');
+      setAgePending({ item, qty, note });
+      return;
     }
+    doAddToTray(item, qty, note);
+  };
+
+  const doAddToTray = (item, qty = 1, note = '') => {
     setTray(prev => {
       const existingIdx = prev.findIndex(t => t.id === item.id && (t.note || '') === note);
       if (existingIdx >= 0) {
@@ -1222,6 +1223,23 @@ export default function CustomerCatalog({ onBackToPos = null }) {
             </button>
           </div>
         </ModalFrame>
+      )}
+
+      {agePending && (
+        <ConfirmDialog
+          title={L('အသက် ၁၈ နှစ် အတည်ပြုပါ', 'Age confirmation')}
+          message={L('အရက်ပါဝင်သော ပစ္စည်းများကို အသက် ၁၈ နှစ်ပြည့်ပြီးသူများသာ ဝယ်ယူနိုင်ပါသည်။ ဆက်လုပ်မည်လား?', 'Alcoholic items are for customers aged 18 and over. Continue?')}
+          detail={<><strong>{agePending.item.name}</strong><span>{(agePending.item.price * agePending.qty).toLocaleString()} Ks</span></>}
+          confirmLabel={L('ဆက်လုပ်မည်', 'Continue')}
+          tone="primary"
+          onConfirm={() => {
+            const pend = agePending;
+            sessionStorage.setItem('customer_age_ok', '1');
+            setAgePending(null);
+            doAddToTray(pend.item, pend.qty, pend.note);
+          }}
+          onCancel={() => setAgePending(null)}
+        />
       )}
 
       {toast && <div className={`catalog-toast ${trayCount > 0 ? 'over-tray' : ''}`}>{toast}</div>}

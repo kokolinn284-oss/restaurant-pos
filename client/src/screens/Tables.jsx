@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 import { SummarySection, SummaryChip, useNarrow } from '../components/datapos.jsx';
 import { createDraft } from '../offline.js';
+import { shopTime } from '../time.js';
 
 function nextHour() {
   const d = new Date(Date.now() + 60 * 60 * 1000);
@@ -15,6 +16,7 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [confirmingId, setConfirmingId] = useState(null);
+  const [declineTarget, setDeclineTarget] = useState(null);
   const [billsFor, setBillsFor] = useState(null);
   const [resOpen, setResOpen] = useState(false);
   const [resForm, setResForm] = useState({ customer_name: '', phone: '', party_size: 2, table_id: '', reserved_at: nextHour(), note: '' });
@@ -109,7 +111,7 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
   };
 
   const declineOnline = async (o) => {
-    if (!window.confirm(t('ဤအွန်လိုင်းအော်ဒါကို ပယ်ဖျက်မှာ သေချာပါသလား?'))) return;
+    setDeclineTarget(null);
     try {
       await api(`/orders/${o.id}/void`, { method: 'POST' });
       await reload();
@@ -226,7 +228,7 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
                   <div className="grow">
                     <strong>#{o.order_no} · {o.customer_name || t('အွန်လိုင်း ဖောက်သည်')}</strong>
                     <small className="muted">
-                      {o.type === 'dine_in' ? (o.table_name || t('စားပွဲ')) : t('ပါဆယ်')} · {o.item_count} {t('မျိုး')} · {o.opened_at?.slice(11, 16)}
+                      {o.type === 'dine_in' ? (o.table_name || t('စားပွဲ')) : t('ပါဆယ်')} · {o.item_count} {t('မျိုး')} · {shopTime(o.opened_at)}
                       {o.customer_phone ? ` · ${o.customer_phone}` : ''}
                     </small>
                   </div>
@@ -238,7 +240,7 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
                           <Icon name="check" size={14} /> {t('အတည်ပြု')}
                         </button>
                         {staff?.role !== 'waiter' && (
-                          <button className="btn ghost sm" onClick={() => declineOnline(o)}>{t('ပယ်')}</button>
+                          <button className="btn ghost sm" onClick={() => setDeclineTarget(o)}>{t('ပယ်')}</button>
                         )}
                       </div>
                     ) : (
@@ -381,7 +383,7 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
                 </span>
                 <div className="grow">
                   <strong>{o.type === 'delivery' ? t('ပို့ဆောင်') : t('ပါဆယ်')} · #{o.order_no}</strong>
-                  <small className="muted">{t('ပစ္စည်း')} {o.item_count} {t('မျိုး')} · {o.opened_at?.slice(11, 16)}</small>
+                  <small className="muted">{o.item_count} {t('မျိုး')} · {shopTime(o.opened_at)}</small>
                 </div>
                 <span className="amount">{money(o.total)}</span>
                 <Icon name="arrow" size={16} />
@@ -403,7 +405,7 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
                 </span>
                 <div className="grow">
                   <strong>#{o.order_no}</strong>
-                  <small className="muted">{o.item_count} {t('မျိုး')} · {o.opened_at?.slice(11, 16)}</small>
+                  <small className="muted">{o.item_count} {t('မျိုး')} · {shopTime(o.opened_at)}</small>
                 </div>
                 <span className="amount">{money(o.total)}</span>
                 <Icon name="arrow" size={16} />
@@ -432,6 +434,16 @@ export default function Tables({ data, openOrder, reload, showToast, staff, onli
           <Field label={t('အချိန်')}><input type="datetime-local" value={resForm.reserved_at} onChange={e => setResForm({ ...resForm, reserved_at: e.target.value })} /></Field>
           <Field label={t('မှတ်ချက်')}><input value={resForm.note} onChange={e => setResForm({ ...resForm, note: e.target.value })} /></Field>
         </Modal>
+      )}
+      {declineTarget && (
+        <ConfirmDialog
+          title={t('အွန်လိုင်းအော်ဒါ ပယ်ဖျက်မည်')}
+          message={t('ဤအွန်လိုင်းအော်ဒါကို ပယ်ဖျက်မှာ သေချာပါသလား?')}
+          detail={<><strong>#{declineTarget.order_no}</strong><span>{money(declineTarget.total)}</span></>}
+          confirmLabel={t('ပယ်ဖျက်မည်')}
+          onConfirm={() => declineOnline(declineTarget)}
+          onCancel={() => setDeclineTarget(null)}
+        />
       )}
     </div>
   );

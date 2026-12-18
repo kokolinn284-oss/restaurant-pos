@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { shopDate } from '../time.js';
 import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
 import { Chip3D, SummarySection } from '../components/datapos.jsx';
 import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
@@ -235,7 +236,7 @@ export default function Purchasing({ staff, showToast }) {
       'purchases.csv',
       ['GRN', 'Date', 'Supplier', 'Total', 'Paid', 'Balance', 'Status'],
       visible.map((g) => [
-        g.grn_no, String(g.received_at || '').slice(0, 10), g.supplier_name,
+        g.grn_no, shopDate(g.received_at), g.supplier_name,
         Number(g.invoice_total || 0), Number(g.paid_amount || 0), dueOf(g),
         t(STATUS_BADGE[payStatus(g)][0]),
       ]),
@@ -395,7 +396,7 @@ export default function Purchasing({ staff, showToast }) {
               <div className="pe-trow total"><span>{t('စုစုပေါင်းငွေ')}</span><b>{money(grand)}</b></div>
               <div className="pe-trow"><span>{t('ပေးပြီး')}</span><b className="ok">{money(paid)}</b></div>
               <div className="pe-trow">
-                <span>{t('ကျန်')}</span>
+                <span>{t('ကျန်ငွေ')}</span>
                 <b className={balance > 0 ? 'amber' : 'ok'}>{money(balance)}</b>
               </div>
             </div>
@@ -453,7 +454,7 @@ export default function Purchasing({ staff, showToast }) {
           </div>
           <div className="stat-card-modern amber">
             <div className="scm-top">
-              <span className="scm-title">{t('ကျန်')}</span>
+              <span className="scm-title">{t('ကျန်ငွေ')}</span>
               <span className="scm-icon"><Icon name="clock" size={18} /></span>
             </div>
             <div className="scm-value">{money(kpi.balance)}</div>
@@ -490,7 +491,7 @@ export default function Purchasing({ staff, showToast }) {
                   </div>
                   <div className="po-card-bot">
                     <small className="muted">
-                      {String(g.received_at || '').slice(0, 10)}
+                      {shopDate(g.received_at)}
                       {due > 0 ? ` · ${t('ပေးရန်')} ${money(due)}` : ''}
                     </small>
                   </div>
@@ -508,7 +509,7 @@ export default function Purchasing({ staff, showToast }) {
                   <th>{t('ကုန်သည်')}</th>
                   <th className="right">{t('စုစုပေါင်းငွေ')}</th>
                   <th className="right">{t('ပေးပြီး')}</th>
-                  <th className="right">{t('ကျန်')}</th>
+                  <th className="right">{t('ကျန်ငွေ')}</th>
                   <th>{t('အခြေအနေ')}</th>
                   <th className="right">{t('လုပ်ဆောင်ချက်')}</th>
                 </tr>
@@ -520,7 +521,7 @@ export default function Purchasing({ staff, showToast }) {
                   return (
                     <tr key={g.id} onClick={() => openDetail(g)} style={{ cursor: 'pointer' }}>
                       <td><strong>{g.grn_no}</strong></td>
-                      <td className="muted">{String(g.received_at || '').slice(0, 10)}</td>
+                      <td className="muted">{shopDate(g.received_at)}</td>
                       <td>{g.supplier_name}</td>
                       <td className="right">{money(g.invoice_total)}</td>
                       <td className="right" style={{ color: '#059669' }}>{money(g.paid_amount)}</td>
@@ -725,7 +726,7 @@ export default function Purchasing({ staff, showToast }) {
               </div>
               <div className="po-summary-tags">
                 <span className={STATUS_BADGE[st][1]}>{t(STATUS_BADGE[st][0])}</span>
-                <span className="badge">{t('ရက်စွဲ')} {String(detail.received_at || '').slice(0, 10)}</span>
+                <span className="badge">{t('ရက်စွဲ')} {shopDate(detail.received_at)}</span>
                 {detail.po_no && <span className="badge">PO {detail.po_no}</span>}
               </div>
             </div>
@@ -738,7 +739,7 @@ export default function Purchasing({ staff, showToast }) {
               <div className="pe-trow total"><span>{t('စုစုပေါင်းငွေ')}</span><b>{money(detail.invoice_total)}</b></div>
               <div className="pe-trow"><span>{t('ပေးပြီး')}</span><b className="ok">{money(detail.paid_amount)}</b></div>
               <div className="pe-trow">
-                <span>{t('ကျန်')}</span>
+                <span>{t('ကျန်ငွေ')}</span>
                 <b className={due > 0 ? 'amber' : 'ok'}>{money(due)}</b>
               </div>
             </div>

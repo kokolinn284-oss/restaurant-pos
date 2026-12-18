@@ -748,7 +748,7 @@ ordersRouter.post('/api/orders/:id/void', (req, res) => {
         orderNo: order.order_no,
         tableName: order.table_name || '',
         itemName: `${activeItems.length} မျိုး`,
-        qty: activeItems.length,
+        qty: activeItems.reduce((s, it) => s + (Number(it.qty) || 0), 0),
         amount: order.total || activeTotal,
         reason: (reason || 'ဘီလ်ပယ်ဖျက်ခြင်း') + (refunded.length
           ? ` [ငွေပြန်အမ်း: ${refunded.map(r => `${r.name} ${Number(r.amount).toLocaleString('en-US')}`).join(', ')}]`

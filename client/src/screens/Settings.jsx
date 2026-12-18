@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, getToken, today } from '../api.js';
 import { bleSupported, blePair, bleConnected, savedBle, printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 
 const ROLES = { owner: 'ပိုင်ရှင်', cashier: 'ကောင်တာ', waiter: 'စားပွဲထိုး' };
 
@@ -17,6 +17,7 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
   const { t } = useI18n();
   const [form, setForm] = useState({ ...data.settings });
   const [tableEdit, setTableEdit] = useState(null);
+  const [pendingTable, setPendingTable] = useState(null);
   const [staffEdit, setStaffEdit] = useState(null);
   const [testing, setTesting] = useState(false);
   const [ble, setBle] = useState(() => savedBle());
@@ -54,7 +55,7 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
   };
 
   const delTable = async (tb) => {
-    if (!window.confirm(`${t('ဖျက်မှာ သေချာပါသလား?')} ${tb.name}`)) return;
+    setPendingTable(null);
     try {
       await api(`/tables/${tb.id}`, { method: 'DELETE' });
       await reload();
@@ -191,7 +192,7 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
                 <button className="icon-btn act-edit" onClick={() => setTableEdit({ ...tb })} aria-label={t('ပြင်')} title={t('ပြင်')}>
                   <Icon name="edit" size={15} />
                 </button>
-                <button className="icon-btn act-delete" onClick={() => delTable(tb)} aria-label={t('ဖျက်')} title={t('ဖျက်')}>
+                <button className="icon-btn act-delete" onClick={() => setPendingTable(tb)} aria-label={t('ဖျက်')} title={t('ဖျက်')}>
                   <Icon name="trash" size={15} />
                 </button>
               </div>
@@ -262,6 +263,17 @@ export default function Settings({ section = 'shop', data, reload, showToast, on
             <div><strong>{t('Bluetooth ပရင့်တာ')}</strong><span>{t('Chrome/Edge မှ Bluetooth (BLE) ပရင့်တာ တိုက်ရိုက်ချိတ်ဆက်ပါ')}</span></div>
           </div>
         </section>
+      )}
+
+      {pendingTable && (
+        <ConfirmDialog
+          title={t('စားပွဲ ဖျက်မည်')}
+          message={t('ဖျက်မှာ သေချာပါသလား?')}
+          detail={<strong>{pendingTable.name}</strong>}
+          confirmLabel={t('ဖျက်')}
+          onConfirm={() => delTable(pendingTable)}
+          onCancel={() => setPendingTable(null)}
+        />
       )}
 
       {tableEdit && (

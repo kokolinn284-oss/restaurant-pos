@@ -3,6 +3,7 @@ import { api, money, today, METHOD_KEY } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field } from '../components/ui.jsx';
 import { downloadCsv } from '../csv.js';
+import { shopDate, shopTime } from '../time.js';
 
 export default function Reports({ showToast }) {
   const { t } = useI18n();
@@ -106,13 +107,20 @@ export default function Reports({ showToast }) {
         </div>
         {!shift ? <div className="empty">{t('ဆိုင် မဖွင့်ရသေးပါ')}</div> : (
           <div className="shift-grid">
-            <div><span>{t('ဖွင့်ချိန်')}</span><strong>{shift.shift.opened_at?.slice(11, 16)}</strong></div>
+            <div><span>{t('ဖွင့်ချိန်')}</span><strong>{shopDate(shift.shift.opened_at)} {shopTime(shift.shift.opened_at)}</strong></div>
+            <div><span>{t('အစ လက်ကျန်ငွေ')}</span><strong>{money(shift.shift.opening_cash || 0)}</strong></div>
             <div><span>{t('ဝင်ငွေ')}</span><strong>{money(shift.sales)}</strong></div>
             <div><span>{t('Order')}</span><strong>{shift.orderCount}</strong></div>
             <div><span>{t('လက်ငင်း ငွေ')}</span><strong>{money(shift.cash)}</strong></div>
             <div><span>{t('အကြွေး')}</span><strong>{money(shift.byMethod.find(m => m.method === 'credit')?.amount || 0)}</strong></div>
             <div><span>{t('အကြွေး ပြန်ရငွေ')}</span><strong>{money(shift.creditTotal || 0)}</strong></div>
+            <div><span>{t('လက်ငင်း အသုံးစရိတ်')}</span><strong>{money(shift.expenseCash || 0)}</strong></div>
             <div><span>{t('ပိတ်ရန် မျှော်မှန်း')}</span><strong>{money(shift.expectedCash)}</strong></div>
+          </div>
+        )}
+        {shift && (
+          <div className="shift-formula hint">
+            {t('အစ လက်ကျန်ငွေ')} {money(shift.shift.opening_cash || 0)} + {t('လက်ငင်း ငွေ')} {money(shift.cash)} + {t('အကြွေး ပြန်ရငွေ')} {money(shift.creditTotal || 0)} − {t('လက်ငင်း အသုံးစရိတ်')} {money(shift.expenseCash || 0)} = {t('ပိတ်ရန် မျှော်မှန်း')} {money(shift.expectedCash)}
           </div>
         )}
       </section>
@@ -256,8 +264,8 @@ export default function Reports({ showToast }) {
                 {shiftHistory.map(h => (
                   <tr key={h.shift.id}>
                     <td>
-                      <div>{h.shift.opened_at?.slice(0, 10)}</div>
-                      <small className="muted">{h.shift.opened_at?.slice(11, 16)}{h.shift.closed_at ? ` → ${h.shift.closed_at.slice(11, 16)}` : ` · ${t('ဖွင့်ထားဆဲ')}`}</small>
+                      <div>{shopDate(h.shift.opened_at)}</div>
+                      <small className="muted">{shopTime(h.shift.opened_at)}{h.shift.closed_at ? ` → ${shopTime(h.shift.closed_at)}` : ` · ${t('ဖွင့်ထားဆဲ')}`}</small>
                     </td>
                     <td>{h.staff_name || '—'}</td>
                     <td>{money(h.sales)}</td>
@@ -349,7 +357,7 @@ export default function Reports({ showToast }) {
                       <td className="neg"><strong>{money(a.amount || 0)}</strong></td>
                       <td>{a.actor_name || '—'}</td>
                       <td>{a.reason || '—'}</td>
-                      <td className="small muted">{(a.created_at || '').slice(11, 16) || '—'}</td>
+                      <td className="small muted">{a.created_at ? shopTime(a.created_at) : '—'}</td>
                     </tr>
                   );
                 })}

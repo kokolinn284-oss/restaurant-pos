@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api, money, setAuth, setUnauthorizedHandler } from './api.js';
+import { setServerOffsetMinutes, shopTime } from './time.js';
 import { useI18n } from './i18n.jsx';
 // Hot path (login + selling) loads eagerly; management/book-keeping screens are
 // split into per-screen chunks through lazy() so the first paint stays small.
@@ -27,7 +28,7 @@ const Settings = lazy(() => import('./screens/Settings.jsx'));
 const ProductSettings = lazy(() => import('./screens/ProductSettings.jsx'));
 const CustomerCatalog = lazy(() => import('./screens/CustomerCatalog.jsx'));
 import CalculatorModal from './components/CalculatorModal.jsx';
-import { Icon, ThemeToggle, LangToggle, Modal, Field, Empty } from './components/ui.jsx';
+import { Icon, ThemeToggle, LangToggle, Modal, Field, Empty, ConfirmDialog } from './components/ui.jsx';
 import { MenuSheet } from './components/MenuSheet.jsx';
 import {
   getDrafts, subscribeDrafts, pendingCount, syncDrafts, cacheBootstrap, getCachedBootstrap, removeDraft
@@ -61,7 +62,7 @@ const NAV = [
   { key: 'reports', label: 'အစီရင်ခံစာ', short: 'စာရင်း', icon: 'chart', tone: 'violet' },
   { key: 'analytics', label: 'ခွဲခြမ်းစိတ်ဖြာ', short: 'ခွဲခြမ်း', icon: 'chart', tone: 'violet' },
   { key: 'expenses', label: 'အသုံးစရိတ်', short: 'အသုံးစရိတ်', icon: 'cash', tone: 'rose' },
-  { key: 'audit', label: 'မှတ်တမ်း', short: 'မှတ်တမ်း', icon: 'shield', tone: 'rose' },
+  { key: 'audit', label: 'မှတ်တမ်း (Audit Log)', short: 'မှတ်တမ်း (Audit Log)', icon: 'shield', tone: 'rose' },
   // settings
   { key: 'settings', label: 'ဆက်တင်', short: 'ဆက်တင်', icon: 'gear', tone: 'slate' }
 ];
@@ -101,6 +102,8 @@ export default function App() {
   const [orderId, setOrderId] = useState(null);
   const [toast, setToast] = useState('');
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine !== false);
+  const [liveTick, setLiveTick] = useState(0);
+  const [pendingDiscard, setPendingDiscard] = useState(null);
   const [navOpen, setNavOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -221,6 +224,7 @@ export default function App() {
   const reload = useCallback(async () => {
     try {
       const d = await api('/bootstrap');
+      setServerOffsetMinutes(d.server_tz_offset_minutes);
       setData(d);
       cacheBootstrap(d);
       setOnline(true);
@@ -286,13 +290,17 @@ export default function App() {
   useEffect(() => {
     if (!staff || !session?.token) return;
     let alive = true;
-    const tick = () => { if (alive) reload(); };
-    tick();
-    const timer = setInterval(tick, 25000);
+    const tick = (live) => {
+      if (!alive) return;
+      if (live) setLiveTick(n => n + 1);
+      reload();
+    };
+    tick(false);
+    const timer = setInterval(() => tick(false), 25000);
     let es;
     try {
       es = new EventSource(`/api/events?token=${encodeURIComponent(session.token)}`);
-      es.onmessage = () => tick();
+      es.onmessage = () => tick(true);
     } catch {}
     return () => { alive = false; clearInterval(timer); if (es) es.close(); };
   }, [staff, session?.token, reload]);
@@ -358,7 +366,11 @@ export default function App() {
   }, [data, route, view]);
 
   if (route === 'catalog') {
-    return <CustomerCatalog />;
+    return (
+      <Suspense fallback={<AppSkeleton />}>
+        <CustomerCatalog />
+      </Suspense>
+    );
   }
 
   if (!staff) return <Login onLogin={login} />;
@@ -404,9 +416,12 @@ export default function App() {
   const pendingSync = pendingCount(drafts);
   const localOpen = drafts.filter(d => d.status === 'open').length;
 
-  const discardDraft = (key) => {
-    if (!window.confirm(t('ဒီ အော့ဖ်လိုင်း order ကို ဖျက်မှာ သေချာပါသလား?'))) return;
+  const discardDraft = (key) => setPendingDiscard(key);
+  const confirmDiscardDraft = () => {
+    const key = pendingDiscard;
+    if (!key) return;
     removeDraft(key);
+    setPendingDiscard(null);
     if (orderId === key) { setOrderId(null); setView('tables'); }
     showToast(t('ဖျက်ပြီးပါပြီ'));
   };
@@ -421,7 +436,7 @@ export default function App() {
     switch (view) {
       case 'dashboard': return <Dashboard data={data} go={goto} />;
       case 'catalog': return <CustomerCatalog onBackToPos={() => goto('dashboard')} />;
-      case 'kitchen': return <Kitchen data={data} reload={reload} showToast={showToast} />;
+      case 'kitchen': return <Kitchen data={data} liveTick={liveTick} reload={reload} showToast={showToast} />;
       case 'menu': return <MenuAdmin data={data} reload={reload} showToast={showToast} />;
       case 'inventory': return <Inventory reload={reload} showToast={showToast} go={goto} />;
       case 'purchasing': return <Purchasing staff={staff} showToast={showToast} go={goto} />;
@@ -513,14 +528,6 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="sidebar-tools">
-          <button className="icon-btn side-toggle" onClick={() => setCalcOpen(true)}
-            title={t('ဂဏန်းတွက်စက်')} aria-label={t('ဂဏန်းတွက်စက်')}>
-            <Icon name="calculator" />
-          </button>
-          <ThemeToggle className="side-toggle" />
-          <LangToggle />
-        </div>
         <div className="sidebar-foot">
           <div className="profile">
             <div className="avatar">{(staff.name || '?').slice(0, 1)}</div>
@@ -703,6 +710,15 @@ export default function App() {
           onOpen={(key) => { setSyncOpen(false); openOrder(key); }}
           onRemove={discardDraft} />
       )}
+      {pendingDiscard && (
+        <ConfirmDialog
+          title={t('အော့ဖ်လိုင်း order ဖျက်မည်')}
+          message={t('ဒီ အော့ဖ်လိုင်း order ကို ဖျက်မှာ သေချာပါသလား?')}
+          confirmLabel={t('ဖျက်')}
+          onConfirm={confirmDiscardDraft}
+          onCancel={() => setPendingDiscard(null)}
+        />
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
@@ -738,7 +754,7 @@ function SyncPanel({ drafts, online, syncing, onSync, onClose, onOpen, onRemove 
               <div className="grow">
                 <strong>#{d.order_no} · {money(d.total)}</strong>
                 <small className="muted">
-                  {d.items.length} {t('မျိုး')} · {d.opened_at?.slice(11, 16)}
+                  {d.items.length} {t(d.items.length === 1 ? 'ပစ္စည်း တစ်မျိုး' : 'မျိုး')}{d.opened_at ? ` · ${shopTime(d.opened_at)}` : ''}
                 </small>
                 {d.error && <div className="error-text">{d.error}</div>}
               </div>

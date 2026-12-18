@@ -46,6 +46,8 @@ export function DataTableToolbar({
 }) {
   const { t } = useI18n();
   const narrow = useMediaQuery('(max-width: 1180px)');
+  const compact = useMediaQuery('(max-width: 1360px)');
+  const phone = useMediaQuery('(max-width: 720px)');
   const [sheet, setSheet] = useState(null); // 'category' | 'sort' | 'advanced' | 'more'
   const [importModal, setImportModal] = useState(false);
 
@@ -260,6 +262,12 @@ export function DataTableToolbar({
       icon="more"
       onClose={closeSheet}
     >
+      {phone && toolbarStart && (
+        <div className="more-toolbar-row">
+          <span className="more-toolbar-label">{t('လုပ်ဆောင်ချက်များ')}</span>
+          <div className="more-toolbar-actions">{toolbarStart}</div>
+        </div>
+      )}
       {categoryFilter && (
         <SheetOption
           label={t('အမျိုးအစား ရွေးချယ်ရန်')}
@@ -309,6 +317,7 @@ export function DataTableToolbar({
       tone="filter"
       icon="filter"
       label={narrow ? undefined : t('အသေးစိတ်')}
+      iconOnly={narrow || compact}
       badge={activeFilterCount}
       selected={activeFilterCount > 0}
       onClick={() => setSheet('advanced')}
@@ -322,6 +331,7 @@ export function DataTableToolbar({
       tone="filter"
       icon="tag"
       label={currentCategory ? t(currentCategory.label ?? currentCategory.name) : t('အမျိုးအစား')}
+      iconOnly={compact}
       selected={!!currentCategory}
       onClick={() => setSheet('category')}
       title={t('အမျိုးအစား ရွေးချယ်ရန်')}
@@ -332,6 +342,7 @@ export function DataTableToolbar({
       tone="sort"
       icon={sortOrder === 'asc' ? 'sortAsc' : 'sortDesc'}
       label={currentSort ? t(currentSort.label) : t('စီစဉ်ရန်')}
+      iconOnly={compact}
       onClick={() => setSheet('sort')}
       title={t('စီစဉ်ရန်')}
     />
@@ -342,7 +353,7 @@ export function DataTableToolbar({
       tone="view"
       icon={viewMode === 'grid' ? 'list' : 'grid'}
       selected={viewMode !== 'grid'}
-      iconOnly={narrow}
+      iconOnly={narrow || compact}
       label={viewMode === 'grid' ? t('ဇယား') : t('ကတ်ကွက်')}
       onClick={() => setViewMode(viewMode === 'grid' ? 'table' : 'grid')}
       title={viewMode === 'grid' ? t('ဇယားကွက် မြင်ကွင်း') : t('ကတ်ကွက် မြင်ကွင်း')}
@@ -350,18 +361,18 @@ export function DataTableToolbar({
   );
 
   const excelChip = onExportExcel && !narrow && (
-    <Chip3D tone="excel" icon="download" label="Excel" onClick={onExportExcel} title={t('Excel သို့ ထုတ်ယူမည်')} />
+    <Chip3D tone="excel" icon="download" iconOnly={compact} label="Excel" onClick={onExportExcel} title={t('Excel သို့ ထုတ်ယူမည်')} />
   );
 
   const importChip = onImportExcel && !narrow && (
-    <Chip3D tone="excel" icon="upload" label={t('တင်သွင်း')} onClick={() => setImportModal(true)} title={t('Excel မှ တင်သွင်းမည်')} />
+    <Chip3D tone="excel" icon="upload" iconOnly={compact} label={t('တင်သွင်း')} onClick={() => setImportModal(true)} title={t('Excel မှ တင်သွင်းမည်')} />
   );
 
   const moreChip = (
     <Chip3D
       tone="more"
       icon="more"
-      iconOnly={!narrow}
+      iconOnly={compact}
       label={narrow ? t('ပိုမို') : undefined}
       onClick={() => setSheet('more')}
       title={t('ပိုမို ရွေးချယ်ရန်')}
@@ -371,7 +382,7 @@ export function DataTableToolbar({
   return (
     <div className="data-toolbar-wrapper">
       <div className="data-toolbar qbar">
-        {toolbarStart && <span className="qbar-start">{toolbarStart}</span>}
+        {toolbarStart && !phone && <span className="qbar-start">{toolbarStart}</span>}
         <div className="toolbar-search-group qbar-search">
           <SearchBox value={search} onChange={setSearch} placeholder={t('အမြန် ရှာဖွေပါ...')} className="capsule" />
           {!narrow && <span className="qbar-search-fill" aria-hidden="true" />}
@@ -429,7 +440,7 @@ export function Pagination({
   pageSizeOptions = [10, 25, 50, 100],
   label,
 }) {
-  const { t } = useI18n();
+  const { t, isEn } = useI18n();
   const totalPages = pageSize === 'all' ? 1 : Math.ceil(totalItems / pageSize) || 1;
   const startItem = totalItems === 0 ? 0 : pageSize === 'all' ? 1 : (currentPage - 1) * pageSize + 1;
   const endItem = pageSize === 'all' ? totalItems : Math.min(currentPage * pageSize, totalItems);
@@ -440,12 +451,12 @@ export function Pagination({
     <div className="pagination-bar">
       <div className="pagination-info">
         <span>
-          {label || t('ပစ္စည်း')} <strong>{startItem}–{endItem}</strong> ({t('စုစုပေါင်း')} <strong>{totalItems}</strong> {t('ခု')})
+          <strong>{startItem}–{endItem}</strong> {isEn ? 'of' : '/'} <strong>{totalItems}</strong>
+          {label ? <span className="pagination-label"> · {label}</span> : null}
         </span>
 
         {onPageSizeChange && (
           <div className="page-size-selector">
-            <span>{t('တစ်မျက်နှာလျှင်')}</span>
             <select
               value={pageSize}
               onChange={(e) => onPageSizeChange(e.target.value === 'all' ? 'all' : Number(e.target.value))}
@@ -456,6 +467,7 @@ export function Pagination({
               ))}
               <option value="all">{t('အားလုံး')}</option>
             </select>
+            {pageSize !== 'all' && <span>/ {t('စာမျက်နှာ')}</span>}
           </div>
         )}
       </div>

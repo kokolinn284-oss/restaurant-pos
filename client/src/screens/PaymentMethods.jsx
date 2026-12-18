@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, ConfirmDialog } from '../components/ui.jsx';
 
 export default function PaymentMethods({ staff, showToast }) {
   const { t } = useI18n();
@@ -10,6 +10,7 @@ export default function PaymentMethods({ staff, showToast }) {
   const [newName, setNewName] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [editRow, setEditRow] = useState(null);
+  const [pendingRow, setPendingRow] = useState(null);
 
   const load = async () => {
     try { setRows(await api('/payment-methods')); } catch (e) { showToast(e.message); }
@@ -45,7 +46,7 @@ export default function PaymentMethods({ staff, showToast }) {
   };
 
   const remove = async (r) => {
-    if (!window.confirm(`${t('ဖျက်မှာ သေချာပါသလား?')}\n${t(r.name)}`)) return;
+    setPendingRow(null);
     try {
       await api(`/payment-methods/${r.id}`, { method: 'DELETE' });
       await load();
@@ -128,7 +129,7 @@ export default function PaymentMethods({ staff, showToast }) {
                       aria-label={t('ပြင်')} title={t('ပြင်')}>
                       <Icon name="edit" size={15} />
                     </button>
-                    <button className="icon-btn act-delete" onClick={() => remove(r)} aria-label={t('ဖျက်')} title={t('ဖျက်')}>
+                    <button className="icon-btn act-delete" onClick={() => setPendingRow(r)} aria-label={t('ဖျက်')} title={t('ဖျက်')}>
                       <Icon name="trash" size={15} />
                     </button>
                   </>
@@ -138,6 +139,17 @@ export default function PaymentMethods({ staff, showToast }) {
           ))}
         </div>
       </section>
+
+      {pendingRow && (
+        <ConfirmDialog
+          title={t('ငွေချေနည်း ဖျက်မည်')}
+          message={t('ဖျက်မှာ သေချာပါသလား?')}
+          detail={<strong>{t(pendingRow.name)}</strong>}
+          confirmLabel={t('ဖျက်')}
+          onConfirm={() => remove(pendingRow)}
+          onCancel={() => setPendingRow(null)}
+        />
+      )}
 
       {addOpen && (
         <Modal title={t('ငွေချေနည်း အသစ်')} onClose={() => setAddOpen(false)} footer={<>

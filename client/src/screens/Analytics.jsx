@@ -45,17 +45,27 @@ export default function Analytics({ showToast, go }) {
         <div className="stat-card">
           <span><Icon name="cash" size={14} /> {t('ရောင်းရငွေ')}</span>
           <strong>{money(totals.revenue)}</strong>
-          <small className="muted">{totals.orders || 0} {t('ဘောက်ချာ')}</small>
+          <small className="muted">{totals.orders || 0} {t(totals.orders === 1 ? 'ဘောက်ချာ' : 'ဘောက်ချာများ')}</small>
         </div>
         <div className="stat-card indigo">
           <span><Icon name="box" size={14} /> {t('ကုန်ပစ္စည်း ကုန်ကျ (COGS)')}</span>
           <strong>{money(totals.cogs)}</strong>
-          <small className="muted">{t('အရောင်းမှ တွက်ချက်')}</small>
+          <small className="muted">{totals.cogs_missing > 0 ? t('{n} ဟင်း ဈေးနှုန်း မသတ်မှတ်ပါ — COGS နည်းနေနိုင်သည်', { n: totals.cogs_missing }) : t('အရောင်းမှ တွက်ချက်')}</small>
         </div>
         <div className="stat-card">
-          <span><Icon name="chart" size={14} /> {t('အမြတ်')}</span>
+          <span><Icon name="chart" size={14} /> {t('အကြမ်းအမြတ်')}</span>
           <strong>{money(totals.gross_profit)}</strong>
           <small className="muted">{totals.gross_margin_pct || 0}% {t('အမြတ် ရာခိုင်နှုန်း')}</small>
+        </div>
+        <div className="stat-card rose">
+          <span><Icon name="cash" size={14} /> {t('အသုံးစရိတ်')}</span>
+          <strong>{money(totals.expenses)}</strong>
+          <small className="muted">{totals.revenue > 0 ? `${Math.round((totals.expenses / totals.revenue) * 1000) / 10}% ${t('အရောင်း၏')}` : t('လစဉ် လည်ပတ်စရိတ်')}</small>
+        </div>
+        <div className="stat-card indigo">
+          <span><Icon name="chart" size={14} /> {t('အသားတင် အမြတ်')}</span>
+          <strong className={totals.net_profit < 0 ? 'neg' : ''}>{money(totals.net_profit)}</strong>
+          <small className="muted">{totals.net_margin_pct || 0}% {t('အသားတင် အမြတ်နှုန်း')}</small>
         </div>
         <div className="stat-card rose">
           <span><Icon name="trash" size={14} /> {t('လွင့်ဆုံးရှုံး')}</span>
@@ -68,8 +78,8 @@ export default function Analytics({ showToast, go }) {
           <span><Icon name="cart" size={14} /> {t('ဝယ်ယူငွေ')}</span>
           <strong>{money(totals.purchases)}</strong>
           <small className="muted">
-            {t('ကုန်သည် အကြွေး')} {money(totals.payable)} ·
-            {' '}<button type="button" className="link-btn" onClick={() => go('suppliers')}>{t('ငွေချေရန်')}</button>
+            {t('ကုန်သည် အကြွေး')} {money(totals.payable)}
+            {' · '}<button type="button" className="link-btn" onClick={() => go('suppliers')}>{t('ငွေချေရန်')}</button>
           </small>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, Switch, SearchBox, AddableSelect, stationLabel } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, Switch, SearchBox, AddableSelect, stationLabel, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
 import CardActionMenu from '../components/CardMenu.jsx';
 import { SummarySection, Chip3D, useNarrow } from '../components/datapos.jsx';
@@ -37,6 +37,7 @@ const emptyPromo = {
 export default function MenuAdmin({ data, reload, showToast }) {
   const { t, isEn, isMy } = useI18n();
   const [tab, setTab] = useState('items'); // 'items' | 'promotions'
+  const [pendingDelete, setPendingDelete] = useState(null);
   const [catId, setCatId] = useState('all');
 
   const stations = data.stations?.length
@@ -225,7 +226,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
   };
 
   const removeItem = async (it) => {
-    if (!window.confirm(`"${it.name}" ${t('ဖျက်မှာ သေချာပါသလား?')}`)) return;
+    setPendingDelete(null);
     try {
       await api(`/items/${it.id}`, { method: 'DELETE' });
       await reload();
@@ -296,11 +297,11 @@ export default function MenuAdmin({ data, reload, showToast }) {
   };
 
   const delCat = async (c) => {
+    setPendingDelete(null);
     const dishCount = data.items.filter((i) => i.category_id === c.id).length;
     if (dishCount > 0) {
       return showToast(`${t('ဒီအမျိုးအစားတွင် ဟင်း')} ${dishCount} ${t('မျိုး ရှိနေသောကြောင့် ဖျက်၍မရပါ')}`);
     }
-    if (!window.confirm(`"${c.name}" ${t('ဖျက်မှာ သေချာပါသလား?')}`)) return;
     try {
       await api(`/categories/${c.id}`, { method: 'DELETE' });
       if (catId === c.id) setCatId('all');
@@ -313,7 +314,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
 
   // Bulk Handlers
   const handleBulkDelete = async () => {
-    if (!window.confirm(`${selectedIds.length} ${t('ခု ဖျက်မှာ သေချာပါသလား?')}`)) return;
+    setPendingDelete(null);
     try {
       await api('/items/bulk-delete', { method: 'POST', body: JSON.stringify({ ids: selectedIds }) });
       setSelectedIds([]);
@@ -458,7 +459,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
   };
 
   const removePromo = async (p) => {
-    if (!window.confirm(`"${p.name}" ${t('ဖျက်မှာ သေချာပါသလား?')}`)) return;
+    setPendingDelete(null);
     try {
       await api(`/promotions/${p.id}`, { method: 'DELETE' });
       await reload();
@@ -531,7 +532,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
       label: t('ဖျက်မည်'),
       icon: 'trash',
       variant: 'danger',
-      onClick: handleBulkDelete,
+      onClick: () => setPendingDelete({ kind: 'bulk' }),
     },
   ];
 
@@ -700,7 +701,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
                                 icon: 'trash',
                                 label: t('ဖျက်'),
                                 danger: true,
-                                onClick: () => removeItem(it),
+                                onClick: () => setPendingDelete({ kind: 'item', item: it }),
                               },
                             ]}
                           />
@@ -846,7 +847,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
                               <button
                                 type="button"
                                 className="link-btn act-delete"
-                                onClick={() => removeItem(it)}
+                                onClick={() => setPendingDelete({ kind: 'item', item: it })}
                               >
                                 {t('ဖျက်')}
                               </button>
@@ -1030,7 +1031,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
                           <button
                             type="button"
                             className="icon-btn small act-delete"
-                            onClick={() => delCat(c)}
+                            onClick={() => setPendingDelete({ kind: 'cat', cat: c })}
                             title={dishes.length > 0 ? t('ဒီအမျိုးအစားတွင် ဟင်းများ ရှိနေပါသည်') : t('ဖျက်')}
                           >
                             <Icon name="trash" size={14} />
@@ -1099,7 +1100,7 @@ export default function MenuAdmin({ data, reload, showToast }) {
                     <button
                       type="button"
                       className="btn sm act-delete"
-                      onClick={() => removePromo(p)}
+                      onClick={() => setPendingDelete({ kind: 'promo', promo: p })}
                     >
                       {t('ဖျက်')}
                     </button>
@@ -1529,6 +1530,27 @@ export default function MenuAdmin({ data, reload, showToast }) {
           </button>
         </Modal>
       )}
+      {pendingDelete && (
+        <ConfirmDialog
+          title={pendingDelete.kind === 'cat' ? t('အမျိုးအစား ဖျက်မည်')
+            : pendingDelete.kind === 'promo' ? t('ပရိုမိုးရှင်း ဖျက်မည်')
+              : pendingDelete.kind === 'bulk' ? t('ဟင်းများ ဖျက်မည်') : t('ဟင်း ဖျက်မည်')}
+          message={t('ဖျက်မှာ သေချာပါသလား?')}
+          detail={pendingDelete.kind === 'bulk'
+            ? <strong>{selectedIds.length} {t('ခု')}</strong>
+            : <strong>{(pendingDelete.item || pendingDelete.cat || pendingDelete.promo).name}</strong>}
+          confirmLabel={t('ဖျက်')}
+          onConfirm={() => {
+            const p = pendingDelete;
+            if (p.kind === 'item') removeItem(p.item);
+            else if (p.kind === 'cat') delCat(p.cat);
+            else if (p.kind === 'promo') removePromo(p.promo);
+            else handleBulkDelete();
+          }}
+          onCancel={() => setPendingDelete(null)}
+        />
+      )}
+
     </div>
   );
 }

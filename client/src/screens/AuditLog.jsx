@@ -5,6 +5,7 @@ import { Icon, Empty, PageToolbar } from '../components/ui.jsx';
 import { Chip3D, QuerySheet, SheetOption } from '../components/datapos.jsx';
 import { Pagination } from '../components/DataTableToolbar.jsx';
 import { downloadCsv } from '../csv.js';
+import { shopDateTime12 } from '../time.js';
 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
@@ -95,7 +96,7 @@ export default function AuditLog({ showToast }) {
     downloadCsv(`audit-${from}-${to}.csv`,
       [t('အချိန်'), t('လုပ်ဆောင်ချက်'), t('ဝန်ထမ်း'), t('Order'), t('စားပွဲ'), t('ဟင်း'), t('အရေအတွက်'), t('ပမာဏ'), t('အကြောင်းပြချက်')],
       (data.rows || []).map(r => [
-        r.created_at, actionLabel(r.action), r.actor_name || '', r.order_no || '', r.table_name || '',
+        shopDateTime12(r.created_at), actionLabel(r.action), r.actor_name || '', r.order_no || '', r.table_name || '',
         r.item_name || '', r.qty || '', r.amount || 0, r.reason || ''
       ]));
   };
@@ -221,7 +222,7 @@ export default function AuditLog({ showToast }) {
               <tbody>
                 {(data.rows || []).map(r => (
                   <tr key={r.id}>
-                    <td className="nowrap muted">{r.created_at?.slice(0, 16)}</td>
+                    <td className="nowrap muted">{shopDateTime12(r.created_at)}</td>
                     <td><span className={`badge ${ACTION_TONE[r.action] || 'indigo'}`}>{actionLabel(r.action)}</span></td>
                     <td>{r.actor_name || '—'}</td>
                     <td className="nowrap">
@@ -249,7 +250,6 @@ export default function AuditLog({ showToast }) {
           totalItems={data.total || 0}
           onPageChange={setPage}
           onPageSizeChange={setPageSize}
-          label={t('မှတ်တမ်း')}
         />
       </section>
     </div>

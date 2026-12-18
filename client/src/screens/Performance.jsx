@@ -44,7 +44,7 @@ function AlcBars({ series }) {
   return (
     <div className="alch-bars">
       {series.map((d) => (
-        <div className="alch-col" key={d.date} title={`${fmtDay(d.date)} · ရောင်းငွေ ${money(d.total)} · အရက် ${money(d.alcohol)}`}>
+        <div className="alch-col" key={d.date} title={`${fmtDay(d.date)} · ${money(d.total)} · ${money(d.alcohol)}`}>
           <i className="dim" style={{ height: `${Math.max(3, (d.total / max) * 100)}%` }} />
           <i className={d.alcohol ? '' : 'zero'} style={{ height: `${Math.max(3, (d.alcohol / max) * 100)}%` }} />
         </div>
@@ -96,7 +96,7 @@ export default function Performance({ staff, showToast }) {
           { value: 'staff', label: t('ဝန်ထမ်း') },
           { value: 'alcohol', label: t('အရက်/ဘီယာ') },
         ]} />
-        <Seg value={preset} onChange={setPreset} options={PRESETS.map((p) => ({ value: p.key, label: p.label }))} />
+        <Seg value={preset} onChange={setPreset} options={PRESETS.map((p) => ({ value: p.key, label: t(p.label) }))} />
         {preset === 'custom' ? (
           <div className="cmp-custom">
             <DateRangeField from={range?.from || ''} to={range?.to || ''}

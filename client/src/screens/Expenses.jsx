@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, money, today } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import { Icon, Modal, Field, Empty, PageToolbar, AddableSelect, DateRangeField } from '../components/ui.jsx';
+import { Icon, Modal, Field, Empty, PageToolbar, AddableSelect, DateRangeField, ConfirmDialog } from '../components/ui.jsx';
 import { downloadCsv } from '../csv.js';
 
 const CATS = ['ပစ္စည်းဝယ်ခြင်း', 'လစာ', 'ဆိုင်ငှားခ', 'မီတာ/ရေ', 'ပြင်ဆင်မှု', 'သယ်ယူပို့ဆောင်ခ', 'အခြား'];
@@ -25,6 +25,7 @@ export default function Expenses({ staff, reload, showToast }) {
   const [cats, setCats] = useState([]);
   const [data, setData] = useState({ rows: [], count: 0, total: 0, cash: 0, bank: 0, byCategory: [] });
   const [addOpen, setAddOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState(null);
   const [form, setForm] = useState(newForm);
   const canManage = staff?.role === 'owner';
 
@@ -57,9 +58,9 @@ export default function Expenses({ staff, reload, showToast }) {
   };
 
   const remove = async (x) => {
-    if (!window.confirm(`${t('ဖျက်မှာ သေချာပါသလား?')}\n${x.category || ''} · ${money(x.amount)}`)) return;
     try {
       await api(`/expenses/${x.id}`, { method: 'DELETE' });
+      setPendingDelete(null);
       await Promise.all([load(), loadCats()]);
       if (reload) await reload();
       showToast(t('ဖျက်ပြီးပါပြီ'));
@@ -120,7 +121,7 @@ export default function Expenses({ staff, reload, showToast }) {
           <small className="muted">{data.count} {t('မှတ်တမ်း')}</small>
         </div>
         <div className="stat-card">
-          <span>{t('လက်ငင်း ငွေ')}</span>
+          <span>{t('လက်ငင်း အသုံးစရိတ်')}</span>
           <strong>{money(data.cash)}</strong>
           <small className="muted">{t('ငွေပေးချေမှု')}</small>
         </div>
@@ -158,7 +159,7 @@ export default function Expenses({ staff, reload, showToast }) {
                     <td><strong>{money(x.amount)}</strong></td>
                     {canManage && (
                       <td>
-                        <button className="icon-btn act-delete" onClick={() => remove(x)} aria-label={t('ဖျက်')}>
+                        <button className="icon-btn act-delete" onClick={() => setPendingDelete(x)} aria-label={t('ဖျက်')}>
                           <Icon name="trash" size={15} />
                         </button>
                       </td>
@@ -170,6 +171,21 @@ export default function Expenses({ staff, reload, showToast }) {
           </div>
         )}
       </section>
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title={t('အသုံးစရိတ် ဖျက်မည်')}
+          message={t('ဒီအသုံးစရိတ်ကို ဖျက်မှာ သေချာပါသလား?')}
+          detail={<>
+            <strong>{pendingDelete.vendor || pendingDelete.category || t('အခြား')}</strong>
+            <span>{money(pendingDelete.amount)}</span>
+            {pendingDelete.category && pendingDelete.vendor ? <small className="muted">{pendingDelete.category}</small> : null}
+          </>}
+          confirmLabel={t('ဖျက်')}
+          onConfirm={() => remove(pendingDelete)}
+          onCancel={() => setPendingDelete(null)}
+        />
+      )}
 
       {addOpen && (
         <Modal title={t('အသုံးစရိတ် ထည့်')} onClose={() => setAddOpen(false)} footer={<>

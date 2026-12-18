@@ -3,8 +3,9 @@ import { api } from '../api.js';
 import { printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, stationLabel } from '../components/ui.jsx';
+import { agoFromNow } from '../time.js';
 
-export default function Kitchen({ data, reload, showToast }) {
+export default function Kitchen({ data, liveTick, reload, showToast }) {
   const { t, isEn, isMy } = useI18n();
   const stations = data.stations?.length
     ? data.stations
@@ -41,7 +42,17 @@ export default function Kitchen({ data, reload, showToast }) {
   /* The shell reloads bootstrap on every /api/events broadcast; a fresh `data`
      means a ticket was just sent up from a POS terminal, so pull the board now
      instead of waiting for the next 8s tick. */
-  useEffect(() => { load(); }, [data]);
+  useEffect(() => { load(); }, [data, liveTick]);
+
+  useEffect(() => {
+    const onFocus = () => load();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [station]);
 
   const served = async (row) => {
     try {
@@ -85,8 +96,9 @@ export default function Kitchen({ data, reload, showToast }) {
   }
 
   const ago = (s) => {
-    if (!s) return '';
-    const mins = Math.max(0, Math.round((Date.now() - new Date(s.replace(' ', 'T')).getTime()) / 60000));
+    const mins = agoFromNow(s);
+    if (mins == null) return '';
+    if (isEn) return mins < 1 ? 'Just now' : `${mins} min ago`;
     return mins < 1 ? t('ယခုလေးတင်') : `${mins} ${t('မိနစ်')}`;
   };
 
@@ -125,9 +137,9 @@ export default function Kitchen({ data, reload, showToast }) {
         {Object.values(groups).map(g => (
           <div className="kds-card" key={g.header.order_id}>
             <div className="kds-head">
-              <strong>#{g.header.order_no}</strong>
+              <strong className="kds-order-no">#{g.header.order_no}</strong>
               <span className="badge amber">{g.header.type === 'dine_in' ? g.header.table_name : g.header.type === 'delivery' ? t('ပို့ဆောင်') : t('ပါဆယ်')}</span>
-              <span className="muted small">{ago(g.header.sent_at)}</span>
+              <span className="muted small kds-ago">{ago(g.header.sent_at)}</span>
               <button className="icon-btn small" onClick={() => printTicket(g)} title={t('ပရင့်')}>
                 <Icon name="print" size={16} />
               </button>
