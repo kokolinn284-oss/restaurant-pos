@@ -57,6 +57,12 @@ node server/index.js     # API on :3000
 
 `start.bat` is the Windows convenience launcher.
 
+If every `/api` call in the browser comes back `405` with an empty body, another desktop app has
+bound `127.0.0.1:3000` more specifically than our `0.0.0.0` listener (seen with Applio) and is
+answering instead of the POS. Check with `netstat -ano | findstr :3000`, then start dev against the
+next loopback address, which still reaches our bind: `POS_API_TARGET=http://127.0.0.2:3000 npm run dev`
+(or open the app at `http://192.168.x.x:3000`). `npm run gate` is immune — it picks a free port.
+
 ### Environment variables (see `.env.example`)
 
 | Var | Meaning |
