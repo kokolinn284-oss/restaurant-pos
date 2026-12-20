@@ -386,6 +386,11 @@ if (!db.prepare("SELECT 1 FROM settings WHERE key = 'payment_methods_seeded'").g
 const count = (table) => db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get().c;
 
 export function seed() {
+  /* Demo rows are the starting point of a brand-new database, not a repair job. Each block used to
+     test its own table for emptiness, so an operator who deleted a seeded member (or a seeded PIN)
+     got it back on the next boot. Staff is the signal: it is the first thing seeded here and every
+     shop that has been used has at least one row. */
+  const fresh = count('staff') === 0;
   const defaults = {
     shop_name: 'စည်တော်ကြီး မြန်မာရိုးရာ စားသောက်ဆိုင် & စည်ဘီယာ',
     shop_name_en: 'Si Daw Gyi Traditional Restaurant & Beer Garden',
@@ -409,14 +414,14 @@ export function seed() {
   const insSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(defaults)) insSetting.run(k, v);
 
-  if (count('staff') === 0) {
+  if (fresh) {
     const ins = db.prepare('INSERT INTO staff (name, pin, role) VALUES (?, ?, ?)');
     ins.run('ဆိုင်ရှင်', hashPin('1234'), 'owner');
     ins.run('ကောင်တာ', hashPin('1111'), 'cashier');
     ins.run('စားပွဲထိုး', hashPin('2222'), 'waiter');
   }
 
-  if (count('categories') === 0) {
+  if (fresh && count('categories') === 0) {
     const ins = db.prepare('INSERT INTO categories (name, sort) VALUES (?, ?)');
     const cats = [
       'မြန်မာထမင်းနှင့် ဟင်းလျာများ',
@@ -431,7 +436,7 @@ export function seed() {
     cats.forEach((c, i) => ins.run(c, (i + 1) * 10));
   }
 
-  if (count('menu_items') === 0) {
+  if (fresh && count('menu_items') === 0) {
     const ins = db.prepare(`INSERT INTO menu_items (category_id, name, price, cost, unit, sort, is_alcohol, station, image)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 
@@ -501,7 +506,7 @@ export function seed() {
     for (const it of items) ins.run(...it);
   }
 
-  if (count('tables') === 0) {
+  if (fresh && count('tables') === 0) {
     const ins = db.prepare('INSERT INTO tables (name, zone, seats) VALUES (?, ?, ?)');
     for (let i = 1; i <= 8; i++) ins.run(`စားပွဲ ${i}`, 'ဆိုင်တွင်း (Aircon)', 4);
     for (let i = 9; i <= 14; i++) ins.run(`စားပွဲ ${i}`, 'အပြင်ဘက် (Garden)', 4);
@@ -509,7 +514,7 @@ export function seed() {
     ins.run('VIP-2', 'VIP အခန်း', 10);
   }
 
-  if (count('inventory_items') === 0) {
+  if (fresh && count('inventory_items') === 0) {
     const ins = db.prepare('INSERT INTO inventory_items (name, unit, qty, reorder_level, cost) VALUES (?, ?, ?, ?, ?)');
     const inv = [
       ['ဆန် (ပေါ်ဆန်းမွှေး)', 'ကီလို', 100, 20, 3500],
@@ -536,13 +541,15 @@ export function seed() {
     for (const row of inv) ins.run(...row);
   }
 
-  if (count('customers') === 0) {
+  if (fresh && count('customers') === 0) {
     const ins = db.prepare('INSERT INTO customers (name, phone, points, tier) VALUES (?, ?, ?, ?)');
     ins.run('ဦးကျော်သူ', '09-450012345', 50, 'gold');
     ins.run('ဒေါ်သန်းသန်းဆင့်', '09-798881234', 20, 'normal');
     ins.run('ကိုဝင်းမင်းထွန်း', '09-250098765', 85, 'vip');
   }
 
+  /* Not gated on `fresh`: recipes are derived from the seeded menu/inventory names, so an
+     upgraded database that predates the recipe table still needs this backfill once. */
   if (count('recipe_items') === 0 && count('menu_items') > 0 && count('inventory_items') > 0) {
     const mi = Object.fromEntries(db.prepare('SELECT id, name FROM menu_items').all().map(r => [r.name, r.id]));
     const inv = Object.fromEntries(db.prepare('SELECT id, name FROM inventory_items').all().map(r => [r.name, r.id]));
@@ -570,7 +577,7 @@ export function seed() {
     }
   }
 
-  if (count('promotions') === 0) {
+  if (fresh && count('promotions') === 0) {
     const ins = db.prepare('INSERT INTO promotions (name, type, value, min_subtotal, start_time, end_time, active) VALUES (?, ?, ?, ?, ?, ?, ?)');
     ins.run('နေ့လယ်စာ ပရိုမိုးရှင်း (၁၀%)', 'percent', 10, 15000, '11:00', '14:00', 1);
     ins.run('ညနေဘီယာ Happy Hour (၅%)', 'percent', 5, 20000, '17:00', '20:00', 1);

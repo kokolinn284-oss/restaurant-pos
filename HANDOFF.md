@@ -82,7 +82,10 @@ First boot seeds a fresh DB (staff, menu, tables, inventory). Seeded login PINs:
 | cashier (ကောင်တာ) | `1111` |
 | waiter (စားပွဲထိုး) | `2222` |
 
-These are seed defaults for a brand-new DB only — a real deployment changes them.
+These are seed defaults for a brand-new DB only — a real deployment changes them. `seed()` runs on every
+boot but each demo block is gated on `fresh = count('staff') === 0` (`server/db.js`), so deleting a seeded
+member, PIN, table or promo is **permanent** — it does not reappear at the next restart. The one
+exception is `recipe_items`, which still backfills once for a database that predates the recipe table.
 
 ---
 
@@ -98,15 +101,18 @@ any time.
 
 The one script that is *meant* to delete live rows is `scripts/purge-demo.mjs` — it clears the
 pre-timezone-fix demo ledger (bills, payments, credits, shifts, PO/GRN/stock history, expenses, audit,
-sessions) and keeps staff, menu, tables, inventory levels, suppliers, settings and **customers**. It is
+sessions) and keeps staff, menu, tables, inventory levels, suppliers, settings and **members**. It is
 dry-run by default: without `--yes` it only prints the per-table counts and exits 2. With `--yes` it
 checkpoints and refuses to run on a WAL it cannot prove empty, writes a timestamped
 `pos.pre-purge-<stamp>.db` beside the DB, **re-opens that backup and aborts if it is unreadable**, then
-deletes inside one transaction that rolls back on any error. It never creates a database, never runs a
-migration, and never re-seeds (`user_version` stays put). Two consequences it warns about and does not
-"fix": `inventory_items.qty` is left at its physical level while the movements that produced it are gone
-(do a stock count to reconcile), and clearing `sessions` signs every till out. Point it at a copy first —
-`node scripts/purge-demo.mjs --data-dir=<copy> --yes` — and stop the server before the real run.
+deletes inside one transaction that rolls back on any error. It never creates a database and never runs a
+migration (`user_version` stays put); `seed()` still runs at the next boot but only fills a brand-new
+database, so purged demo rows stay gone. Add `--customers` to also drop the three seeded demo members —
+off by default because a live shop's regulars and their points live in the same table. Two consequences
+it warns about and does not "fix": `inventory_items.qty` is left at its physical level while the
+movements that produced it are gone (do a stock count to reconcile), and clearing `sessions` signs every
+till out. Point it at a copy first — `node scripts/purge-demo.mjs --data-dir=<copy> --yes` — and stop the
+server before the real run.
 
 ---
 

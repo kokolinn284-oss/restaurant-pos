@@ -12,6 +12,7 @@
      node scripts/purge-demo.mjs --help
      node scripts/purge-demo.mjs                      counts only, exits 2 (nothing touched)
      node scripts/purge-demo.mjs --yes                backup + delete against ./data
+     node scripts/purge-demo.mjs --customers --yes    also drop the seeded demo members
      node scripts/purge-demo.mjs --data-dir=<path> --yes
 
    POS_DATA_DIR wins over the default `./data`, exactly like server/db.js; --data-dir wins
@@ -28,20 +29,23 @@ const USAGE = `purge-demo.mjs — wipe demo transactions, keep configuration
   node scripts/purge-demo.mjs --help                 this text
   node scripts/purge-demo.mjs                        dry run: prints counts, exits 2
   node scripts/purge-demo.mjs --yes                  backup, then delete
+  node scripts/purge-demo.mjs --customers --yes      also delete the seeded demo members
   node scripts/purge-demo.mjs --data-dir=<path> --yes
 
 Database resolution matches the app: --data-dir, else POS_DATA_DIR, else <cwd>/data;
-the file is always pos.db inside it. Nothing is deleted without --yes.`;
+the file is always pos.db inside it. Nothing is deleted without --yes.
+Members are kept by default: a live shop may have real credit balances attached.`;
 
 const fail = (message) => { console.error(`\nABORT — ${message}`); process.exit(1); };
 
 for (const a of argv) {
-  if (a === '--yes' || a === '--help' || a === '-h' || a.startsWith('--data-dir=')) continue;
+  if (a === '--yes' || a === '--help' || a === '-h' || a === '--customers' || a.startsWith('--data-dir=')) continue;
   fail(`unknown option "${a}" — run node scripts/purge-demo.mjs --help`);
 }
 if (argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); process.exit(0); }
 
 const YES = argv.includes('--yes');
+const WITH_CUSTOMERS = argv.includes('--customers');
 const override = argv.find(a => a.startsWith('--data-dir='))?.slice('--data-dir='.length).trim();
 if (argv.some(a => a.startsWith('--data-dir=')) && !override) fail('--data-dir= needs a path');
 
@@ -70,6 +74,17 @@ const GROUPS = [
     tables: ['expenses', 'audit_logs', 'sessions'],
   },
 ];
+
+/* The seeder's demo members. Only ever removed on request: a real shop's regulars live here, and
+   their points and credit balances cannot be rebuilt. server/db.js only seeds them on a brand-new
+   database, so once they are gone they do not come back on the next boot. */
+if (WITH_CUSTOMERS) {
+  GROUPS.push({
+    title: 'demo members (--customers)',
+    why: 'the three seeded members that came with a fresh database',
+    tables: ['customers'],
+  });
+}
 
 /* Configuration the owner typed in — deliberately untouched. role_permissions and the KDS
    screen config are rows in settings (not tables); the menu category table is `categories`. */
@@ -210,6 +225,7 @@ console.log(`\nRows still in the transactional tables: ${afterCount} (expected 0
 if (keptDrift.length) console.log(`NOTE: configuration tables changed row count: ${keptDrift.join(', ')}`);
 console.log(`Backup: ${backupPath}`);
 console.log(`Rerun note: PRAGMA user_version is untouched (${version}), so the server will not replay`);
-console.log('          migrations or seed() on next boot — purge-demo.mjs is a data-only operation.');
+console.log('          migrations on next boot. seed() does run again, but it only fills a brand-new');
+console.log('          database (staff empty), so purged demo rows do not come back.');
 console.log('\nDone. Restart the server and open a bill to confirm the cutoff now rolls at Yangon time.');
 if (total > 0) console.log('(The file does not shrink on its own; run VACUUM manually if you need it to.)');
