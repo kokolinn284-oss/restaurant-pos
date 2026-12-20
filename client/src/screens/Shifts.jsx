@@ -1,15 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { api, money } from '../api.js';
+import { api, money, apiWithMeta } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field } from '../components/ui.jsx';
-import { ActionBar } from '../components/DataTableToolbar.jsx';
+import { ActionBar, LoadMoreBar } from '../components/DataTableToolbar.jsx';
 import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { shopDate, shopTime } from '../time.js';
+
+const SHIFT_PAGE = 60;
 
 export default function Shifts({ showToast }) {
   const { t } = useI18n();
   const [shift, setShift] = useState(null);
   const [history, setHistory] = useState([]);
+  const [totalCount, setTotalCount] = useState(null);
+  const [moreBusy, setMoreBusy] = useState(false);
   const [modal, setModal] = useState(null);
   const [cash, setCash] = useState('');
   const [note, setNote] = useState('');
@@ -19,13 +23,31 @@ export default function Shifts({ showToast }) {
   const load = async () => {
     setLoading(true);
     try {
-      const [cur, hist] = await Promise.all([api('/shifts/current'), api('/shifts')]);
+      const [cur, hist] = await Promise.all([
+        api('/shifts/current'),
+        apiWithMeta(`/shifts?limit=${SHIFT_PAGE}&offset=0`)
+      ]);
       setShift(cur);
-      setHistory(hist || []);
+      setHistory(hist.rows || []);
+      setTotalCount(hist.totalCount);
     } catch (e) {
       showToast?.(String(e?.message || e) || t('ဖတ်ရန် မအောင်မြင်ပါ'));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadMore = async () => {
+    setMoreBusy(true);
+    try {
+      const { rows, totalCount } = await apiWithMeta(`/shifts?limit=${SHIFT_PAGE}&offset=${history.length}`);
+      const seen = new Set(history.map(h => h.shift.id));
+      setHistory(prev => [...prev, ...(rows || []).filter(h => !seen.has(h.shift.id))]);
+      if (totalCount != null) setTotalCount(totalCount);
+    } catch (e) {
+      showToast?.(String(e?.message || e) || t('ဖတ်ရန် မအောင်မြင်ပါ'));
+    } finally {
+      setMoreBusy(false);
     }
   };
   useEffect(() => { load(); }, []);
@@ -100,7 +122,7 @@ export default function Shifts({ showToast }) {
       <section className="panel">
         <div className="panel-head">
           <h3><Icon name="clock" size={16} /> {t('ဆိုင်ဖွင့်/ပိတ် မှတ်တမ်း')}</h3>
-          <span className="badge">{history.length}</span>
+          <span className="badge">{totalCount ?? history.length}</span>
         </div>
         {history.length === 0 ? <div className="empty">{t('ဒေတာ မရှိပါ')}</div> : (
           <div className="table-wrap">
@@ -137,6 +159,7 @@ export default function Shifts({ showToast }) {
             </table>
           </div>
         )}
+        <LoadMoreBar shown={history.length} total={totalCount ?? history.length} loading={moreBusy} onLoadMore={loadMore} />
       </section>
 
       {modal && (

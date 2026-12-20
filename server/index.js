@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { DATA_DIR, db } from './db.js';
+import { runtimeTimezone, YANGON_OFFSET_MINUTES } from './utils/helpers.js';
 
 // Middleware & Services
 import { authMiddleware } from './middleware/auth.js';
@@ -49,6 +50,8 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
+  // only matters if a hoster ever serves the PWA from another origin than the API
+  res.setHeader('Access-Control-Expose-Headers', 'X-Total-Count, X-Total-Outstanding');
   // /uploads carries its own stricter CSP from the mount below.
   if (!req.path.startsWith('/uploads')) res.setHeader('Content-Security-Policy', DOC_CSP);
   // Only meaningful once the hoster terminates TLS; needs POS_TRUST_PROXY=1.
@@ -127,6 +130,12 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   }
   console.log(`POS server: http://localhost:${PORT}`);
   for (const ip of ips) console.log(`  Network:  http://${ip}:${PORT}`);
+  const tz = runtimeTimezone();
+  if (tz.offsetMinutes !== YANGON_OFFSET_MINUTES) {
+    const abs = Math.abs(tz.offsetMinutes) / 60;
+    const label = `${tz.offsetMinutes >= 0 ? '+' : '-'}${abs}`;
+    console.warn(`[tz] process timezone is ${tz.timeZone} (UTC${label}) — daily cutoffs will not match Myanmar midnight. Start with TZ=Asia/Yangon`);
+  }
 });
 
 let shuttingDown = false;

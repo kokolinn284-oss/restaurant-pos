@@ -3,7 +3,7 @@ import { api, money } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty } from '../components/ui.jsx';
 import { Chip3D, SummarySection, useSummaryToggle } from '../components/datapos.jsx';
-import { ActionBar } from '../components/DataTableToolbar.jsx';
+import { ActionBar, LoadMoreBar } from '../components/DataTableToolbar.jsx';
 
 /* DataPOS_Lite-style purchasing: a direct purchase invoice (supplier → items →
    payment → save). Saving posts stock, the moving-average cost and the supplier
@@ -16,6 +16,7 @@ const ymd = (d = new Date()) => {
 };
 const TODAY = ymd();
 const BLANK_SUP = { name: '', phone: '', address: '', note: '' };
+const PICK_PAGE = 60;
 
 const METHODS = [
   { value: 'cash', label: 'ငွေသား', icon: 'cash', tone: 'emerald', tr: true },
@@ -47,6 +48,8 @@ export default function Purchasing({ staff, showToast, go }) {
   const [prodQ, setProdQ] = useState('');
   const [lineDlg, setLineDlg] = useState(null);
   const [lineErr, setLineErr] = useState('');
+  const [supLimit, setSupLimit] = useState(PICK_PAGE);
+  const [prodLimit, setProdLimit] = useState(PICK_PAGE);
 
   const load = async () => {
     try {
@@ -72,18 +75,22 @@ export default function Purchasing({ staff, showToast, go }) {
   const overpay = Math.max(0, paid - grand);
 
   /* ---------- pickers ---------- */
-  const supList = useMemo(() => {
+  /* Both lists are already fully loaded, so the window only bounds what is painted at
+     once — "load more" reveals the rest instead of hiding it behind a silent cap. */
+  const supMatches = useMemo(() => {
     const n = supQ.trim().toLowerCase();
-    const arr = n ? suppliers.filter((s) => `${s.name} ${s.phone || ''}`.toLowerCase().includes(n)) : suppliers;
-    return arr.slice(0, 60);
+    return n ? suppliers.filter((s) => `${s.name} ${s.phone || ''}`.toLowerCase().includes(n)) : suppliers;
   }, [suppliers, supQ]);
-  const prodList = useMemo(() => {
+  const prodMatches = useMemo(() => {
     const n = prodQ.trim().toLowerCase();
-    const arr = n
+    return n
       ? items.filter((i) => `${i.name} ${i.sku || ''} ${i.barcode || ''}`.toLowerCase().includes(n))
       : items;
-    return arr.slice(0, 60);
   }, [items, prodQ]);
+  const supList = useMemo(() => supMatches.slice(0, supLimit), [supMatches, supLimit]);
+  const prodList = useMemo(() => prodMatches.slice(0, prodLimit), [prodMatches, prodLimit]);
+  useEffect(() => { setSupLimit(PICK_PAGE); }, [supQ]);
+  useEffect(() => { setProdLimit(PICK_PAGE); }, [prodQ]);
 
   const openLine = (item, editIdx = -1) => {
     if (!item) return;
@@ -130,7 +137,7 @@ export default function Purchasing({ staff, showToast, go }) {
     const n = prodQ.trim().toLowerCase();
     if (!n) return;
     const hit = items.find((i) => String(i.barcode || '').toLowerCase() === n || String(i.sku || '').toLowerCase() === n)
-      || (prodList.length === 1 ? prodList[0] : null);
+      || (prodMatches.length === 1 ? prodMatches[0] : null);
     if (hit) { setProdOpen(false); setProdQ(''); openLine(hit); }
   };
 
@@ -225,7 +232,7 @@ export default function Purchasing({ staff, showToast, go }) {
               <div className="row gap wrap purchase-form-row">
                 <Field label={t('ကုန်သည်')}>
                   <button type="button" className="pe-picker" disabled={!canEdit}
-                    onClick={() => { setSupQ(''); setSupOpen(true); }}>
+                    onClick={() => { setSupQ(''); setSupLimit(PICK_PAGE); setSupOpen(true); }}>
                     {supplier
                       ? <strong>{supplier.name}</strong>
                       : <span className="muted">{t('မရွေးရသေး')}</span>}
@@ -245,7 +252,7 @@ export default function Purchasing({ staff, showToast, go }) {
             <div className="panel-head pe-head">
               <h3><span className="pe-hicon"><Icon name="box" size={15} /></span>{t('ပစ္စည်းများ')} ({form.lines.length})</h3>
               <Chip3D tone="add" icon="plus" label={t('ပစ္စည်းအသစ်ထည့်')}
-                onClick={() => { setProdQ(''); setProdOpen(true); }} title={t('ပစ္စည်းအသစ်ထည့်')} />
+                onClick={() => { setProdQ(''); setProdLimit(PICK_PAGE); setProdOpen(true); }} title={t('ပစ္စည်းအသစ်ထည့်')} />
             </div>
             <div className="pe-body">
               {form.lines.length === 0 ? (
@@ -400,6 +407,8 @@ export default function Purchasing({ staff, showToast, go }) {
               );
             })}
           </div>
+          <LoadMoreBar shown={supList.length} total={supMatches.length}
+            onLoadMore={() => setSupLimit((n) => n + PICK_PAGE)} label={t('ကုန်သည်')} />
         </Modal>
       )}
 
@@ -464,6 +473,8 @@ export default function Purchasing({ staff, showToast, go }) {
               );
             })}
           </div>
+          <LoadMoreBar shown={prodList.length} total={prodMatches.length}
+            onLoadMore={() => setProdLimit((n) => n + PICK_PAGE)} label={t('ပစ္စည်း')} />
         </Modal>
       )}
 

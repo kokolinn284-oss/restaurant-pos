@@ -1,21 +1,34 @@
 import { Router } from 'express';
 import { db, getSettings } from '../db.js';
-import { ymdLocal, normalizeTs } from '../utils/helpers.js';
+import { ymdLocal, normalizeTs, pageParams, sendPaged } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { logAudit } from '../services/audit-trail.js';
 
 export const financeRouter = Router();
 
 financeRouter.get('/api/credits', (req, res) => {
+  const { limit, offset } = pageParams(req, { limit: 200, max: 500 });
   const all = req.query.all === '1';
+  const q = String(req.query.q || '').trim();
+  const where = ['1 = 1'];
+  const args = [];
+  if (!all) where.push('c.settled_at IS NULL');
+  if (q) {
+    where.push('(cu.name LIKE ? OR cu.phone LIKE ? OR c.note LIKE ? OR o.order_no LIKE ?)');
+    args.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  const clause = where.join(' AND ');
+  const tables = `FROM credits c JOIN customers cu ON cu.id = c.customer_id LEFT JOIN orders o ON o.id = c.order_id`;
+  const total = db.prepare(`SELECT COUNT(*) AS c ${tables} WHERE ${clause}`).get(...args).c;
+  // the unpaid KPI has to survive paging, so the sum comes from SQL, not from the page
+  const outstanding = db.prepare('SELECT COALESCE(SUM(amount - paid), 0) AS amount FROM credits WHERE settled_at IS NULL').get().amount;
   const rows = db.prepare(`
     SELECT c.*, cu.name AS customer_name, cu.phone, o.order_no
-    FROM credits c JOIN customers cu ON cu.id = c.customer_id
-    LEFT JOIN orders o ON o.id = c.order_id
-    ${all ? '' : 'WHERE c.settled_at IS NULL'}
-    ORDER BY c.id DESC LIMIT 200
-  `).all();
-  res.json(rows);
+    ${tables}
+    WHERE ${clause}
+    ORDER BY c.id DESC LIMIT ? OFFSET ?
+  `).all(...args, limit, offset);
+  sendPaged(res, rows, total, { 'X-Total-Outstanding': outstanding });
 });
 
 financeRouter.post('/api/credits/:id/pay', (req, res) => {
@@ -164,6 +177,7 @@ financeRouter.delete('/api/expense-categories/:id', (req, res) => {
 });
 
 financeRouter.get('/api/expenses', (req, res) => {
+  const { limit, offset } = pageParams(req, { limit: 200, max: 1000 });
   const from = req.query.from || ymdLocal();
   const to = req.query.to || from;
   const q = String(req.query.q || '').trim();
@@ -176,24 +190,31 @@ financeRouter.get('/api/expenses', (req, res) => {
     where.push('(e.note LIKE ? OR e.vendor LIKE ? OR e.category LIKE ?)');
     args.push(`%${q}%`, `%${q}%`, `%${q}%`);
   }
+  const clause = where.join(' AND ');
+  // totals describe the whole filtered range, never just the page on screen
+  const agg = db.prepare(`
+    SELECT COUNT(*) AS count, COALESCE(SUM(e.amount), 0) AS total,
+           COALESCE(SUM(CASE WHEN e.method = 'cash' THEN e.amount ELSE 0 END), 0) AS cash,
+           COALESCE(SUM(CASE WHEN e.method = 'cash' THEN 0 ELSE e.amount END), 0) AS bank
+    FROM expenses e WHERE ${clause}
+  `).get(...args);
+  const byCategory = db.prepare(`
+    SELECT COALESCE(e.category, '') AS category, COALESCE(SUM(e.amount), 0) AS amount
+    FROM expenses e WHERE ${clause} GROUP BY COALESCE(e.category, '') ORDER BY amount DESC
+  `).all(...args);
   const rows = db.prepare(`
     SELECT e.id, e.category, e.amount, e.note, e.created_at, e.staff_id, e.vendor, e.method,
            ${day} AS spent_on, s.name AS staff_name
     FROM expenses e LEFT JOIN staff s ON s.id = e.staff_id
-    WHERE ${where.join(' AND ')} ORDER BY spent_on DESC, e.id DESC LIMIT 500
-  `).all(...args);
-  const byCategory = Object.values(rows.reduce((m, r) => {
-    const key = r.category || '';
-    m[key] = m[key] || { category: key, amount: 0 };
-    m[key].amount += r.amount;
-    return m;
-  }, {})).sort((a, b) => b.amount - a.amount);
+    WHERE ${clause} ORDER BY spent_on DESC, e.id DESC LIMIT ? OFFSET ?
+  `).all(...args, limit, offset);
+  res.setHeader('X-Total-Count', String(agg.count));
   res.json({
     rows,
-    count: rows.length,
-    total: rows.reduce((s, r) => s + r.amount, 0),
-    cash: rows.filter(r => r.method === 'cash').reduce((s, r) => s + r.amount, 0),
-    bank: rows.filter(r => r.method !== 'cash').reduce((s, r) => s + r.amount, 0),
+    count: agg.count,
+    total: agg.total,
+    cash: agg.cash,
+    bank: agg.bank,
     byCategory
   });
 });
@@ -343,12 +364,14 @@ export function currentShift() {
 financeRouter.get('/api/shifts/current', (req, res) => res.json(currentShift()));
 
 financeRouter.get('/api/shifts', (req, res) => {
+  const { limit, offset } = pageParams(req, { limit: 60, max: 300 });
+  const total = db.prepare('SELECT COUNT(*) AS c FROM shifts').get().c;
   const rows = db.prepare(`
     SELECT s.*, st.name AS staff_name FROM shifts s
     LEFT JOIN staff st ON st.id = s.staff_id
-    ORDER BY s.id DESC LIMIT 30
-  `).all();
-  res.json(rows.map(s => ({ ...shiftSummary(s), staff_name: s.staff_name })));
+    ORDER BY s.id DESC LIMIT ? OFFSET ?
+  `).all(limit, offset);
+  sendPaged(res, rows.map(s => ({ ...shiftSummary(s), staff_name: s.staff_name })), total);
 });
 
 financeRouter.post('/api/shifts/open', (req, res) => {

@@ -801,6 +801,25 @@ export function Pagination({
   );
 }
 
+/* Append-page footer for server-paged lists. Sits below the rows, never in the toolbar. */
+export function LoadMoreBar({ shown, total, loading = false, onLoadMore, label }) {
+  const { t } = useI18n();
+  if (!(Number(total) > Number(shown))) return null;
+  return (
+    <div className="loadmore-bar">
+      <span className="loadmore-info">
+        {t('ပြသထားသည် {shown} / {total}', { shown, total })}
+        {label ? <span className="pagination-label"> · {label}</span> : null}
+      </span>
+      <button type="button" className="btn sm outline loadmore-btn" onClick={onLoadMore} disabled={loading}
+        data-action="load-more">
+        {loading ? t('တင်နေသည်…') : t('နောက်ထပ် ကြည့်မည်')}
+        <Icon name={loading ? 'chevronUp' : 'chevronDown'} size={14} />
+      </button>
+    </div>
+  );
+}
+
 // Excel / CSV Import Modal Dialog
 function ExcelImportModal({ onClose, onImport, sampleTemplate }) {
   const { t } = useI18n();

@@ -1,19 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api, money, PAY_METHODS_FALLBACK } from '../api.js';
+import { api, money, PAY_METHODS_FALLBACK, apiWithMeta } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { shopDate, shopDateTime } from '../time.js';
 import { Icon, Modal, Field, ConfirmDialog } from '../components/ui.jsx';
-import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { DataTableToolbar, Pagination, LoadMoreBar } from '../components/DataTableToolbar.jsx';
 import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { downloadCsv } from '../csv.js';
 
 const CREDIT_METHODS = PAY_METHODS_FALLBACK.filter(m => m.code !== 'credit').map(m => [m.code, m.name]);
 const initialOf = (name) => (name || '?').trim().slice(0, 1);
+const PAGE_LIMIT = 200;
 
 export default function Credits({ data, staff, reload, showToast, go }) {
   const { t } = useI18n();
   const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('credits');
   const [rows, setRows] = useState([]);
+  const [totalCount, setTotalCount] = useState(null);
+  const [outstanding, setOutstanding] = useState(null);
+  const [moreBusy, setMoreBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [scope, setScope] = useState('open');
   const [q, setQ] = useState('');
@@ -23,30 +27,61 @@ export default function Credits({ data, staff, reload, showToast, go }) {
   const [settlePays, setSettlePays] = useState([]);
   const [undoRow, setUndoRow] = useState(null);
 
-  const creditTotal = Number(data.creditOutstanding || 0);
+  /* The header sum is exact for the whole ledger; bootstrap only covers what was loaded. */
+  const creditTotal = Number(outstanding ?? data.creditOutstanding ?? 0);
+  const totalRows = totalCount ?? rows.length;
+
+  /* Fetches run off the applied query, never the box mid-typing, so an appended page can
+     never mix two searches. */
+  const [appliedQ, setAppliedQ] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setAppliedQ(q.trim()), 250);
+    return () => clearTimeout(id);
+  }, [q]);
+
+  const params = () => {
+    const p = new URLSearchParams({ limit: String(PAGE_LIMIT) });
+    if (appliedQ) p.set('q', appliedQ);
+    if (scope === 'all') p.set('all', '1');
+    return p;
+  };
 
   const load = async () => {
     setLoading(true);
     try {
-      setRows(await api(scope === 'all' ? '/credits?all=1' : '/credits'));
+      const p = params();
+      p.set('offset', '0');
+      const { rows: got, totalCount: total, totalOutstanding } = await apiWithMeta(`/credits?${p}`);
+      setRows(got || []);
+      setTotalCount(total);
+      setOutstanding(totalOutstanding);
     } catch (e) {
       showToast(e.message);
     } finally {
       setLoading(false);
     }
   };
-  useEffect(() => { load(); }, [scope, data.creditOutstanding]);
+
+  const loadMore = async () => {
+    setMoreBusy(true);
+    try {
+      const p = params();
+      p.set('offset', String(rows.length));
+      const { rows: got, totalCount: total } = await apiWithMeta(`/credits?${p}`);
+      const seen = new Set(rows.map(r => r.id));
+      setRows(prev => [...prev, ...(got || []).filter(r => !seen.has(r.id))]);
+      if (total != null) setTotalCount(total);
+    } catch (e) {
+      showToast(e.message);
+    } finally {
+      setMoreBusy(false);
+    }
+  };
+
+  useEffect(() => { load(); }, [appliedQ, scope, data.creditOutstanding]);
   useEffect(() => { setPage(1); }, [q, scope, pageSize]);
 
-  const list = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return rows.filter(c => {
-      if (!needle) return true;
-      return (c.customer_name || '').toLowerCase().includes(needle)
-        || (c.phone || '').includes(needle)
-        || String(c.order_no || '').toLowerCase().includes(needle);
-    });
-  }, [rows, q]);
+  const list = rows;
 
   const paged = useMemo(() => {
     if (pageSize === 'all') return list;
@@ -81,7 +116,7 @@ export default function Credits({ data, staff, reload, showToast, go }) {
     setUndoRow(null);
     try {
       await api(`/credit-payments/${row.id}`, { method: 'DELETE', body: JSON.stringify({ reason: why.trim() }) });
-      const all = await api('/credits?all=1');
+      const all = await api('/credits?all=1&limit=500');
       const cur = all.find(c => c.id === settle.id);
       if (cur) setSettle({ ...cur, pay: Math.max(0, Number(cur.amount || 0) - Number(cur.paid || 0)), method: 'cash' });
       setSettlePays(await api(`/credits/${settle.id}/payments`));
@@ -91,10 +126,22 @@ export default function Credits({ data, staff, reload, showToast, go }) {
     } catch (e) { showToast(e.message); }
   };
 
-  const exportCsv = () => {
+  const exportCsv = async () => {
+    const p = params();
+    p.set('limit', '500');
+    let out = [];
+    try {
+      for (let offset = 0; ;) {
+        p.set('offset', String(offset));
+        const { rows: chunk, totalCount } = await apiWithMeta(`/credits?${p}`);
+        out = out.concat(chunk || []);
+        offset += (chunk || []).length;
+        if (!chunk?.length || offset >= Number(totalCount ?? offset)) break;
+      }
+    } catch (e) { return showToast(e.message); }
     downloadCsv('credits.csv',
       [t('အဖွဲ့ဝင်'), t('Order'), t('ရက်စွဲ'), t('စုစုပေါင်း'), t('ဖြတ်ပြီး'), t('ကျန်ငွေ')],
-      list.map(c => [
+      out.map(c => [
         c.customer_name || '', c.order_no || '', c.created_at ? shopDate(c.created_at) : '',
         c.amount || 0, c.paid || 0, Number(c.amount || 0) - Number(c.paid || 0)
       ]));
@@ -121,7 +168,7 @@ export default function Credits({ data, staff, reload, showToast, go }) {
           allValue: 'open',
           value: scope,
           onChange: setScope,
-          options: [{ value: 'all', label: `${t('အားလုံး')} (${rows.length})` }],
+          options: [{ value: 'all', label: `${t('အားလုံး')} (${totalRows})` }],
         }]}
         secondaryTools={[{ key: 'members', icon: 'users', label: t('အဖွဲ့ဝင်'), onClick: () => go('members') }]}
         onExportExcel={list.length ? exportCsv : null}
@@ -137,7 +184,7 @@ export default function Credits({ data, staff, reload, showToast, go }) {
         </div>
         <div className="stat-card indigo">
           <span><Icon name="wallet" size={14} /> {t('အကြွေး မှတ်တမ်း')}</span>
-          <strong>{rows.length}</strong>
+          <strong>{totalRows}</strong>
         </div>
       </div>
       </SummarySection>
@@ -189,6 +236,7 @@ export default function Credits({ data, staff, reload, showToast, go }) {
             onPageChange={setPage}
             onPageSizeChange={setPageSize}
           />
+          <LoadMoreBar shown={rows.length} total={totalRows} loading={moreBusy} onLoadMore={loadMore} />
         </section>
       )}
 

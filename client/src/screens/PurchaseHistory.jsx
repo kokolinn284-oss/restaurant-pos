@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api, money } from '../api.js';
+import { api, money, apiWithMeta } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { shopDate } from '../time.js';
 import { Icon, Modal, Empty } from '../components/ui.jsx';
 import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
-import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
+import { DataTableToolbar, LoadMoreBar } from '../components/DataTableToolbar.jsx';
 import { downloadCsv } from '../csv.js';
 
 const fmtQty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000);
+const GRN_PAGE = 100;
 
 const payStatus = (g) => {
   if (g.status === 'void') return 'void';
@@ -26,26 +27,54 @@ const dueOf = (g) => Math.max(0, Number(g.invoice_total || 0) - Number(g.paid_am
 export default function PurchaseHistory({ showToast, go }) {
   const { t } = useI18n();
   const [receipts, setReceipts] = useState([]);
+  const [totalCount, setTotalCount] = useState(null);
+  const [moreBusy, setMoreBusy] = useState(false);
   const [q, setQ] = useState('');
   const [adv, setAdv] = useState({});
   const [summaryOpen, toggleSummary, setSummaryOpen] = useSummaryToggle('purchase-history');
   const [detail, setDetail] = useState(null);
 
+  /* The search runs on the server so a receipt on a page that was never loaded can still be
+     found. Fetches read the applied query, so Load more can never mix two searches. */
+  const [appliedQ, setAppliedQ] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setAppliedQ(q.trim()), 250);
+    return () => clearTimeout(id);
+  }, [q]);
+
+  const params = () => {
+    const p = new URLSearchParams({ limit: String(GRN_PAGE) });
+    if (appliedQ) p.set('q', appliedQ);
+    return p;
+  };
+
   const load = async () => {
     try {
-      const grn = await api('/goods-receipts');
-      setReceipts(grn.receipts || []);
+      const p = params();
+      p.set('offset', '0');
+      const { data, totalCount } = await apiWithMeta(`/goods-receipts?${p}`);
+      setReceipts(data.receipts || []);
+      setTotalCount(totalCount);
     } catch (e) { showToast(e.message); }
   };
-  useEffect(() => { load(); }, []);
+
+  const loadMore = async () => {
+    setMoreBusy(true);
+    try {
+      const p = params();
+      p.set('offset', String(receipts.length));
+      const { data, totalCount } = await apiWithMeta(`/goods-receipts?${p}`);
+      const seen = new Set(receipts.map(g => g.id));
+      setReceipts(prev => [...prev, ...((data?.receipts) || []).filter(g => !seen.has(g.id))]);
+      if (totalCount != null) setTotalCount(totalCount);
+    } catch (e) { showToast(e.message); }
+    finally { setMoreBusy(false); }
+  };
+  useEffect(() => { load(); }, [appliedQ]);
 
   const selStatus = adv.status && adv.status !== 'all' ? adv.status : '';
-  const visible = useMemo(() => {
-    const n = q.trim().toLowerCase();
-    return receipts.filter((g) =>
-      (!n || `${g.grn_no} ${g.supplier_name} ${g.invoice_no || ''}`.toLowerCase().includes(n))
-      && (!selStatus || payStatus(g) === selStatus));
-  }, [receipts, q, adv]);
+  /* Payment state is derived from the invoice, so it stays a local refinement. */
+  const visible = useMemo(() => receipts.filter((g) => !selStatus || payStatus(g) === selStatus), [receipts, selStatus]);
   const kpi = useMemo(() => {
     const out = { count: visible.length, total: 0, balance: 0, unpaid: 0 };
     for (const g of visible) {
@@ -61,16 +90,33 @@ export default function PurchaseHistory({ showToast, go }) {
     try { setDetail(await api(`/goods-receipts/${g.id}`)); } catch (e) { showToast(e.message); }
   };
 
-  const exportCsv = () => {
+  /* An export that quietly leaves rows behind is worse than no export, so this walks
+     every page of the applied search first. */
+  const exportCsv = async () => {
+    const p = params();
+    p.set('limit', '500');
+    let all = [];
+    try {
+      for (let offset = 0; ;) {
+        p.set('offset', String(offset));
+        const { data, totalCount } = await apiWithMeta(`/goods-receipts?${p}`);
+        const chunk = data?.receipts || [];
+        all = all.concat(chunk);
+        offset += chunk.length;
+        if (!chunk.length || offset >= Number(totalCount ?? offset)) break;
+      }
+    } catch (e) { return showToast(e.message); }
+    const out = selStatus ? all.filter(g => payStatus(g) === selStatus) : all;
     downloadCsv(
       'purchases.csv',
       ['GRN', 'Date', 'Supplier', 'Total', 'Paid', 'Balance', 'Status'],
-      visible.map((g) => [
+      out.map((g) => [
         g.grn_no, shopDate(g.received_at), g.supplier_name,
         Number(g.invoice_total || 0), Number(g.paid_amount || 0), dueOf(g),
         t(STATUS_BADGE[payStatus(g)][0]),
       ]),
     );
+    showToast(t('CSV ရယူပြီးပါပြီ'));
   };
 
   return (
@@ -210,6 +256,8 @@ export default function PurchaseHistory({ showToast, go }) {
               </tbody>
             </table>
           </div>
+          <LoadMoreBar shown={receipts.length} total={totalCount ?? receipts.length}
+            loading={moreBusy} onLoadMore={loadMore} />
         </>
       )}
 

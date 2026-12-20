@@ -7,25 +7,27 @@ export const reportsRouter = Router();
 reportsRouter.get('/api/reports/summary', (req, res) => {
   const date = req.query.date || ymdLocal();
   const orders = db.prepare("SELECT * FROM orders WHERE status='paid' AND date(closed_at)=?").all(date);
-  const ids = orders.map(o => o.id);
   const total = orders.reduce((s, o) => s + o.total, 0);
   const discount = orders.reduce((s, o) => s + o.discount, 0);
   const tax = orders.reduce((s, o) => s + o.tax, 0);
   const service = orders.reduce((s, o) => s + o.service, 0);
-  const byMethod = ids.length ? db.prepare(`
+  /* A day busier than 999 bills would blow the SQLite variable limit with an
+     expanded IN (?,?) list, so every child query names the day's orders itself. */
+  const dayOrders = "SELECT id FROM orders WHERE status='paid' AND date(closed_at)=?";
+  const byMethod = db.prepare(`
     SELECT p.method, COALESCE(m.name, p.method) AS method_name, SUM(p.amount) AS amount, COUNT(*) AS count
     FROM payments p LEFT JOIN payment_methods m ON m.code = p.method
-    WHERE p.order_id IN (${ids.map(() => '?').join(',')}) GROUP BY p.method, m.name ORDER BY amount DESC
-  `).all(...ids) : [];
-  const topItems = ids.length ? db.prepare(`
+    WHERE p.order_id IN (${dayOrders}) GROUP BY p.method, m.name ORDER BY amount DESC
+  `).all(date);
+  const topItems = db.prepare(`
     SELECT name, SUM(qty) AS qty, SUM(price*qty) AS amount FROM order_items
-    WHERE order_id IN (${ids.map(() => '?').join(',')}) AND status != 'cancelled'
+    WHERE order_id IN (${dayOrders}) AND status != 'cancelled'
     GROUP BY name ORDER BY qty DESC LIMIT 10
-  `).all(...ids) : [];
-  const byHour = ids.length ? db.prepare(`
+  `).all(date);
+  const byHour = db.prepare(`
     SELECT substr(closed_at,12,2) AS hour, COUNT(*) AS orders, SUM(total) AS amount
-    FROM orders WHERE id IN (${ids.map(() => '?').join(',')}) GROUP BY hour ORDER BY hour
-  `).all(...ids) : [];
+    FROM orders WHERE id IN (${dayOrders}) GROUP BY hour ORDER BY hour
+  `).all(date);
   const expenseDay = "COALESCE(NULLIF(spent_on, ''), date(created_at))";
   const expenses = db.prepare(`SELECT COALESCE(SUM(amount),0) AS amount FROM expenses WHERE ${expenseDay}=?`).get(date).amount;
   const expenseByCategory = db.prepare(`
@@ -34,23 +36,23 @@ reportsRouter.get('/api/reports/summary', (req, res) => {
   `).all(date);
   const openCount = db.prepare("SELECT COUNT(*) AS c FROM orders WHERE status='open'").get().c;
   const creditOutstanding = db.prepare("SELECT COALESCE(SUM(amount - paid),0) AS amount FROM credits WHERE settled_at IS NULL").get().amount;
-  const costRow = ids.length ? db.prepare(`
+  const costRow = db.prepare(`
     SELECT COALESCE(SUM(COALESCE(m.cost, 0) * oi.qty), 0) AS cost,
            COALESCE(SUM(CASE WHEN m.id IS NULL OR COALESCE(m.cost, 0) <= 0 THEN 1 ELSE 0 END), 0) AS missing
     FROM order_items oi
     LEFT JOIN menu_items m ON m.id = oi.item_id OR (oi.item_id IS NULL AND m.name = oi.name)
-    WHERE oi.order_id IN (${ids.map(() => '?').join(',')}) AND oi.status != 'cancelled'
-  `).get(...ids) : { cost: 0, missing: 0 };
+    WHERE oi.order_id IN (${dayOrders}) AND oi.status != 'cancelled'
+  `).get(date);
   const cost = costRow.cost;
   const netSales = orders.reduce((s, o) => s + o.subtotal - o.discount, 0);
   const profit = netSales - cost;
   const netProfit = profit - expenses;
   const creditPaid = db.prepare("SELECT COALESCE(SUM(amount),0) AS amount FROM credit_payments WHERE date(paid_at)=?").get(date).amount;
-  const alcohol = ids.length ? db.prepare(`
+  const alcohol = db.prepare(`
     SELECT COALESCE(SUM(oi.price * oi.qty), 0) AS amount, COALESCE(SUM(oi.qty), 0) AS qty
     FROM order_items oi JOIN menu_items m ON m.id = oi.item_id
-    WHERE oi.order_id IN (${ids.map(() => '?').join(',')}) AND oi.status != 'cancelled' AND m.is_alcohol = 1
-  `).get(...ids) : { amount: 0, qty: 0 };
+    WHERE oi.order_id IN (${dayOrders}) AND oi.status != 'cancelled' AND m.is_alcohol = 1
+  `).get(date);
   const recentOrders = db.prepare(`
     SELECT o.id, o.order_no, o.type, o.status, o.total, o.source, o.opened_at, t.name AS table_name,
            (SELECT COUNT(*) FROM order_items i WHERE i.order_id = o.id AND i.status != 'cancelled') AS item_count

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { api, money, PAY_METHODS_FALLBACK } from '../api.js';
+import { api, money, PAY_METHODS_FALLBACK, apiWithMeta } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty, stationLabel, ConfirmDialog } from '../components/ui.jsx';
 import Receipt from '../components/Receipt.jsx';
@@ -12,6 +12,7 @@ import {
 
 const TINTS = ['#0e9f6e', '#f59e0b', '#5b5bd6', '#0d94d2', '#ef4444', '#8b5cf6'];
 const PAY_FALLBACK = PAY_METHODS_FALLBACK;
+const CHECKOUT_CUST_PAGE = 500;
 
 export default function Order({ orderId, data, reload, showToast, onBack, openOrder, online = true, drafts = [], syncNow, staff, go, canMembers = false }) {
   const { t, isEn, isMy } = useI18n();
@@ -837,6 +838,30 @@ function PayModal({ order, subtotal, settings, staff, customers = [], promotions
   const [pointsUsed, setPointsUsed] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  /* The member book pages in from the endpoint; the sign-in snapshot is only the offline fallback. */
+  const [pool, setPool] = useState(null);
+  const [customerTotal, setCustomerTotal] = useState(null);
+  const [custBusy, setCustBusy] = useState(false);
+
+  const customerPool = useMemo(() => {
+    const list = pool ?? customers ?? [];
+    if (!customerId) return list;
+    if (list.some(c => String(c.id) === String(customerId))) return list;
+    const attached = (customers || []).find(c => String(c.id) === String(customerId));
+    return attached ? [attached, ...list] : list;
+  }, [pool, customers, customerId]);
+
+  const loadMoreCustomers = async () => {
+    const base = pool ?? customers ?? [];
+    setCustBusy(true);
+    try {
+      const { rows, totalCount } = await apiWithMeta(`/customers?limit=${CHECKOUT_CUST_PAGE}&offset=${base.length}`);
+      const seen = new Set(base.map(c => c.id));
+      setPool([...base, ...(rows || []).filter(c => !seen.has(c.id))]);
+      if (totalCount != null) setCustomerTotal(totalCount);
+    } catch (e) { setErr(e.message); }
+    finally { setCustBusy(false); }
+  };
 
   useEffect(() => {
     api('/payment-methods')
@@ -845,6 +870,16 @@ function PayModal({ order, subtotal, settings, staff, customers = [], promotions
       })
       .catch(() => {});
   }, []);
+  useEffect(() => {
+    if (offline) return;
+    /* A credit sale needs more than the first window of the member book. */
+    apiWithMeta(`/customers?limit=${CHECKOUT_CUST_PAGE}&offset=0`)
+      .then(({ rows, totalCount }) => {
+        setPool(rows || []);
+        if (totalCount != null) setCustomerTotal(totalCount);
+      })
+      .catch(() => {});
+  }, [offline]);
   useEffect(() => {
     setRows(rs => {
       if (rs.every(r => methods.some(m => m.code === r.method))) return rs;
@@ -862,7 +897,7 @@ function PayModal({ order, subtotal, settings, staff, customers = [], promotions
   const service = Math.round(taxable * serviceRate / 100);
   const grossTotal = taxable + tax + service;
   const pointValue = Math.max(0, Math.round(Number(settings.point_value ?? 1)));
-  const customer = customers.find(c => String(c.id) === String(customerId));
+  const customer = customerPool.find(c => String(c.id) === String(customerId));
   const maxPoints = customer && pointValue > 0
     ? Math.max(0, Math.min(Number(customer.points || 0), Math.floor(grossTotal / pointValue)))
     : 0;
@@ -1165,12 +1200,12 @@ function PayModal({ order, subtotal, settings, staff, customers = [], promotions
           <Icon name={needCustomer ? 'users' : 'wallet'} size={15} />
           <span className="grow">
             {needCustomer
-              ? (customers.length > 0
+              ? (customerPool.length > 0
                 ? t('ကျန်ငွေကို အကြွေးမှတ်ရန် ဖောက်သည် ရွေးပါ')
                 : t('အကြွေးမှတ်ရန် အဖွဲ့ဝင် အရင် ထည့်ပါ'))
               : t('ကျန်ငွေ {amount} ကို အကြွေးအဖြစ် အလိုအလျောက် မှတ်မည်', { amount: money(shortfall) })}
           </span>
-          {needCustomer && customers.length === 0 && canMembers && (
+          {needCustomer && customerPool.length === 0 && canMembers && (
             <button type="button" className="link-btn" onClick={() => { onClose(); go?.('members'); }}>
               {t('အဖွဲ့ဝင် အသစ်')}
             </button>
@@ -1178,16 +1213,21 @@ function PayModal({ order, subtotal, settings, staff, customers = [], promotions
         </div>
       )}
 
-      {customers.length > 0 && (
+      {customerPool.length > 0 && (
         <div className={needCustomer ? 'field-alert' : ''}>
           <Field label={t('အသင်းဝင် (မလိုအပ်ပါ)')}>
             <select value={customerId} onChange={e => setCustomerId(e.target.value)}>
               <option value="">{t('— ရွေးချယ်ပါ —')}</option>
-              {customers.map(c => (
+              {customerPool.map(c => (
                 <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ''}</option>
               ))}
             </select>
           </Field>
+          {customerTotal !== null && customerPool.length < customerTotal && (
+            <button type="button" className="link-btn loadmore-cust" onClick={loadMoreCustomers} disabled={custBusy}>
+              {custBusy ? t('တင်နေသည်…') : t('နောက်ထပ် ဖောက်သည်များ ရယူမည်')}
+            </button>
+          )}
         </div>
       )}
       {!offline && customer && Number(customer.points || 0) > 0 && pointValue > 0 && (

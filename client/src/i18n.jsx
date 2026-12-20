@@ -1,6 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 const EN = {
+  // --- paged lists: append-page footer ---
+  'ပြသထားသည် {shown} / {total}': 'Showing {shown} of {total}',
+  'နောက်ထပ် ကြည့်မည်': 'Load more',
+  'တင်နေသည်…': 'Loading…',
+  'နောက်ထပ် ဖောက်သည်များ ရယူမည်': 'Load more customers',
+  'နောက်ထပ် {n} ခု ပြမည်': 'Show {n} more',
+  'အားလုံး ပြမည်': 'Show all',
   // --- Compare screen (နှိုင်းယှဉ်စာရင်း) ---
   'နှိုင်းယှဉ်စာရင်း': 'Trends & Compare',
   'ကာလနှစ်ခု ထပ်တူယှဉ်ခြင်း — ဒီကာလ vs ရှေ့ကာလ': 'Two like-for-like periods side by side',
@@ -1385,6 +1392,13 @@ const EN = {
 
 // Comprehensive Simplified Chinese phrasing for Restaurant POS (中文)
 const ZH = {
+  // paged lists — append-page footer
+  'ပြသထားသည် {shown} / {total}': '已显示 {shown} / {total}',
+  'နောက်ထပ် ကြည့်မည်': '加载更多',
+  'တင်နေသည်…': '加载中…',
+  'နောက်ထပ် ဖောက်သည်များ ရယူမည်': '加载更多客户',
+  'နောက်ထပ် {n} ခု ပြမည်': '再显示 {n} 项',
+  'အားလုံး ပြမည်': '显示全部',
   'အသစ် ထပ်ထည့်မည်': '新增',
   'အမည် အသစ်': '新名称',
   'ကုန်သည် အမည် အသစ်': '新供应商名称',
@@ -2793,6 +2807,13 @@ const ZH = {
 };
 
 const MY = {
+  // paged lists — append-page footer
+  'ပြသထားသည် {shown} / {total}': 'ပြသထားသည် {shown} / {total}',
+  'နောက်ထပ် ကြည့်မည်': 'နောက်ထပ် ကြည့်မည်',
+  'တင်နေသည်…': 'တင်နေသည်…',
+  'နောက်ထပ် ဖောက်သည်များ ရယူမည်': 'နောက်ထပ် ဖောက်သည်များ ရယူမည်',
+  'နောက်ထပ် {n} ခု ပြမည်': 'နောက်ထပ် {n} ခု ပြမည်',
+  'အားလုံး ပြမည်': 'အားလုံး ပြမည်',
   // shell / nav
   'စားပွဲ & အရောင်း': 'စားပွဲ & အရောင်း',
   'ဒက်ရှ်ဘုတ်': 'ဒက်ရှ်ဘုတ်',

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db, getSettings, insertOrderWithNo, orderTotals, orderWithItems, tableStatus, verifyPin } from '../db.js';
-import { ymdLocal, normalizeTs, roundQty, HttpError } from '../utils/helpers.js';
+import { ymdLocal, normalizeTs, roundQty, HttpError, pageParams, sendPaged } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { applyRecipe } from '../services/stock.js';
 import { logAudit } from '../services/audit-trail.js';
@@ -19,14 +19,20 @@ function listOpenOrders() {
 ordersRouter.get('/api/orders', (req, res) => {
   const { status, date } = req.query;
   if (status === 'open' || !status) return res.json(listOpenOrders());
-  let sql = `SELECT o.*, t.name AS table_name FROM orders o LEFT JOIN tables t ON t.id=o.table_id WHERE o.status = ?`;
+  const { limit, offset } = pageParams(req, { limit: 300, max: 500 });
+  let where = 'o.status = ?';
   const args = [status];
-  if (date) { sql += ` AND date(o.opened_at) = ?`; args.push(date); }
-  sql += ' ORDER BY o.id DESC LIMIT 300';
-  res.json(db.prepare(sql).all(...args));
+  if (date) { where += ' AND date(o.opened_at) = ?'; args.push(date); }
+  const total = db.prepare(`SELECT COUNT(*) AS c FROM orders o WHERE ${where}`).get(...args).c;
+  const rows = db.prepare(`
+    SELECT o.*, t.name AS table_name FROM orders o LEFT JOIN tables t ON t.id=o.table_id
+    WHERE ${where} ORDER BY o.id DESC LIMIT ? OFFSET ?
+  `).all(...args, limit, offset);
+  sendPaged(res, rows, total);
 });
 
 ordersRouter.get('/api/orders/history', (req, res) => {
+  const { limit, offset } = pageParams(req, { limit: 200, max: 500 });
   const from = req.query.from || ymdLocal();
   const to = req.query.to || from;
   const status = req.query.status === 'void' ? 'void' : req.query.status === 'all' ? null : 'paid';
@@ -38,14 +44,19 @@ ordersRouter.get('/api/orders/history', (req, res) => {
     where.push('(o.order_no LIKE ? OR t.name LIKE ? OR o.customer_name LIKE ? OR o.customer_phone LIKE ?)');
     args.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
   }
-  res.json(db.prepare(`
+  const clause = where.join(' AND ');
+  const total = db.prepare(`
+    SELECT COUNT(*) AS c FROM orders o LEFT JOIN tables t ON t.id = o.table_id WHERE ${clause}
+  `).get(...args).c;
+  const rows = db.prepare(`
     SELECT o.id, o.order_no, o.type, o.status, o.total, o.subtotal, o.discount, o.guests,
            o.opened_at, o.closed_at, o.customer_name, t.name AS table_name,
            (SELECT COUNT(*) FROM order_items i WHERE i.order_id = o.id AND i.status != 'cancelled') AS item_count
     FROM orders o LEFT JOIN tables t ON t.id = o.table_id
-    WHERE ${where.join(' AND ')}
-    ORDER BY o.closed_at DESC, o.id DESC LIMIT 200
-  `).all(...args));
+    WHERE ${clause}
+    ORDER BY o.closed_at DESC, o.id DESC LIMIT ? OFFSET ?
+  `).all(...args, limit, offset);
+  sendPaged(res, rows, total);
 });
 
 ordersRouter.get('/api/orders/:id', (req, res) => {

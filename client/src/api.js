@@ -13,7 +13,7 @@ export function setUnauthorizedHandler(fn) {
   onUnauthorized = fn;
 }
 
-export async function api(path, opts = {}) {
+async function request(path, opts = {}) {
   const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
   if (currentAuth?.token) headers.Authorization = `Bearer ${currentAuth.token}`;
   let res;
@@ -39,7 +39,28 @@ export async function api(path, opts = {}) {
     if (res.status >= 502 && res.status <= 504) err.offline = true;
     throw err;
   }
+  return { data, headers: res.headers };
+}
+
+export async function api(path, opts = {}) {
+  const { data } = await request(path, opts);
   return data;
+}
+
+const headerNumber = (headers, name) => {
+  const raw = headers?.get?.(name);
+  return raw === null || raw === '' || Number.isNaN(Number(raw)) ? null : Number(raw);
+};
+
+/* Same fetch contract as api(), plus the paging metadata the server puts on headers. */
+export async function apiWithMeta(path, opts = {}) {
+  const { data, headers } = await request(path, opts);
+  return {
+    data,
+    rows: Array.isArray(data) ? data : (Array.isArray(data?.rows) ? data.rows : null),
+    totalCount: headerNumber(headers, 'X-Total-Count'),
+    totalOutstanding: headerNumber(headers, 'X-Total-Outstanding')
+  };
 }
 
 export const METHOD_KEY = {

@@ -1,5 +1,6 @@
-/* One-shot release gate: vite build, the two API smokes, then the four Playwright
-   gates (nav / roles / toolbar standard / overflow). Every UI gate is driven against
+/* One-shot release gate: vite build, the self-contained API gates (smoke / offline /
+   image upload / paging + totals), then the four Playwright gates (nav / roles /
+   toolbar standard / overflow). Every UI gate is driven against
    a throwaway server on a free port with its own POS_DATA_DIR, so the live database
    is never touched and the temp folder is deleted on the way out.
 
@@ -172,6 +173,7 @@ try {
     ['overflow', 'overflow sweep', process.execPath, ['scripts/verify-overflow.mjs'],
       { OV_APP: `${origin}/`, OV_API: origin, OV_ROLES: process.env.OV_ROLES || 'owner,waiter' }, 10 * 60_000],
     ['imgupload', 'image upload + CSP', process.execPath, ['scripts/verify-image-upload.mjs'], {}, 10 * 60_000],
+    ['pagination', 'server paging + totals + tz guard', process.execPath, ['scripts/verify-pagination.mjs'], {}, 10 * 60_000],
   ];
   for (const [key, label, cmd, args, env, ms] of plan) {
     if (!wanted(key)) continue;

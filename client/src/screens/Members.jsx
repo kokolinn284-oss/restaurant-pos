@@ -1,12 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { api, money } from '../api.js';
+import React, { useEffect, useMemo, useState } from 'react';
+import { api, money, apiWithMeta } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field } from '../components/ui.jsx';
-import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
+import { DataTableToolbar, LoadMoreBar } from '../components/DataTableToolbar.jsx';
 import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 
 const TIER_KEY = { normal: 'ပုံမှန်', silver: 'ငွေရောင်', gold: 'ရွှေရောင်' };
 const TIER_ORDER = ['gold', 'silver', 'normal'];
+const MEMBER_PAGE = 200;
 
 export default function Members({ data, reload, showToast, go }) {
   const { t } = useI18n();
@@ -16,12 +17,17 @@ export default function Members({ data, reload, showToast, go }) {
   const [edit, setEdit] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState({ name: '', phone: '', note: '' });
+  const [rows, setRows] = useState(null);
+  const [totalCount, setTotalCount] = useState(null);
+  const [moreBusy, setMoreBusy] = useState(false);
+  /* When the endpoint cannot be reached the whole local list is shown instead of a page. */
+  const [paged, setPaged] = useState(true);
 
   const customers = data.customers || [];
   const totalPoints = useMemo(() => customers.reduce((s, c) => s + Number(c.points || 0), 0), [customers]);
   const creditTotal = Number(data.creditOutstanding || 0);
 
-  const list = useMemo(() => {
+  const localList = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return customers.filter(c => {
       if (tier !== 'all' && (c.tier || 'normal') !== tier) return false;
@@ -30,6 +36,42 @@ export default function Members({ data, reload, showToast, go }) {
     });
   }, [customers, q, tier]);
 
+  const list = paged ? (rows ?? localList.slice(0, MEMBER_PAGE)) : localList;
+  const total = paged ? (totalCount ?? localList.length) : localList.length;
+
+  const fetchPage = async (offset, append) => {
+    const p = new URLSearchParams({ limit: String(MEMBER_PAGE), offset: String(offset) });
+    if (q.trim()) p.set('q', q.trim());
+    if (tier !== 'all') p.set('tier', tier);
+    try {
+      const { rows: got, totalCount: tc } = await apiWithMeta(`/customers?${p}`);
+      const page = got || [];
+      setPaged(true);
+      setRows(prev => {
+        if (!append || !prev) return page;
+        const seen = new Set(prev.map(r => r.id));
+        return [...prev, ...page.filter(r => !seen.has(r.id))];
+      });
+      setTotalCount(tc ?? (offset + page.length));
+    } catch {
+      setPaged(false);
+      setRows(null);
+    }
+  };
+
+  useEffect(() => {
+    setRows(null);
+    setTotalCount(null);
+    const id = setTimeout(() => fetchPage(0, false), 250);
+    return () => clearTimeout(id);
+  }, [q, tier]);
+
+  const loadMore = async () => {
+    setMoreBusy(true);
+    await fetchPage(list.length, true);
+    setMoreBusy(false);
+  };
+
   const add = async () => {
     if (!form.name.trim()) return showToast(t('အမည် ထည့်ပါ'));
     try {
@@ -37,6 +79,7 @@ export default function Members({ data, reload, showToast, go }) {
       setAddOpen(false);
       setForm({ name: '', phone: '', note: '' });
       await reload();
+      await fetchPage(0, false);
       showToast(t('အဖွဲ့ဝင် ထည့်ပြီးပါပြီ'));
     } catch (e) { showToast(e.message); }
   };
@@ -57,6 +100,7 @@ export default function Members({ data, reload, showToast, go }) {
       });
       setEdit(null);
       await reload();
+      await fetchPage(0, false);
       showToast(t('သိမ်းပြီးပါပြီ'));
     } catch (e) { showToast(e.message); }
   };
@@ -163,6 +207,7 @@ export default function Members({ data, reload, showToast, go }) {
           })}
         </div>
       )}
+      <LoadMoreBar shown={list.length} total={total} loading={moreBusy} onLoadMore={loadMore} />
 
       {addOpen && (
         <Modal title={t('အဖွဲ့ဝင် အသစ်')} onClose={() => setAddOpen(false)} footer={<>

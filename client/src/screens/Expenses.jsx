@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { api, money, today } from '../api.js';
+import { api, money, today, apiWithMeta } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty, AddableSelect, ConfirmDialog } from '../components/ui.jsx';
-import { DataTableToolbar } from '../components/DataTableToolbar.jsx';
+import { DataTableToolbar, LoadMoreBar } from '../components/DataTableToolbar.jsx';
 import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { useDatePreset } from '../reportRange.js';
 import { downloadCsv } from '../csv.js';
+
+const EXPENSE_PAGE = 200;
 
 const CATS = ['ပစ္စည်းဝယ်ခြင်း', 'လစာ', 'ဆိုင်ငှားခ', 'မီတာ/ရေ', 'ပြင်ဆင်မှု', 'သယ်ယူပို့ဆောင်ခ', 'အခြား'];
 const METHODS = { cash: 'လက်ငင်း', bank: 'ဘဏ်/ကတ်' };
@@ -23,6 +25,7 @@ export default function Expenses({ staff, reload, showToast }) {
   const [category, setCategory] = useState('');
   const [cats, setCats] = useState([]);
   const [data, setData] = useState({ rows: [], count: 0, total: 0, cash: 0, bank: 0, byCategory: [] });
+  const [moreBusy, setMoreBusy] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [editId, setEditId] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
@@ -34,16 +37,42 @@ export default function Expenses({ staff, reload, showToast }) {
   };
   useEffect(() => { loadCats(); }, []);
 
+  /* Enter applies a typed query and clearing the box applies the empty one. Fetches read
+     the applied value so an appended page never mixes two searches. */
+  const [appliedQ, setAppliedQ] = useState('');
+  useEffect(() => { if (!q.trim() && appliedQ) setAppliedQ(''); }, [q, appliedQ]);
+
+  const params = () => {
+    const p = new URLSearchParams({ from, to });
+    if (appliedQ) p.set('q', appliedQ);
+    if (category) p.set('category', category);
+    return p;
+  };
+
   const load = async () => {
     try {
-      const p = new URLSearchParams({ from, to });
-      if (q.trim()) p.set('q', q.trim());
-      if (category) p.set('category', category);
-      setData(await api(`/expenses?${p}`));
+      const p = params();
+      p.set('limit', String(EXPENSE_PAGE));
+      p.set('offset', '0');
+      const { data: got } = await apiWithMeta(`/expenses?${p}`);
+      setData(got);
     } catch (e) { showToast(e.message); }
   };
 
-  useEffect(() => { load(); }, [from, to, category]);
+  const loadMore = async () => {
+    setMoreBusy(true);
+    try {
+      const p = params();
+      p.set('limit', String(EXPENSE_PAGE));
+      p.set('offset', String(data.rows.length));
+      const { data: got } = await apiWithMeta(`/expenses?${p}`);
+      const seen = new Set(data.rows.map(r => r.id));
+      setData(prev => ({ ...prev, ...(got || {}), rows: [...prev.rows, ...((got?.rows) || []).filter(r => !seen.has(r.id))] }));
+    } catch (e) { showToast(e.message); }
+    finally { setMoreBusy(false); }
+  };
+
+  useEffect(() => { load(); }, [from, to, category, appliedQ]);
 
   const openAdd = () => {
     setEditId(null);
@@ -93,10 +122,25 @@ export default function Expenses({ staff, reload, showToast }) {
     } catch (e) { showToast(e.message); }
   };
 
-  const exportCsv = () => {
+  /* An export that quietly leaves rows behind is worse than no export, so this walks
+     every page of the current filter instead of dumping only what is on screen. */
+  const exportCsv = async () => {
+    const p = params();
+    p.set('limit', '1000');
+    let rows = [];
+    try {
+      for (let offset = 0; ;) {
+        p.set('offset', String(offset));
+        const { data: got } = await apiWithMeta(`/expenses?${p}`);
+        const chunk = got?.rows || [];
+        rows = rows.concat(chunk);
+        offset += chunk.length;
+        if (!chunk.length || offset >= Number(got?.count ?? offset)) break;
+      }
+    } catch (e) { return showToast(e.message); }
     downloadCsv(`expenses-${from}_${to}.csv`,
       [t('ရက်စွဲ'), t('အမျိုးအစား'), t('ပေးချေသူ'), t('ငွေပေးချေမှု'), t('မှတ်ချက်'), t('ပမာဏ'), t('ဝန်ထမ်း')],
-      data.rows.map(x => [x.spent_on, x.category, x.vendor, t(METHODS[x.method] || x.method), x.note, x.amount, x.staff_name || '']));
+      rows.map(x => [x.spent_on, x.category, x.vendor, t(METHODS[x.method] || x.method), x.note, x.amount, x.staff_name || '']));
     showToast(t('CSV ရယူပြီးပါပြီ'));
   };
 
@@ -117,7 +161,7 @@ export default function Expenses({ staff, reload, showToast }) {
       <DataTableToolbar
         search={q}
         setSearch={setQ}
-        onSubmit={load}
+        onSubmit={() => setAppliedQ(q.trim())}
         searchPlaceholder={t('ပေးချေသူ / မှတ်ချက် ရှာရန်…')}
         range={range}
         filterGroups={[{
@@ -204,6 +248,7 @@ export default function Expenses({ staff, reload, showToast }) {
             </table>
           </div>
         )}
+        <LoadMoreBar shown={data.rows.length} total={data.count} loading={moreBusy} onLoadMore={loadMore} />
       </section>
 
       {pendingDelete && (

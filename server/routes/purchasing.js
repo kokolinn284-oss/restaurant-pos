@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
+import { pageParams, sendPaged } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import {
   createPo, updatePo, setPoStatus, listPos, poDetail,
@@ -39,9 +40,9 @@ purchasingRouter.get('/api/suppliers', (req, res) => {
 purchasingRouter.get('/api/suppliers/:id', (req, res) => {
   try {
     const supplier = getSupplier(req.params.id);
-    supplier.ledger = supplierLedger({ supplier_id: supplier.id, limit: 30 });
-    supplier.receipts = listGrns({ supplier_id: supplier.id, limit: 10 });
-    supplier.orders = listPos({ supplier_id: supplier.id, limit: 10 });
+    supplier.ledger = supplierLedger({ supplier_id: supplier.id, limit: 30 }).rows;
+    supplier.receipts = listGrns({ supplier_id: supplier.id, limit: 10 }).rows;
+    supplier.orders = listPos({ supplier_id: supplier.id, limit: 10 }).rows;
     res.json(supplier);
   } catch (e) { fail(res, e); }
 });
@@ -92,7 +93,11 @@ purchasingRouter.delete('/api/suppliers/:id', only('owner'), (req, res) => {
 /* ---------- purchase orders ---------- */
 
 purchasingRouter.get('/api/purchase-orders', (req, res) => {
-  res.json({ orders: listPos({ status: req.query.status, supplier_id: req.query.supplier_id, q: str(req.query.q, 60) }) });
+  const { limit, offset } = pageParams(req, { limit: 100, max: 500 });
+  const { rows, total } = listPos({
+    status: req.query.status, supplier_id: req.query.supplier_id, q: str(req.query.q, 60), limit, offset
+  });
+  sendPaged(res, { orders: rows }, total);
 });
 
 purchasingRouter.get('/api/purchase-orders/:id', (req, res) => {
@@ -141,7 +146,11 @@ purchasingRouter.post('/api/purchase-orders/:id/cancel', only('owner'), (req, re
 /* ---------- goods receipts ---------- */
 
 purchasingRouter.get('/api/goods-receipts', (req, res) => {
-  res.json({ receipts: listGrns({ supplier_id: req.query.supplier_id, po_id: req.query.po_id }) });
+  const { limit, offset } = pageParams(req, { limit: 100, max: 500 });
+  const { rows, total } = listGrns({
+    supplier_id: req.query.supplier_id, po_id: req.query.po_id, q: str(req.query.q, 60), limit, offset
+  });
+  sendPaged(res, { receipts: rows }, total);
 });
 
 purchasingRouter.get('/api/goods-receipts/:id', (req, res) => {
@@ -172,11 +181,12 @@ purchasingRouter.post('/api/goods-receipts', only('owner', 'cashier'), (req, res
 /* ---------- supplier ledger ---------- */
 
 purchasingRouter.get('/api/supplier-ledger', (req, res) => {
-  const rows = supplierLedger({ supplier_id: req.query.supplier_id });
-  res.json({
+  const { limit, offset } = pageParams(req, { limit: 100, max: 500 });
+  const { rows, total } = supplierLedger({ supplier_id: req.query.supplier_id, limit, offset });
+  sendPaged(res, {
     entries: rows,
     balance: req.query.supplier_id ? supplierBalance(req.query.supplier_id) : null
-  });
+  }, total);
 });
 
 purchasingRouter.post('/api/suppliers/:id/payments', only('owner', 'cashier'), (req, res) => {

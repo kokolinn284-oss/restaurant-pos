@@ -1,5 +1,5 @@
 import { db } from '../db.js';
-import { roundQty, ymdLocal, HttpError } from '../utils/helpers.js';
+import { roundQty, ymdLocal, HttpError, clampInt } from '../utils/helpers.js';
 import { postStockMove } from './stock.js';
 
 export const PO_STATUSES = ['draft', 'approved', 'ordered', 'partially_received', 'received', 'cancelled'];
@@ -168,20 +168,25 @@ export function setPoStatus(id, status, staffId = null, reason = '') {
   return poDetail(po.id);
 }
 
-export function listPos({ status, supplier_id, q = '', limit = 100 } = {}) {
+export function listPos({ status, supplier_id, q = '', limit = 100, offset = 0 } = {}) {
   const where = ['1 = 1'];
   const args = [];
   if (status && PO_STATUSES.includes(status)) { where.push('p.status = ?'); args.push(status); }
   if (supplier_id) { where.push('p.supplier_id = ?'); args.push(Number(supplier_id)); }
   if (q) { where.push('(p.po_no LIKE ? OR s.name LIKE ?)'); args.push(`%${q}%`, `%${q}%`); }
-  return db.prepare(`
+  const clause = where.join(' AND ');
+  const total = db.prepare(`
+    SELECT COUNT(*) AS c FROM purchase_orders p JOIN suppliers s ON s.id = p.supplier_id WHERE ${clause}
+  `).get(...args).c;
+  const rows = db.prepare(`
     SELECT p.*, s.name AS supplier_name,
       (SELECT COUNT(*) FROM po_items i WHERE i.po_id = p.id) AS line_count,
       (SELECT COALESCE(SUM(i.qty), 0) FROM po_items i WHERE i.po_id = p.id) AS qty_total,
       (SELECT COALESCE(SUM(i.received_qty), 0) FROM po_items i WHERE i.po_id = p.id) AS qty_received
     FROM purchase_orders p JOIN suppliers s ON s.id = p.supplier_id
-    WHERE ${where.join(' AND ')} ORDER BY p.id DESC LIMIT ?
-  `).all(...args, Math.min(500, Number(limit) || 100));
+    WHERE ${clause} ORDER BY p.id DESC LIMIT ? OFFSET ?
+  `).all(...args, clampInt(limit, 1, 500, 100), Math.max(0, Number(offset) || 0));
+  return { rows, total };
 }
 
 /* ---------- goods receipt ---------- */
@@ -352,18 +357,28 @@ export function grnDetail(id) {
   return grn;
 }
 
-export function listGrns({ supplier_id, po_id, limit = 100 } = {}) {
+export function listGrns({ supplier_id, po_id, q = '', limit = 100, offset = 0 } = {}) {
   const where = ['1 = 1'];
   const args = [];
   if (supplier_id) { where.push('g.supplier_id = ?'); args.push(Number(supplier_id)); }
   if (po_id) { where.push('g.po_id = ?'); args.push(Number(po_id)); }
-  return db.prepare(`
+  const needle = String(q || '').trim();
+  if (needle) {
+    where.push('(g.grn_no LIKE ? OR s.name LIKE ? OR g.invoice_no LIKE ? OR p.po_no LIKE ?)');
+    args.push(`%${needle}%`, `%${needle}%`, `%${needle}%`, `%${needle}%`);
+  }
+  const clause = where.join(' AND ');
+  // the count must see every join the page searches, or a po_no hit is missing from X-Total-Count
+  const tables = `FROM goods_receipts g JOIN suppliers s ON s.id = g.supplier_id
+    LEFT JOIN purchase_orders p ON p.id = g.po_id`;
+  const total = db.prepare(`SELECT COUNT(*) AS c ${tables} WHERE ${clause}`).get(...args).c;
+  const rows = db.prepare(`
     SELECT g.*, s.name AS supplier_name, p.po_no,
       (SELECT COUNT(*) FROM grn_items i WHERE i.grn_id = g.id) AS line_count
-    FROM goods_receipts g JOIN suppliers s ON s.id = g.supplier_id
-    LEFT JOIN purchase_orders p ON p.id = g.po_id
-    WHERE ${where.join(' AND ')} ORDER BY g.id DESC LIMIT ?
-  `).all(...args, Math.min(500, Number(limit) || 100));
+    ${tables}
+    WHERE ${clause} ORDER BY g.id DESC LIMIT ? OFFSET ?
+  `).all(...args, clampInt(limit, 1, 500, 100), Math.max(0, Number(offset) || 0));
+  return { rows, total };
 }
 
 /* ---------- supplier ledger ---------- */
@@ -380,14 +395,18 @@ export function paySupplier({ supplier_id, amount, method = 'cash', note = '', s
   return { id: Number(r.lastInsertRowid), balance: supplierBalance(supplier.id) };
 }
 
-export function supplierLedger({ supplier_id, limit = 100 } = {}) {
+export function supplierLedger({ supplier_id, limit = 100, offset = 0 } = {}) {
   const where = ['1 = 1'];
   const args = [];
   if (supplier_id) { where.push('l.supplier_id = ?'); args.push(Number(supplier_id)); }
+  const clause = where.join(' AND ');
+  const total = db.prepare(`
+    SELECT COUNT(*) AS c FROM supplier_ledger l JOIN suppliers s ON s.id = l.supplier_id WHERE ${clause}
+  `).get(...args).c;
   const rows = db.prepare(`
     SELECT l.*, s.name AS supplier_name FROM supplier_ledger l
     JOIN suppliers s ON s.id = l.supplier_id
-    WHERE ${where.join(' AND ')} ORDER BY l.id DESC LIMIT ?
-  `).all(...args, Math.min(500, Number(limit) || 100));
-  return rows;
+    WHERE ${clause} ORDER BY l.id DESC LIMIT ? OFFSET ?
+  `).all(...args, clampInt(limit, 1, 500, 100), Math.max(0, Number(offset) || 0));
+  return { rows, total };
 }

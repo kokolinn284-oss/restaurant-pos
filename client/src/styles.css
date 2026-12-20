@@ -2641,6 +2641,38 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   font-variant-numeric: tabular-nums;
 }
 
+/* Append-page footer — one quiet row under the list, never inside the toolbar */
+.loadmore-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 0 2px;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.loadmore-info {
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* .btn.sm sets min-height 36px, so the 38px tap target needs the extra specificity */
+.loadmore-bar .btn.sm.loadmore-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 8px 14px;
+}
+.loadmore-btn:disabled { cursor: progress; }
+/* checkout member selector: same reveal, inside a field */
+button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
+@media (max-width: 480px) {
+  .loadmore-bar { gap: 8px; padding: 9px 0 2px; }
+  .loadmore-info { font-size: 12.5px; }
+}
+
 /* ============================================================
    REFINED GRID VIEW — DISH CARDS & INVENTORY CARDS
    ============================================================ */

@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { api, money, today } from '../api.js';
+import { api, money, today, apiWithMeta } from '../api.js';
 import { printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, ConfirmDialog } from '../components/ui.jsx';
-import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
+import { DataTableToolbar, Pagination, LoadMoreBar } from '../components/DataTableToolbar.jsx';
 import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { useDatePreset } from '../reportRange.js';
 import Receipt from '../components/Receipt.jsx';
@@ -11,6 +11,7 @@ import { downloadCsv } from '../csv.js';
 import { shopDate, shopTime, shopDateTime } from '../time.js';
 
 const dayKey = (o) => shopDate(o.closed_at || o.opened_at) || '—';
+const HIST_PAGE = 200;
 
 export default function DailySales({ data, staff, showToast }) {
   const { t } = useI18n();
@@ -25,6 +26,8 @@ export default function DailySales({ data, staff, showToast }) {
   ];
   const [q, setQ] = useState('');
   const [history, setHistory] = useState([]);
+  const [totalCount, setTotalCount] = useState(null);
+  const [moreBusy, setMoreBusy] = useState(false);
   const [histDaily, setHistDaily] = useState([]);
   const [receipt, setReceipt] = useState(null);
   const [voidOpen, setVoidOpen] = useState(false);
@@ -32,26 +35,53 @@ export default function DailySales({ data, staff, showToast }) {
   const [pageSize, setPageSize] = useState(25);
   const settings = data?.settings || {};
 
+  /* Enter applies a typed query, clearing the box applies the empty one, and every fetch
+     reads the applied value so an appended page never mixes two searches. */
+  const [appliedQ, setAppliedQ] = useState('');
+  useEffect(() => { if (!q.trim() && appliedQ) setAppliedQ(''); }, [q, appliedQ]);
+
+  const historyParams = () => {
+    const p = new URLSearchParams({ from, to, status });
+    if (appliedQ) p.set('q', appliedQ);
+    return p;
+  };
+
   const loadHistory = async () => {
     try {
-      const params = new URLSearchParams({ from, to, status });
-      if (q.trim()) params.set('q', q.trim());
-      const [rows, days] = await Promise.all([
-        api(`/orders/history?${params}`),
+      const params = historyParams();
+      params.set('limit', String(HIST_PAGE));
+      params.set('offset', '0');
+      const [hist, days] = await Promise.all([
+        apiWithMeta(`/orders/history?${params}`),
         api(`/reports/daily?from=${from}&to=${to}`)
       ]);
-      setHistory(rows);
+      setHistory(hist.rows || []);
+      setTotalCount(hist.totalCount);
       setHistDaily(days);
     } catch (e) { showToast(e.message); }
   };
 
-  useEffect(() => { loadHistory(); }, [from, to, status]);
+  const loadMore = async () => {
+    setMoreBusy(true);
+    try {
+      const params = historyParams();
+      params.set('limit', String(HIST_PAGE));
+      params.set('offset', String(history.length));
+      const { rows, totalCount } = await apiWithMeta(`/orders/history?${params}`);
+      const seen = new Set(history.map(o => o.id));
+      setHistory(prev => [...prev, ...(rows || []).filter(o => !seen.has(o.id))]);
+      if (totalCount != null) setTotalCount(totalCount);
+    } catch (e) { showToast(e.message); }
+    finally { setMoreBusy(false); }
+  };
+
+  useEffect(() => { loadHistory(); }, [from, to, status, appliedQ]);
   useEffect(() => { setPage(1); }, [from, to, status]);
 
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(history.length / pageSize));
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
 
-  const runSearch = () => { setPage(1); loadHistory(); };
+  const runSearch = () => { setPage(1); setAppliedQ(q.trim()); };
 
   const openReceipt = async (id) => {
     try { setReceipt(await api(`/orders/${id}`)); }
@@ -85,10 +115,22 @@ export default function DailySales({ data, staff, showToast }) {
     } catch (e) { showToast(e.message); }
   };
 
-  const exportHistory = () => {
+  const exportHistory = async () => {
+    const params = historyParams();
+    params.set('limit', '500');
+    let rows = [];
+    try {
+      for (let offset = 0; ;) {
+        params.set('offset', String(offset));
+        const { rows: chunk, totalCount: total } = await apiWithMeta(`/orders/history?${params}`);
+        rows = rows.concat(chunk || []);
+        offset += (chunk || []).length;
+        if (!chunk?.length || offset >= Number(total ?? offset)) break;
+      }
+    } catch (e) { return showToast(e.message); }
     downloadCsv(`orders-${from}_${to}.csv`,
       [t('Order'), t('ရက်စွဲ'), t('စားပွဲ'), t('အမျိုးအစား'), t('ပစ္စည်း'), t('စုစုပေါင်း'), t('လျော့ငွေ'), t('ကျသင့်ငွေ'), t('အခြေအနေ')],
-      history.map(o => [
+      rows.map(o => [
         o.order_no, shopDateTime(o.closed_at || o.opened_at), o.table_name || '',
         o.type === 'dine_in' ? t('စားပွဲ') : o.type === 'delivery' ? t('ပို့ဆောင်') : t('ပါဆယ်'),
         o.item_count, o.subtotal, o.discount, o.total,
@@ -223,6 +265,7 @@ export default function DailySales({ data, staff, showToast }) {
             onPageChange={setPage}
             onPageSizeChange={(n) => { setPageSize(n); setPage(1); }}
           />
+          <LoadMoreBar shown={history.length} total={totalCount ?? history.length} loading={moreBusy} onLoadMore={loadMore} />
         </>
       )}
 

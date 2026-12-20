@@ -3,7 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { db, DATA_DIR, getSettings, setSettings, tableStatus, hashPin, verifyPin, createSnapshot, removeSnapshot } from '../db.js';
-import { ymdLocal, getStations, getUnits, resolveStation, readSettingsList, saveSettingsList } from '../utils/helpers.js';
+import { ymdLocal, getStations, getUnits, resolveStation, readSettingsList, saveSettingsList, pageParams, sendPaged, runtimeTimezone } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { buildReceiptText, buildKitchenText, runPrinter } from '../services/printer.js';
 import { currentShift } from './finance.js';
@@ -64,7 +64,11 @@ settingsRouter.get('/api/health', (req, res) => {
   try {
     db.exec('BEGIN IMMEDIATE');
     db.exec('ROLLBACK');
-    res.json({ ok: true, db: 'up', uptime: Math.round(process.uptime()) });
+    const tz = runtimeTimezone();
+    res.json({
+      ok: true, db: 'up', uptime: Math.round(process.uptime()),
+      timezone: tz.timeZone, tzOffsetMinutes: tz.offsetMinutes
+    });
   } catch (e) {
     res.status(503).json({ ok: false, error: 'database မဖတ်ရနိုင်ပါ' });
   }
@@ -118,8 +122,18 @@ settingsRouter.get('/api/bootstrap', (req, res) => {
 
 
 settingsRouter.get('/api/customers', (req, res) => {
-  const q = `%${req.query.q || ''}%`;
-  res.json(db.prepare('SELECT * FROM customers WHERE name LIKE ? OR phone LIKE ? ORDER BY id DESC LIMIT 100').all(q, q));
+  const { limit, offset } = pageParams(req, { limit: 200, max: 1000 });
+  const needle = String(req.query.q || '').trim();
+  const tier = String(req.query.tier || '').trim();
+  const where = ['(name LIKE ? OR phone LIKE ?)'];
+  const args = [`%${needle}%`, `%${needle}%`];
+  if (tier && tier !== 'all') { where.push("COALESCE(NULLIF(tier, ''), 'normal') = ?"); args.push(tier); }
+  const clause = where.join(' AND ');
+  const total = db.prepare(`SELECT COUNT(*) AS c FROM customers WHERE ${clause}`).get(...args).c;
+  const rows = db.prepare(
+    `SELECT * FROM customers WHERE ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`
+  ).all(...args, limit, offset);
+  sendPaged(res, rows, total);
 });
 
 settingsRouter.post('/api/customers', (req, res) => {

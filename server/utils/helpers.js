@@ -69,6 +69,43 @@ export function getUnits() {
 }
 
 
+export const YANGON_OFFSET_MINUTES = 390;
+
+/*
+ * Every daily cutoff in SQL is date(..., 'localtime'), which follows the process zone —
+ * a UTC host rolls the ledger at 06:30 instead of Myanmar midnight. offsetMinutes is
+ * minutes ahead of UTC, matching bootstrap's server_tz_offset_minutes (Yangon = 390).
+ */
+export function runtimeTimezone() {
+  let timeZone = 'unknown';
+  try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown'; } catch { /* keep unknown */ }
+  return { timeZone, offsetMinutes: -new Date().getTimezoneOffset() };
+}
+
+export function clampInt(raw, min, max, fallback) {
+  const n = Number.parseInt(raw, 10);
+  if (Number.isNaN(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+/*
+ * List paging stays invisible to every existing consumer: the body keeps its exact
+ * shape (arrays stay arrays) and the page/window metadata rides on response headers
+ * that older clients simply ignore.
+ */
+export function pageParams(req, { limit = 200, max = 500 } = {}) {
+  return {
+    limit: clampInt(req?.query?.limit, 1, max, limit),
+    offset: Math.max(0, Number.parseInt(req?.query?.offset, 10) || 0),
+  };
+}
+
+export function sendPaged(res, rows, total, extra = {}) {
+  res.setHeader('X-Total-Count', String(total ?? (Array.isArray(rows) ? rows.length : 0)));
+  for (const [key, value] of Object.entries(extra)) res.setHeader(key, String(value));
+  return res.json(rows);
+}
+
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }

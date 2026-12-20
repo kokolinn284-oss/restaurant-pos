@@ -105,8 +105,9 @@ npm run gate
 ```
 
 `scripts/gate.mjs` runs the whole suite in order — `vite build` → `smoke` → `smoke-offline` →
-`verify-nav` → `verify-roles` → `verify-toolbars` → `verify-overflow` → `verify-image-upload` — and
-prints a per-step summary ending with `=== GATE: 0/8 steps failing ===` (exit code 0 only when every
+`verify-nav` → `verify-roles` → `verify-toolbars` → `verify-overflow` → `verify-image-upload` →
+`verify-pagination` — and
+prints a per-step summary ending with `=== GATE: 0/9 steps failing ===` (exit code 0 only when every
 step is clean). Nothing has
 to be started by hand: after the build it spawns **its own** `server/index.js` on a free port with
 `POS_DATA_DIR` / `POS_BACKUP_DIR` inside a fresh `mkdtemp` folder, serves `dist/` from it, points every
@@ -123,9 +124,9 @@ Playwright run instead of wedging the suite.
 The individual sections below stay useful when you only want one gate against servers you already have
 running.
 
-Measured on this machine: `≈11.5 min` total — build 1.4s, `smoke` 3.1s, `smoke-offline` 1.0s,
-`verify-nav` 257s, `verify-roles` 71s, `verify-toolbars` 204s, `verify-overflow` 112s,
-`verify-image-upload` 37s.
+Measured on this machine: `≈12 min` total — build 1.4s, `smoke` 2.9s, `smoke-offline` 1.0s,
+`verify-pagination` 5.9s, `verify-nav` 270s, `verify-roles` 73s, `verify-toolbars` 204s,
+`verify-overflow` 112s, `verify-image-upload` 37s.
 
 ### 5.1 Build
 
@@ -333,6 +334,49 @@ CSP while `/uploads` keeps its stricter one. Ends with a my/en/zh × light/dark 
 1280×800 sweep that the three picker tabs sit on visible rows with no side-scroll and Confirm is inside
 the viewport. No env filters; screenshots of failures land in `data/verify-shots/`.
 
+### 5.8 Server paging + totals gate (self-contained, throwaway DB)
+
+```bash
+node scripts/verify-pagination.mjs        # 0/183 failing, ~6s
+```
+
+Boots its own server on `4700+rand(150)` with a fresh `mkdtemp` `POS_DATA_DIR`, then bulk-seeds
+1005 paid bills **on one day**, 250 members, 260 credits, 400 expenses, 70 shifts, 150 POs, 130 GRNs
+and 200 ledger entries straight into the DB, so every limit actually bites. For each list endpoint
+(`/api/customers`, `/api/orders/history`, `/api/credits` open + `?all=1`, `/api/shifts`, `/api/expenses`,
+`/api/purchase-orders`, `/api/goods-receipts`, `/api/supplier-ledger`) it walks pages 60 at a time and
+asserts: the payload shape is unchanged (arrays stay arrays, `{rows|orders|receipts|entries}` stays an
+object), `X-Total-Count` equals an independent SQL `COUNT(*)`, no row repeats and none is missing, page 1
+is byte-stable across repeat calls, the documented default limit applies when `limit` is absent or junk,
+and `limit=99999&offset=-5` clamps to the documented max at offset 0.
+
+Totals that must survive paging come from SQL and are compared row by row in JavaScript: the credits
+`X-Total-Outstanding` at `limit=2` equals `SUM(amount - paid) WHERE settled_at IS NULL` (and the bootstrap
+number), and expenses `count/total/cash/bank/byCategory` describe the whole filtered range while only 25
+rows come back. `/api/reports/summary` on the 1005-bill day must still match — `byMethod` against a temp
+table `JOIN`, `topItems/byHour/cost/alcohol` against an `IN (SELECT id …)` subquery, plus `total/discount/
+netSales/avg/profit/expenses` replayed in plain JS — which is the regression that the old
+`IN (?, ?, … ${ids})` build could not survive past 999 bills. An empty day must answer 200 with zeroed
+aggregates, `/api/health` must carry `timezone` + `tzOffsetMinutes`, `X-Total-Count` must be listed in
+`Access-Control-Expose-Headers`, and `/api/orders`, `/api/orders/history`, `/api/suppliers` must stay
+parseable for callers that never read headers.
+
+The `[tz]` boot warning itself is not asserted here (the gate inherits the developer's zone); check §9.1
+for the `TZ=Asia/Yangon` proof on a host that is not already Myanmar time.
+
+Search is server-side too, which is what makes paging safe: `/api/credits?q=` matches member name, phone,
+credit note and bill number, `/api/orders/history?q=` matches bill number, table, walk-in name and phone,
+and `/api/goods-receipts?q=` matches GRN number, supplier name, invoice number and PO number — `listGrns`
+carries the same joins inside its `COUNT(*)`, so `X-Total-Count` cannot disagree with the page. For all
+three, the gate fetches the **whole** ledger/history/receipt list, filters it in JavaScript, then compares
+that id set against the endpoint paged 7 (credits) / 9 (history) / 7 (receipts) rows at a time — so a match
+sitting on page 12 cannot hide behind an unloaded page — and asserts `X-Total-Count` equals the whole-ledger
+match count while `X-Total-Outstanding` stays the global unpaid sum. The screens therefore keep an *applied*
+query (`appliedQ`) separate from the search box: Credits, Purchase History and Members apply it 250ms after
+typing, Daily Sales and Expenses apply it on Enter and release it the moment the box is cleared, so an
+appended page can never mix two searches. Payment status on Purchase History stays a local refinement
+because it is derived from `invoice_total - paid_amount`.
+
 ---
 
 ## 6. Where things live when you change a screen
@@ -348,6 +392,7 @@ the viewport. No env filters; screenshots of failures land in `data/verify-shots
 | Design tokens / page CSS | `client/src/datapos.css`, plus screen-specific classes reused from existing `.ps-*`, `.cmp-*`, `.po-*` families |
 | Global shell CSS (full-width shell, breakpoints, semantic buttons, nav groups) | `client/src/ui-kit.css` — imported **last** in `client/src/main.jsx` so it wins over `styles.css` |
 | API endpoint | `server/routes/<domain>.js` mounted in `server/index.js`; role gating in `server/middleware/auth.js` |
+| Page a list without changing its JSON | `server/utils/helpers.js` (`pageParams` + `sendPaged` put `limit`/`offset`/`X-Total-Count` on the response, body shape untouched) → `client/src/api.js` (`apiWithMeta` reads the headers) → `LoadMoreBar` in `client/src/components/DataTableToolbar.jsx` (§5.8). Search belongs on the server for the same reason: `q` is handled by `/api/customers`, `/api/orders/history`, `/api/credits`, `/api/expenses`, `/api/goods-receipts` so a filter sees rows that were never loaded |
 | Offline drafts / sync | `client/src/offline.js` (used by `App.jsx` and `Order.jsx`) |
 
 Rules that the verification gate enforces:
@@ -441,6 +486,39 @@ reset, and each new chunk should return `200` at
 with a timeout of at least 10 seconds. `POS_DATA_DIR` stays outside `hbuilds/current` so
 releases never touch live data.
 
+### 9.1 Production VPS checklist (self-hosted Nginx + Node)
+
+Every daily cutoff in SQL is `date(..., 'localtime')`, which follows the **process** timezone, so a
+UTC box rolls the ledger over at 06:30 Myanmar time and the day's reports split in two.
+
+```bash
+# 1. run the Node process in Myanmar time (systemd unit shown; Docker: TZ in Environment/ENV)
+sudo systemctl edit pos                        # [Service] Environment=TZ=Asia/Yangon
+sudo timedatectl set-timezone Asia/Yangon      # optional: makes the whole host Yangon
+sudo systemctl restart pos
+
+# 2. prove it — tzOffsetMinutes must be 390 and timezone must read Asia/Yangon
+curl -s https://<host>/api/health
+# {"ok":true,"db":"up","uptime":12,"timezone":"Asia/Yangon","tzOffsetMinutes":390}
+```
+
+If the offset is not `390` the server prints one line at boot —
+`[tz] process timezone is UTC (UTC+0) — daily cutoffs will not match Myanmar midnight. Start with TZ=Asia/Yangon`
+— and `/api/health` reports the same numbers, so monitoring can alert on
+`tzOffsetMinutes != 390` instead of waiting for a "today" that looks empty.
+
+Nginx must allow the dish-photo body (the client sends a base64 data URL up to ~1.5 MB):
+
+```nginx
+client_max_body_size 10m;      # 413 on POST /api/upload/image otherwise
+proxy_read_timeout 120s;       # /api/events (SSE) needs a long, unbuffered read
+proxy_buffering off;           # plus X-Accel-Buffering: no from the app (§8)
+```
+
+Then `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+--data-binary @1mb.json https://<host>/api/upload/image` should not be `413`, and a dish photo must
+survive a reload.
+
 ---
 
 ## 10. Known leftovers / notes for the next operator
@@ -450,7 +528,7 @@ releases never touch live data.
 - Historical one-off verification scripts (`verify-bar*.mjs`, `verify-login.mjs`,
   `verify-pay.mjs`, `verify-peek.mjs`, `verify-badge.mjs`) are kept for regression reference;
   the release gate is **`npm run gate`** (§5.0) — build, `smoke`, `smoke-offline`, `verify-nav`,
-  `verify-roles`, `verify-toolbars`, `verify-overflow`, `verify-image-upload`, all against one
+  `verify-roles`, `verify-toolbars`, `verify-overflow`, `verify-image-upload`, `verify-pagination`, all against one
   throwaway DB + server.
 - **First deploy after Dynamic Role Permissions**: real staff keep their old PINs but a Cashier who
   used to open Reports / Analytics / Audit will now get 403 until the Owner grants those modules on
