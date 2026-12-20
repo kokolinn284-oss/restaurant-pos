@@ -81,12 +81,12 @@ export default function Analytics({ showToast, go }) {
           </small>
         </div>
         <div className="stat-card amber">
-          <span><Icon name="cart" size={14} /> {t('ဝယ်ယူငွေ')}</span>
+          <span>
+            <Icon name="cart" size={14} /> {t('ဝယ်ယူငွေ')}
+            <button type="button" className="link-btn scm-act" onClick={() => go('suppliers')}>{t('ငွေချေရန်')}</button>
+          </span>
           <strong>{money(totals.purchases)}</strong>
-          <small className="muted">
-            {t('ကုန်သည် အကြွေး')} {money(totals.payable)}
-            {' · '}<button type="button" className="link-btn" onClick={() => go('suppliers')}>{t('ငွေချေရန်')}</button>
-          </small>
+          <small className="muted">{t('ကုန်သည် အကြွေး')} {money(totals.payable)}</small>
         </div>
       </div>
       </SummarySection>

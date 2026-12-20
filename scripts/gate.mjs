@@ -1,6 +1,6 @@
 /* One-shot release gate: vite build, the self-contained API gates (smoke / offline / timezone /
-   demo mode / image upload / paging + totals), then the four Playwright gates (nav / roles /
-   toolbar standard / overflow). Every UI gate is driven against
+   demo mode / image upload / paging + totals), then the five Playwright gates (nav / roles /
+   toolbar standard / summary density / overflow). Every UI gate is driven against
    a throwaway server on a free port with its own POS_DATA_DIR, so the live database
    is never touched and the temp folder is deleted on the way out.
 
@@ -9,7 +9,7 @@
      GATE_KEEP=1 npm run gate                 (keep the temp dir, print its path)
 
    The gate env is passed straight through, so TB_SCREENS / TB_VIEWPORTS / TB_THEMES /
-   TB_KEEP / NAV_* / OV_WIDTHS still work. Overflow defaults to owner,waiter: the
+   TB_KEEP / NAV_* / SD_SCREENS / OV_WIDTHS still work. Overflow defaults to owner,waiter: the
    cashier rows at 320/390 are 403 permission noise, not layout (HANDOFF §5.6) —
    OV_ROLES=owner,cashier,waiter opts back in.
 
@@ -172,6 +172,8 @@ try {
     ['roles', 'role permissions + ui-kit', process.execPath, ['scripts/verify-roles.mjs'], {}, 10 * 60_000],
     ['toolbars', 'toolbar standard', process.execPath, ['scripts/verify-toolbars.mjs'],
       { TB_APP: `${origin}/`, TB_API: origin }, 10 * 60_000],
+    ['density', 'summary card density', process.execPath, ['scripts/verify-summary-density.mjs'],
+      { SD_APP: `${origin}/`, SD_API: origin }, 20 * 60_000],
     ['overflow', 'overflow sweep', process.execPath, ['scripts/verify-overflow.mjs'],
       { OV_APP: `${origin}/`, OV_API: origin, OV_ROLES: process.env.OV_ROLES || 'owner,waiter' }, 10 * 60_000],
     ['imgupload', 'image upload + CSP', process.execPath, ['scripts/verify-image-upload.mjs'], {}, 10 * 60_000],

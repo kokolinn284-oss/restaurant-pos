@@ -137,9 +137,10 @@ npm run gate
 ```
 
 `scripts/gate.mjs` runs the whole suite in order — `vite build` → `smoke` → `smoke-offline` →
-`verify-tz` → `verify-demo` → `verify-nav` → `verify-roles` → `verify-toolbars` → `verify-overflow` →
+`verify-tz` → `verify-demo` → `verify-nav` → `verify-roles` → `verify-toolbars` → `verify-summary-density` →
+`verify-overflow` →
 `verify-image-upload` → `verify-pagination` — and
-prints a per-step summary ending with `=== GATE: 0/11 steps failing ===` (exit code 0 only when every
+prints a per-step summary ending with `=== GATE: 0/12 steps failing ===` (exit code 0 only when every
 step is clean). Nothing has
 to be started by hand: after the build it spawns **its own** `server/index.js` on a free port with
 `POS_DATA_DIR` / `POS_BACKUP_DIR` inside a fresh `mkdtemp` folder, serves `dist/` from it, points every
@@ -148,7 +149,7 @@ prints the path). The live `data/pos.db` is therefore never opened by a gate run
 
 `PASS` spam is swallowed; `FAIL` lines stream through so you can see what broke. Gate env passes
 straight through: `GATE_ONLY=nav,toolbars` picks a subset (the build always runs), and `TB_SCREENS`,
-`TB_VIEWPORTS`, `TB_THEMES`, `TB_KEEP`, `NAV_*`, `OV_WIDTHS`, `OV_ROLES` still work. Overflow defaults to
+`TB_VIEWPORTS`, `TB_THEMES`, `TB_KEEP`, `NAV_*`, `SD_SCREENS`, `OV_WIDTHS`, `OV_ROLES` still work. Overflow defaults to
 `OV_ROLES=owner,waiter` — the `cashier` rows at 320/390 are 403 permission noise (§5.6), opt back in with
 `OV_ROLES=owner,cashier,waiter npm run gate`. Each step has a 5–10 min watchdog that kills a hung
 Playwright run instead of wedging the suite.
@@ -323,6 +324,22 @@ an `amber | indigo | rose` tone accent (`styles.css`) — as on `Inventory`, `St
 `ExpiringItems`, `Promotions`, `MenuAdmin`, `Kitchen`, `AuditLog` and `Performance`, whose cards are
 derived only from data the screen already loads. `29` of the `34` toolbar screens carry a chip; the
 five `settings*` screens are forms and masters with nothing to summarise.
+
+**Summary card size is one contract, not per-screen styling.** Every stat card the app renders lives
+inside `SummarySection`'s `.dsummary-body`, so the density rules are grouped once at the end of
+`styles.css` under `.dsummary-body .stat-card / .stat-card-modern / .glance-card / .dcard.ps-stat` —
+never by editing a screen's own CSS. Measured ceilings (`verify-summary-density`): modern cards
+`92px` at `1280` (`100/108/120` down the tiers), plain `78px` (`88px` when the card carries a
+data-bearing `small`), glance and stock-master (`ps-stat`) `64px`; type scale `11px` label /
+`16.5px` value, `≤12px` padding, and the card must not clip its amount or overflow the document.
+Specificity is deliberately `(0,2,0)` so the older `.stat-grid.compact` tier `(0,2,1)` keeps its own
+tighter numbers (`audit`, `stock-moves`, `inventory`, `menu` — the gate asserts
+`small { display: none }` and `≤78px` there). A new summary screen adds one entry to `SCREENS` with its
+minimum card counts (`modern` / `plain` / `glance` / `ps`, or `panel: true` for a totals block like
+`purchasing` / `shifts`); `DETAIL` lists the screens proven in all four tiers and both themes. Card copy
+follows the same rule: a sub-line that only restates the title is deleted, a sub-line that carries data
+stays — and an action inside a card rides the label row at label size (`.scm-act`), because
+`.link-btn`'s 36px tap target would push the card past its cap.
 
 ```bash
 npm run dev & node server/index.js &   # :5173 + :3000

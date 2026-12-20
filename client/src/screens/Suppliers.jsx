@@ -150,7 +150,6 @@ export default function Suppliers({ staff, showToast, go }) {
               <span className="scm-icon"><Icon name="users" size={18} /></span>
             </div>
             <div className="scm-value">{filtered.length}</div>
-            <div className="scm-sub"><span className="scm-desc">{t('ဒီစစ်ထုတ်မှုအတွင်း')}</span></div>
           </div>
           <div className="stat-card-modern amber">
             <div className="scm-top">
@@ -158,7 +157,6 @@ export default function Suppliers({ staff, showToast, go }) {
               <span className="scm-icon"><Icon name="cart" size={18} /></span>
             </div>
             <div className="scm-value">{money(totals.payable)}</div>
-            <div className="scm-sub"><span className="scm-desc">{t('ပေးချေရန်ကျ')}</span></div>
           </div>
           {totals.advance < 0 && (
             <div className="stat-card-modern emerald">
@@ -167,7 +165,6 @@ export default function Suppliers({ staff, showToast, go }) {
                 <span className="scm-icon"><Icon name="wallet" size={18} /></span>
               </div>
               <div className="scm-value">{money(-totals.advance)}</div>
-              <div className="scm-sub"><span className="scm-desc">{t('လက်ခံရန်ရှိ')}</span></div>
             </div>
           )}
         </div>

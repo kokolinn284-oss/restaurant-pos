@@ -3762,10 +3762,10 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
 }
 /* Modern Stat Grid (6 KPIs) */
 .dash-section-title {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 .dash-section-title h3 {
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -8489,3 +8489,66 @@ select option { background: var(--surface); color: var(--ink); }
   padding-bottom: 10px; border-bottom: 1px solid var(--line);
 }
 .group-head svg { color: var(--brand); }
+
+/* ===== Summary density standard =====
+   Every stat card in the app renders inside SummarySection's .dsummary-body, so the
+   size contract lives here once instead of per screen. Selectors stay at (0,2,0) so
+   the older .stat-grid.compact tier (0,2,1) keeps its own tighter numbers. */
+.dsummary-body .stat-grid-modern { gap: 10px; }
+/* fixed column counts: auto-fit would put dashboard's 6 KPIs on a 5+1 row and stretch
+   a 2-card grid to half the page */
+.dsummary-body .stat-grid-modern.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dsummary-body .stat-grid.fluid { grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: 9px; }
+.dsummary-body .stats-grid { grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: 9px; }
+.dsummary-body .glance-row { gap: 9px; }
+
+.dsummary-body .stat-card-modern { padding: 10px 12px 9px; gap: 5px; border-radius: 12px; }
+.dsummary-body .stat-card-modern:hover { transform: none; }
+.dsummary-body .stat-card-modern::before { height: 2.5px; }
+.dsummary-body .scm-top { min-width: 0; }
+.dsummary-body .scm-icon { width: 22px; height: 22px; border-radius: 7px; }
+.dsummary-body .scm-icon svg { width: 14px; height: 14px; }
+.dsummary-body .scm-title {
+  font-size: 11px; line-height: 1.2; min-width: 0;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.dsummary-body .scm-value { font-size: 16.5px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.dsummary-body .scm-sub { font-size: 10.5px; gap: 5px; flex-wrap: nowrap; overflow: hidden; }
+.dsummary-body .scm-desc { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsummary-body .scm-pill { font-size: 10px; padding: 1px 6px; flex: 0 0 auto; }
+
+.dsummary-body .stat-card { padding: 9px 12px 8px; border-radius: 12px; min-height: 0; }
+.dsummary-body .stat-card::before { width: 4px; }
+.dsummary-body .stat-card > span { font-size: 11.5px; line-height: 1.25; min-width: 0; }
+.dsummary-body .stat-card strong { font-size: 16.5px; margin: 3px 0 0; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.dsummary-body .stat-card small {
+  font-size: 10.5px; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* the only action a summary card may carry rides the label row at label size,
+   otherwise .link-btn's 36px tap target inflates the card past the tier cap */
+.dsummary-body .stat-card .scm-act {
+  min-height: 0; padding: 1px 6px; margin-left: auto; flex: 0 0 auto;
+  font-size: 10.5px; line-height: 1.3;
+}
+.dsummary-body .stat-card > span { min-width: 0; }
+
+.dsummary-body .glance-card { padding: 9px 11px; gap: 9px; border-radius: 12px; }
+/* the stock-master family (ProductDictionary: categories / units) rides the same numbers */
+.dsummary-body .ps-stat { padding: 10px 12px; gap: 9px; }
+.dsummary-body .ps-stat strong { font-size: 16.5px; }
+.dsummary-body .ps-stat-ico { width: 30px; height: 30px; border-radius: 10px; }
+.dsummary-body .glance-ico { width: 28px; height: 28px; flex-basis: 28px; border-radius: 9px; }
+.dsummary-body .glance-val { font-size: 16.5px; }
+.dsummary-body .glance-val.is-money { font-size: 14px; }
+
+@media (max-width: 768px) {
+  .dsummary-body .stat-grid-modern,
+  .dsummary-body .stat-grid-modern.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dsummary-body .stat-card { min-height: 0; padding: 8px 10px 7px; }
+  .dsummary-body .stat-card-modern { padding: 9px 11px 8px; }
+}
+@media (max-width: 480px) {
+  /* a pill cut mid-glyph is worse than one extra row */
+  .dsummary-body .scm-sub { flex-wrap: wrap; overflow: visible; }
+}

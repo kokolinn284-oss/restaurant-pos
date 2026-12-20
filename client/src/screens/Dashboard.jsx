@@ -150,9 +150,6 @@ export default function Dashboard({ data, go }) {
               <span className="scm-icon"><Icon name="receipt" size={18} /></span>
             </div>
             <div className="scm-value">{money(sum?.avg || 0)}</div>
-            <div className="scm-sub">
-              <span className="scm-desc">{t('ဘောက်ချာ ပျမ်းမျှတန်ဖိုး')}</span>
-            </div>
           </div>
 
           {/* Card 3: Active Dining Orders */}
@@ -212,7 +209,6 @@ export default function Dashboard({ data, go }) {
             <div className="scm-value">{data.lowStockCount || 0}</div>
             <div className="scm-sub">
               <span className="scm-pill danger">{t('ဖြည့်ရန်လို')}</span>
-              <span className="scm-desc">{t('စတော့သတိပေး')}</span>
             </div>
           </div>
         </div>

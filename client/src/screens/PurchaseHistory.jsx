@@ -150,14 +150,13 @@ export default function PurchaseHistory({ showToast, go }) {
       />
 
       <SummarySection bare open={summaryOpen} onOpenChange={setSummaryOpen}>
-        <div className="stat-grid-modern">
+        <div className="stat-grid-modern cols-4">
           <div className="stat-card-modern cyan">
             <div className="scm-top">
               <span className="scm-title">{t('အဝယ်ပေါင်း')}</span>
               <span className="scm-icon"><Icon name="receipt" size={18} /></span>
             </div>
             <div className="scm-value">{kpi.count}</div>
-            <div className="scm-sub"><span className="scm-desc">{t('အဝယ်မှတ်တမ်းအရေအတွက်')}</span></div>
           </div>
           <div className="stat-card-modern emerald">
             <div className="scm-top">
@@ -165,7 +164,6 @@ export default function PurchaseHistory({ showToast, go }) {
               <span className="scm-icon"><Icon name="cart" size={18} /></span>
             </div>
             <div className="scm-value">{money(kpi.total)}</div>
-            <div className="scm-sub"><span className="scm-desc">{t('အဝယ်တန်ဖိုးစုစုပေါင်း')}</span></div>
           </div>
           <div className="stat-card-modern amber">
             <div className="scm-top">
@@ -173,7 +171,6 @@ export default function PurchaseHistory({ showToast, go }) {
               <span className="scm-icon"><Icon name="clock" size={18} /></span>
             </div>
             <div className="scm-value">{money(kpi.balance)}</div>
-            <div className="scm-sub"><span className="scm-desc">{t('ပေးရန်ကျန်ငွေ')}</span></div>
           </div>
           <div className="stat-card-modern rose">
             <div className="scm-top">
@@ -181,7 +178,6 @@ export default function PurchaseHistory({ showToast, go }) {
               <span className="scm-icon"><Icon name="receipt2" size={18} /></span>
             </div>
             <div className="scm-value">{kpi.unpaid}</div>
-            <div className="scm-sub"><span className="scm-desc">{t('မရှင်းရသေးသောအဝယ်အရေအတွက်')}</span></div>
           </div>
         </div>
       </SummarySection>
