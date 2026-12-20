@@ -1,6 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 const EN = {
+  // --- demo instance (POS_DEMO=1) ---
+  'နမူနာ': 'Demo',
+  'ဒီစနစ်သည် နမူနာကြည့်ရှုရန်သာ — ဒေတာအစစ် မဟုတ်ပါ': 'Demo data only — not a live shop',
+  'ဒီနေရာသည် နမူနာကြည့်ရှုရန်သာ — ဖျက်ရန်/ပြင်ဆင်ရန် ခွင့် မပြုပါ': 'This is a demo — deleting or changing master data and settings is not allowed',
   // --- paged lists: append-page footer ---
   'ပြသထားသည် {shown} / {total}': 'Showing {shown} of {total}',
   'နောက်ထပ် ကြည့်မည်': 'Load more',

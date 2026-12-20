@@ -53,6 +53,17 @@ export default function Login({ onLogin }) {
         <img className={`login-logo${shop.logo_url ? ' is-custom' : ''}`} src={shop.logo_url || '/icon.svg'} alt="" width="74" height="74" />
         <h1>{title}</h1>
         <div className="shop-en">{sub}</div>
+        {/* Showcase instance: says the data is fictional, plus whatever PIN note the host typed into
+            POS_DEMO_HINT. The PINs are never derived from the seed, because the host changes them. */}
+        {shop.demo === true && (
+          <div className="login-demo">
+            <div className="login-demo-row">
+              <span className="demo-chip">{t('နမူနာ')}</span>
+              <span className="login-demo-text">{t('ဒီစနစ်သည် နမူနာကြည့်ရှုရန်သာ — ဒေတာအစစ် မဟုတ်ပါ')}</span>
+            </div>
+            {!!shop.demo_hint && <div className="login-demo-hint">{shop.demo_hint}</div>}
+          </div>
+        )}
         <p className="muted mt-14">{t('PIN ကို ထည့်ပါ')}</p>
 
         <div className="pin-dots" aria-label="PIN">

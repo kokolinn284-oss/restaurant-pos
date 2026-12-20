@@ -559,6 +559,13 @@ export default function App() {
                   <span className={`rc-dot ${staff.role}`} aria-hidden="true" />
                   {roleLabel}
                 </span>
+                {/* A public showcase instance (POS_DEMO=1): says in one word that nothing here is a
+                    real shop, so a screenshot cannot be passed off as the owner's numbers. */}
+                {data?.demo === true && (
+                  <span className="demo-chip" title={t('ဒီစနစ်သည် နမူနာကြည့်ရှုရန်သာ — ဒေတာအစစ် မဟုတ်ပါ')}>
+                    {t('နမူနာ')}
+                  </span>
+                )}
               </div>
             </div>
           </div>
