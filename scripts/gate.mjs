@@ -1,5 +1,5 @@
-/* One-shot release gate: vite build, the self-contained API gates (smoke / offline /
-   image upload / paging + totals), then the four Playwright gates (nav / roles /
+/* One-shot release gate: vite build, the self-contained API gates (smoke / offline / timezone /
+   demo mode / image upload / paging + totals), then the four Playwright gates (nav / roles /
    toolbar standard / overflow). Every UI gate is driven against
    a throwaway server on a free port with its own POS_DATA_DIR, so the live database
    is never touched and the temp folder is deleted on the way out.
@@ -166,6 +166,7 @@ try {
     ['smoke', 'API + flow smoke', process.execPath, ['scripts/smoke.mjs'], {}, 5 * 60_000],
     ['offline', 'offline draft sync smoke', process.execPath, ['scripts/smoke-offline.mjs'], {}, 5 * 60_000],
     ['tz', 'timezone default + cutoff clock', process.execPath, ['scripts/verify-tz.mjs'], {}, 5 * 60_000],
+    ['demo', 'demo mode guard + snapshot reset', process.execPath, ['scripts/verify-demo.mjs'], {}, 8 * 60_000],
     ['nav', 'nav / page-chunk', process.execPath, ['scripts/verify-nav.mjs'],
       { NAV_APP: `${origin}/`, NAV_API: origin }, 10 * 60_000],
     ['roles', 'role permissions + ui-kit', process.execPath, ['scripts/verify-roles.mjs'], {}, 10 * 60_000],
