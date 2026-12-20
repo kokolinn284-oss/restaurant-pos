@@ -2,6 +2,7 @@
 // Spawns its own server on a throwaway POS_DATA_DIR — never touches data/pos.db.
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +11,17 @@ import { DatabaseSync } from 'node:sqlite';
 const root = path.resolve(import.meta.dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pos-roles-'));
 const dataDir = path.join(tmp, 'data');
-const port = 3300 + Math.floor(Math.random() * 90);
+/* A guessed 3300–3389 range sits on top of service ports: a local MySQL holding 127.0.0.1:3306 let
+   the server bind 0.0.0.0 anyway, so the health probe kept answering from MySQL and the gate aborted.
+   Binding port 0 asks the OS for something actually free, which is what scripts/gate.mjs does too. */
+const port = await new Promise((resolve, reject) => {
+  const probe = net.createServer();
+  probe.on('error', reject);
+  probe.listen(0, '127.0.0.1', () => {
+    const free = probe.address().port;
+    probe.close(() => resolve(free));
+  });
+});
 const APP = `http://127.0.0.1:${port}/`;
 const API = `http://127.0.0.1:${port}`;
 const PINS = { owner: '1234', cashier: '1111', waiter: '2222' };
