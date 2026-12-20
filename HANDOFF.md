@@ -71,7 +71,7 @@ next loopback address, which still reaches our bind: `POS_API_TARGET=http://127.
 | `POS_DATA_DIR` | absolute dir for `pos.db`, `pos.db-wal`, `uploads/` — must live **outside** the build/release folder |
 | `POS_BACKUP_DIR` | absolute dir for automatic `.db` backups |
 | `POS_TRUST_PROXY` | set `1` behind Nginx / hoster TLS termination |
-| `TZ` | `Asia/Yangon` — required, daily cutoffs use SQL `localtime` (§9.1); a push cannot set this, only the host environment |
+| `TZ` | `Asia/Yangon` — daily cutoffs use SQL `localtime` (§9.1). Set it in the host environment (a push cannot), and note that `server/db.js` already falls back to it when `TZ` is **absent**; an explicit value — including a wrong one — is honoured and only warned about |
 | `NODE_ENV` | runtime only — do **not** set it during `npm run build` |
 
 First boot seeds a fresh DB (staff, menu, tables, inventory). Seeded login PINs:
@@ -92,8 +92,21 @@ These are seed defaults for a brand-new DB only — a real deployment changes th
 2. Run destructive/seed tests against an **isolated temp DB** by pointing `POS_DATA_DIR` at a throwaway directory (commands below already do this).
 3. Never wipe or rewrite real orders / shifts / expenses. Unknown test rows (e.g. a `[TEST] QA Vendor` expense) are removed manually by the operator, not by scripts.
 
-`scripts/smoke.mjs`, `scripts/smoke-offline.mjs` and `scripts/verify-roles.mjs` already spawn their
-own server on a random port inside a temp `POS_DATA_DIR`, so they are safe to run at any time.
+`scripts/smoke.mjs`, `scripts/smoke-offline.mjs`, `scripts/verify-tz.mjs` and `scripts/verify-roles.mjs`
+already spawn their own server on a random port inside a temp `POS_DATA_DIR`, so they are safe to run at
+any time.
+
+The one script that is *meant* to delete live rows is `scripts/purge-demo.mjs` — it clears the
+pre-timezone-fix demo ledger (bills, payments, credits, shifts, PO/GRN/stock history, expenses, audit,
+sessions) and keeps staff, menu, tables, inventory levels, suppliers, settings and **customers**. It is
+dry-run by default: without `--yes` it only prints the per-table counts and exits 2. With `--yes` it
+checkpoints and refuses to run on a WAL it cannot prove empty, writes a timestamped
+`pos.pre-purge-<stamp>.db` beside the DB, **re-opens that backup and aborts if it is unreadable**, then
+deletes inside one transaction that rolls back on any error. It never creates a database, never runs a
+migration, and never re-seeds (`user_version` stays put). Two consequences it warns about and does not
+"fix": `inventory_items.qty` is left at its physical level while the movements that produced it are gone
+(do a stock count to reconcile), and clearing `sessions` signs every till out. Point it at a copy first —
+`node scripts/purge-demo.mjs --data-dir=<copy> --yes` — and stop the server before the real run.
 
 ---
 
@@ -106,9 +119,9 @@ npm run gate
 ```
 
 `scripts/gate.mjs` runs the whole suite in order — `vite build` → `smoke` → `smoke-offline` →
-`verify-nav` → `verify-roles` → `verify-toolbars` → `verify-overflow` → `verify-image-upload` →
-`verify-pagination` — and
-prints a per-step summary ending with `=== GATE: 0/9 steps failing ===` (exit code 0 only when every
+`verify-tz` → `verify-nav` → `verify-roles` → `verify-toolbars` → `verify-overflow` →
+`verify-image-upload` → `verify-pagination` — and
+prints a per-step summary ending with `=== GATE: 0/10 steps failing ===` (exit code 0 only when every
 step is clean). Nothing has
 to be started by hand: after the build it spawns **its own** `server/index.js` on a free port with
 `POS_DATA_DIR` / `POS_BACKUP_DIR` inside a fresh `mkdtemp` folder, serves `dist/` from it, points every
@@ -126,8 +139,8 @@ The individual sections below stay useful when you only want one gate against se
 running.
 
 Measured on this machine: `≈12 min` total — build 1.4s, `smoke` 2.9s, `smoke-offline` 1.0s,
-`verify-pagination` 5.9s, `verify-nav` 270s, `verify-roles` 73s, `verify-toolbars` 204s,
-`verify-overflow` 112s, `verify-image-upload` 37s.
+`verify-tz` 6.0s, `verify-pagination` 5.9s, `verify-nav` 270s, `verify-roles` 73s,
+`verify-toolbars` 204s, `verify-overflow` 112s, `verify-image-upload` 37s.
 
 ### 5.1 Build
 
@@ -149,7 +162,8 @@ npm run smoke
 #         suppliers/PO/GRN, analytics, audit log
 
 npm run smoke:offline
-# expect: offline draft sync assertions (prints its own summary)
+# expect: SYNC OK — offline draft create, items/modifiers, epoch-stamped timestamps,
+#         idempotent retry, role guard, validation
 ```
 
 ### 5.3 Sidebar / page-chunk Playwright gate
@@ -362,8 +376,8 @@ aggregates, `/api/health` must carry `timezone` + `tzOffsetMinutes`, `X-Total-Co
 `Access-Control-Expose-Headers`, and `/api/orders`, `/api/orders/history`, `/api/suppliers` must stay
 parseable for callers that never read headers.
 
-The `[tz]` boot warning itself is not asserted here (the gate inherits the developer's zone); check §9.1
-for the `TZ=Asia/Yangon` proof on a host that is not already Myanmar time.
+The `[tz]` boot warning itself is not asserted here (this gate inherits the developer's zone); the
+`TZ=Asia/Yangon` proof lives in §5.9, which boots its own servers with the zone forced either way.
 
 Search is server-side too, which is what makes paging safe: `/api/credits?q=` matches member name, phone,
 credit note and bill number, `/api/orders/history?q=` matches bill number, table, walk-in name and phone,
@@ -377,6 +391,40 @@ query (`appliedQ`) separate from the search box: Credits, Purchase History and M
 typing, Daily Sales and Expenses apply it on Enter and release it the moment the box is cleared, so an
 appended page can never mix two searches. Payment status on Purchase History stays a local refinement
 because it is derived from `invoice_total - paid_amount`.
+
+### 5.9 Shop-clock gate: process zone, SQLite agreement, offline epochs (self-contained)
+
+```bash
+node scripts/verify-tz.mjs          # 0/22 failing, ~6s
+```
+
+Two clocks write the ledger and they are not the same one. `new Date()` answers from Node's bundled
+ICU; `datetime('now','localtime')` — the default for every timestamp column and the expression behind
+every daily cutoff — answers from the C library, which needs `/usr/share/zoneinfo`. A slim container
+can therefore report `+06:30` to `/api/health` while still storing UTC rows, so the gate asserts **both**
+readings and that they agree. It spawns its own servers (ports `4760+rand(30)` / `4791+rand(20)`, each
+with a private `POS_DATA_DIR`) for two boots:
+
+- **`TZ` absent** — how a Hostinger instance that runs `node server/index.js` straight arrives.
+  `server/db.js` must fall back to `Asia/Yangon`, so `tzOffsetMinutes` **and** `sqliteTzOffsetMinutes`
+  are 390, `tzConsistent` is true, `timezone` names the Yangon zone, `bootstrap`
+  `server_tz_offset_minutes` is 390, and a correctly configured host must print **no** `[tz]` warning.
+- **`TZ=UTC` on purpose** — an explicit operator value still wins (both clocks read 0) and the boot
+  prints `… Start with TZ=Asia/Yangon`. The fallback must never silently override the panel setting.
+
+Then it unit-checks `naiveShopTs` (`server/utils/helpers.js`) — the instant→wall-clock renderer for
+offline drafts: 04:00Z must read `10:30`, a 17:45Z bill must land on the **next** shop day, and
+`null`/`0`/`-1`/`NaN`/`'x'`/past-the-epoch-range must yield `null` rather than a garbage timestamp.
+
+The matching wire contract, covered by `scripts/smoke-offline.mjs`: every stamp in
+`client/src/offline.js` carries a naive device string **plus** its epoch (`opened_at_epoch`,
+`created_at_epoch`, `sent_at_epoch`, `paid_at_epoch`, sent as `openedAtEpoch`… in the
+`POST /api/sync/order` body). `server/routes/orders.js` resolves each one as
+`naiveShopTs(epoch) || normalizeTs(string)`, so **the epoch is the authority** and the naive string only
+serves drafts stored by a build that predates the epoch fields — an older client keeps working, a
+phone in another zone cannot move a bill. The smoke case sends decoy device strings (`2026-01-03 23:30:00`
+with the epoch of 04:00Z) and asserts `opened_at`, `closed_at`, item `sent_at`/`created_at` and the
+payment `paid_at` all land on `10:30`/`11:00` shop time.
 
 ---
 
@@ -394,7 +442,7 @@ because it is derived from `invoice_total - paid_amount`.
 | Global shell CSS (full-width shell, breakpoints, semantic buttons, nav groups) | `client/src/ui-kit.css` — imported **last** in `client/src/main.jsx` so it wins over `styles.css` |
 | API endpoint | `server/routes/<domain>.js` mounted in `server/index.js`; role gating in `server/middleware/auth.js` |
 | Page a list without changing its JSON | `server/utils/helpers.js` (`pageParams` + `sendPaged` put `limit`/`offset`/`X-Total-Count` on the response, body shape untouched) → `client/src/api.js` (`apiWithMeta` reads the headers) → `LoadMoreBar` in `client/src/components/DataTableToolbar.jsx` (§5.8). Search belongs on the server for the same reason: `q` is handled by `/api/customers`, `/api/orders/history`, `/api/credits`, `/api/expenses`, `/api/goods-receipts` so a filter sees rows that were never loaded |
-| Offline drafts / sync | `client/src/offline.js` (used by `App.jsx` and `Order.jsx`) |
+| Offline drafts / sync | `client/src/offline.js` (used by `App.jsx` and `Order.jsx`) — every stamp pairs a naive device string with its epoch and the server renders from the epoch, so a till in another zone cannot move a bill to another day (§5.9) |
 
 Rules that the verification gate enforces:
 - one primary job per sidebar entry — do not re-add tabs that duplicate a chunk;
@@ -492,28 +540,40 @@ releases never touch live data.
 Every daily cutoff in SQL is `date(..., 'localtime')`, which follows the **process** timezone, so a
 UTC box rolls the ledger over at 06:30 Myanmar time and the day's reports split in two.
 
-`TZ` is not read from the repository — `.env` is gitignored and the server never sets it in code — so
-a `git push` redeploys the same build with the same environment and the UTC cutoff stays. On the
-Hostinger Web Application panel, environment variables are part of the **deployment settings**: add
-`TZ=Asia/Yangon`, then run **Redeploy** (Dashboard → Deployments → Redeploy). A bare *Restart* only
-recycles the old build's environment — the app comes back with `uptime` reset and `tzOffsetMinutes`
-still `0`, which is what makes the wrong path look like it worked.
+`server/db.js` now settles this before the database opens: when `TZ` is absent it sets
+`TZ=Asia/Yangon`, because the Hostinger entry file runs `node server/index.js` straight and never
+reaches `npm start`, so `--env-file-if-exists=.env` does not execute. An explicit `TZ` from the panel,
+systemd unit or shell **still wins** — the fallback never overrides an operator's choice, it only covers
+the "nobody set anything" case. Set it in the panel anyway: environment variables there are part of the
+**deployment settings**, so a `git push` alone does not apply a new value — add `TZ=Asia/Yangon`, then run
+**Redeploy** (Dashboard → Deployments → Redeploy). A bare *Restart* only recycles the old build's
+environment — the app comes back with `uptime` reset and `tzOffsetMinutes` still `0`, which is what makes
+the wrong path look like it worked.
 
 ```bash
-# 1. run the Node process in Myanmar time (systemd unit shown; Docker: TZ in Environment/ENV)
+# 1. pin the zone where the process is started (systemd unit shown; Docker: TZ in Environment/ENV)
 sudo systemctl edit pos                        # [Service] Environment=TZ=Asia/Yangon
 sudo timedatectl set-timezone Asia/Yangon      # optional: makes the whole host Yangon
 sudo systemctl restart pos
 
-# 2. prove it — tzOffsetMinutes must be 390 and timezone must read Asia/Yangon
+# 2. prove it — both clocks must read 390 and agree
 curl -s https://<host>/api/health
-# {"ok":true,"db":"up","uptime":12,"timezone":"Asia/Yangon","tzOffsetMinutes":390}
+# {"ok":true,"db":"up","uptime":12,"timezone":"Asia/Yangon","tzOffsetMinutes":390,
+#  "sqliteTzOffsetMinutes":390,"tzConsistent":true}
 ```
 
-If the offset is not `390` the server prints one line at boot —
+`tzOffsetMinutes` is what Node's ICU reports; `sqliteTzOffsetMinutes` asks the engine that actually
+writes the rows (`datetime('now','localtime')` vs `datetime('now')`). A slim image without
+`/usr/share/zoneinfo` can pass the first and fail the second, so **alert on `tzConsistent === false` or
+`tzOffsetMinutes !== 390`**, not on the offset alone — waiting for a "today" that looks empty is the
+slow way to find this.
+
+If the zone is wrong the server prints one line at boot —
 `[tz] process timezone is UTC (UTC+0) — daily cutoffs will not match Myanmar midnight. Start with TZ=Asia/Yangon`
-— and `/api/health` reports the same numbers, so monitoring can alert on
-`tzOffsetMinutes != 390` instead of waiting for a "today" that looks empty.
+— and when only SQLite is broken it prints
+`[tz] Node sees UTC+6.5 but SQLite reports 0 — rows are written in the SQLite zone, so daily cutoffs stay wrong. Install tzdata or set TZ to a fixed offset (TZ='<-0630>+6:30')`.
+Both branches, the no-`TZ` fallback and the "operator value wins" rule are asserted locally by
+`node scripts/verify-tz.mjs` (§5.9) — you do not need a deploy to check the clock.
 
 Nginx must allow the dish-photo body (the client sends a base64 data URL up to ~1.5 MB):
 
@@ -533,10 +593,16 @@ survive a reload.
 
 - The DB in this zip is absent by design — a fresh `POS_DATA_DIR` seeds demo staff/menu. Copy
   the real `pos.db` + `uploads/` when migrating a live shop, and take a backup first.
+- **Before the shop goes live for real**, the seeded demo ledger (test bills, PO/GRN/stock history,
+  expenses, audit rows) is wiped by `node scripts/purge-demo.mjs` — dry run first, then
+  `--yes` against the stopped server's data dir (§4). Run it after the timezone fix is deployed:
+  those rows were stamped while the process still ran in UTC, so their daily cutoffs sit 6½ hours off
+  and reports split a bill across two days until they are gone.
 - Historical one-off verification scripts (`verify-bar*.mjs`, `verify-login.mjs`,
   `verify-pay.mjs`, `verify-peek.mjs`, `verify-badge.mjs`) are kept for regression reference;
-  the release gate is **`npm run gate`** (§5.0) — build, `smoke`, `smoke-offline`, `verify-nav`,
-  `verify-roles`, `verify-toolbars`, `verify-overflow`, `verify-image-upload`, `verify-pagination`, all against one
+  the release gate is **`npm run gate`** (§5.0) — build, `smoke`, `smoke-offline`, `verify-tz`,
+  `verify-nav`, `verify-roles`, `verify-toolbars`, `verify-overflow`, `verify-image-upload`,
+  `verify-pagination`, all against one
   throwaway DB + server.
 - **First deploy after Dynamic Role Permissions**: real staff keep their old PINs but a Cashier who
   used to open Reports / Analytics / Audit will now get 403 until the Owner grants those modules on
