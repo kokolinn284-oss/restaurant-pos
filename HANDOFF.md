@@ -494,8 +494,10 @@ UTC box rolls the ledger over at 06:30 Myanmar time and the day's reports split 
 
 `TZ` is not read from the repository — `.env` is gitignored and the server never sets it in code — so
 a `git push` redeploys the same build with the same environment and the UTC cutoff stays. On the
-Hostinger Web Application panel, add it once under **Application → Add a variable** (`TZ`,
-`Asia/Yangon`), then **Restart**; a deploy is not needed for env changes to land.
+Hostinger Web Application panel, environment variables are part of the **deployment settings**: add
+`TZ=Asia/Yangon`, then run **Redeploy** (Dashboard → Deployments → Redeploy). A bare *Restart* only
+recycles the old build's environment — the app comes back with `uptime` reset and `tzOffsetMinutes`
+still `0`, which is what makes the wrong path look like it worked.
 
 ```bash
 # 1. run the Node process in Myanmar time (systemd unit shown; Docker: TZ in Environment/ENV)
