@@ -103,6 +103,7 @@ const frozenCalls = (token, ctx) => [
   ['POST /api/role-permissions/reset', () => ctx.req('/api/role-permissions/reset', { method: 'POST', token, body: {} })],
   ['DELETE /api/categories/1', () => ctx.req('/api/categories/1', { method: 'DELETE', token })],
   ['DELETE /api/tables/1', () => ctx.req('/api/tables/1', { method: 'DELETE', token })],
+  ['DELETE /api/customers/1', () => ctx.req('/api/customers/1', { method: 'DELETE', token })],
   ['GET /api/backup', () => ctx.req('/api/backup', { token })],
 ];
 

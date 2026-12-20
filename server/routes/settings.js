@@ -135,8 +135,13 @@ settingsRouter.get('/api/customers', (req, res) => {
   if (tier && tier !== 'all') { where.push("COALESCE(NULLIF(tier, ''), 'normal') = ?"); args.push(tier); }
   const clause = where.join(' AND ');
   const total = db.prepare(`SELECT COUNT(*) AS c FROM customers WHERE ${clause}`).get(...args).c;
-  const rows = db.prepare(
-    `SELECT * FROM customers WHERE ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`
+  /* bill_count and open_credits drive the delete button: the list is the only place a member is
+     managed, and a server-side refusal without a visible reason reads like a broken app. */
+  const rows = db.prepare(`
+    SELECT c.*,
+      (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id) AS bill_count,
+      (SELECT COUNT(*) FROM credits cr WHERE cr.customer_id = c.id AND cr.settled_at IS NULL) AS open_credits
+    FROM customers c WHERE ${clause} ORDER BY c.id DESC LIMIT ? OFFSET ?`
   ).all(...args, limit, offset);
   sendPaged(res, rows, total);
 });
@@ -154,6 +159,20 @@ settingsRouter.patch('/api/customers/:id', (req, res) => {
   const b = req.body || {};
   db.prepare('UPDATE customers SET name=?, phone=?, points=?, tier=?, note=? WHERE id=?')
     .run(b.name ?? cur.name, b.phone ?? cur.phone, Math.round(Number(b.points ?? cur.points)), b.tier ?? cur.tier, b.note ?? cur.note, cur.id);
+  res.json({ ok: true });
+});
+
+/* A member is a ledger key, not a card: bills point at it and the credit ledger inner-joins
+   customers, so deleting one with a history would silently hide an outstanding debt. */
+settingsRouter.delete('/api/customers/:id', (req, res) => {
+  const cur = db.prepare('SELECT * FROM customers WHERE id = ?').get(Number(req.params.id));
+  if (!cur) return res.status(404).json({ error: 'မတွေ့ပါ' });
+  const bills = db.prepare('SELECT COUNT(*) AS c FROM orders WHERE customer_id = ?').get(cur.id).c;
+  if (bills) return res.status(409).json({ error: `ဒီအဖွဲ့ဝင်တွင် ဘီလ် ${bills} ခု ရှိနေသေး၍ မဖျက်နိုင်ပါ` });
+  const debt = db.prepare('SELECT COUNT(*) AS c FROM credits WHERE customer_id = ? AND settled_at IS NULL').get(cur.id).c;
+  if (debt) return res.status(409).json({ error: 'အကြွေး ကျန်နေသေး၍ မဖျက်နိုင်ပါ' });
+  db.prepare('DELETE FROM customers WHERE id = ?').run(cur.id);
+  logAudit({ action: 'customer_delete', itemName: cur.name, reason: 'အဖွဲ့ဝင် ဖျက်', staff: req.staff });
   res.json({ ok: true });
 });
 

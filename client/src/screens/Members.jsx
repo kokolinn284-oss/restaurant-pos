@@ -15,6 +15,8 @@ export default function Members({ data, reload, showToast, go }) {
   const [q, setQ] = useState('');
   const [tier, setTier] = useState('all');
   const [edit, setEdit] = useState(null);
+  const [del, setDel] = useState(null);
+  const [delBusy, setDelBusy] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState({ name: '', phone: '', note: '' });
   const [rows, setRows] = useState(null);
@@ -106,6 +108,22 @@ export default function Members({ data, reload, showToast, go }) {
   };
 
   const initialOf = (name) => (name || '?').trim().slice(0, 1);
+
+  /* The server refuses a member with bills or outstanding credit; the paged list carries the same
+     two counts so the button explains itself instead of failing after a click. */
+  const delBlocked = del && (Number(del.bill_count) > 0 || Number(del.open_credits) > 0);
+  const remove = async () => {
+    if (!del || delBlocked) return;
+    setDelBusy(true);
+    try {
+      await api(`/customers/${del.id}`, { method: 'DELETE' });
+      setDel(null);
+      await reload();
+      await fetchPage(0, false);
+      showToast(t('ဖျက်ပြီးပါပြီ'));
+    } catch (e) { showToast(e.message); setDel(null); }
+    finally { setDelBusy(false); }
+  };
 
   return (
     <div className="stack members-page">
@@ -230,6 +248,7 @@ export default function Members({ data, reload, showToast, go }) {
       {edit && (
         <Modal title={t('အဖွဲ့ဝင် အချက်အလက်')} onClose={() => setEdit(null)} footer={<>
           <button className="btn ghost" onClick={() => setEdit(null)}>{t('ပိတ်')}</button>
+          <button className="btn danger" onClick={() => { setDel({ ...edit }); setEdit(null); }}>{t('ဖျက်')}</button>
           <button className="btn" onClick={save}>{t('သိမ်းမည်')}</button>
         </>}>
           <div className={`member-hero tier-${edit.tier || 'normal'}`}>
@@ -265,6 +284,22 @@ export default function Members({ data, reload, showToast, go }) {
             <input value={edit.note || ''} onChange={e => setEdit({ ...edit, note: e.target.value })} />
           </Field>
           <p className="member-hint"><Icon name="spark" size={13} /> {t('1,000 ကျပ် = အမှတ် 1')}</p>
+        </Modal>
+      )}
+
+      {del && (
+        <Modal title={t('အဖွဲ့ဝင် ဖျက်ရန်')} onClose={() => setDel(null)} footer={<>
+          <button type="button" className="btn ghost" onClick={() => setDel(null)}>{t('မလုပ်တော့')}</button>
+          <button type="button" className="btn danger" disabled={delBlocked || delBusy} onClick={remove}>{t('ဖျက်')}</button>
+        </>}>
+          <p><strong>{del.name}</strong>{del.phone ? ` · ${del.phone}` : ''}</p>
+          {Number(del.bill_count) > 0 ? (
+            <p className="ps-warn">{t('ဒီအဖွဲ့ဝင်မှာ ဘီလ် ရှိနေသေး၍ ဖျက်လို့ မရပါ။')}</p>
+          ) : Number(del.open_credits) > 0 ? (
+            <p className="ps-warn">{t('ဒီအဖွဲ့ဝင်မှာ အကြွေး ကျန်နေသေး၍ ဖျက်လို့ မရပါ။')}</p>
+          ) : (
+            <p className="muted small">{t('ဖျက်မှာ သေချာပါသလား?')}</p>
+          )}
         </Modal>
       )}
     </div>

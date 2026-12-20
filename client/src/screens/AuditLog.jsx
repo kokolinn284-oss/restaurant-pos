@@ -13,6 +13,7 @@ const ACTION_TONE = {
   order_void: 'bad',
   paid_void: 'bad',
   item_delete: 'bad',
+  customer_delete: 'bad',
   price_override: 'amber',
   item_price: 'amber',
   item_avail: 'amber',
@@ -46,6 +47,7 @@ const ACTION_LABEL = {
   stock_count: 'စတော့ ရေတွက်',
   settings_edit: 'ဆက်တင် ပြင်',
   staff_edit: 'ဝန်ထမ်း ပြင်',
+  customer_delete: 'အဖွဲ့ဝင် ဖျက်',
 };
 
 export default function AuditLog({ showToast }) {

@@ -110,7 +110,9 @@ checkpoints and refuses to run on a WAL it cannot prove empty, writes a timestam
 deletes inside one transaction that rolls back on any error. It never creates a database and never runs a
 migration (`user_version` stays put); `seed()` still runs at the next boot but only fills a brand-new
 database, so purged demo rows stay gone. Add `--customers` to also drop the three seeded demo members —
-off by default because a live shop's regulars and their points live in the same table. Two consequences
+off by default because a live shop's regulars and their points live in the same table (one member at a
+time is `DELETE /api/customers/:id`, which refuses while bills or unsettled credit still point at the row).
+Two consequences
 it warns about and does not "fix": `inventory_items.qty` is left at its physical level while the
 movements that produced it are gone (do a stock count to reconcile), and clearing `sessions` signs every
 till out. Point it at a copy first — `node scripts/purge-demo.mjs --data-dir=<copy> --yes` — and stop the
