@@ -105,8 +105,9 @@ npm run gate
 ```
 
 `scripts/gate.mjs` runs the whole suite in order — `vite build` → `smoke` → `smoke-offline` →
-`verify-nav` → `verify-roles` → `verify-toolbars` → `verify-overflow` — and prints a per-step summary
-ending with `=== GATE: 0/7 steps failing ===` (exit code 0 only when every step is clean). Nothing has
+`verify-nav` → `verify-roles` → `verify-toolbars` → `verify-overflow` → `verify-image-upload` — and
+prints a per-step summary ending with `=== GATE: 0/8 steps failing ===` (exit code 0 only when every
+step is clean). Nothing has
 to be started by hand: after the build it spawns **its own** `server/index.js` on a free port with
 `POS_DATA_DIR` / `POS_BACKUP_DIR` inside a fresh `mkdtemp` folder, serves `dist/` from it, points every
 UI gate at that origin, then kills the server and deletes the temp folder (`GATE_KEEP=1` keeps it and
@@ -122,8 +123,9 @@ Playwright run instead of wedging the suite.
 The individual sections below stay useful when you only want one gate against servers you already have
 running.
 
-Measured on this machine: `≈10 min` total — build 1.4s, `smoke` 2.2s, `smoke-offline` 1.0s,
-`verify-nav` 258s, `verify-roles` 72s, `verify-toolbars` 155s, `verify-overflow` 103s.
+Measured on this machine: `≈11.5 min` total — build 1.4s, `smoke` 3.1s, `smoke-offline` 1.0s,
+`verify-nav` 257s, `verify-roles` 71s, `verify-toolbars` 204s, `verify-overflow` 112s,
+`verify-image-upload` 37s.
 
 ### 5.1 Build
 
@@ -313,6 +315,24 @@ The 6 remaining `cashier/* @320/@390` rows in that sweep are 403 console noise, 
 cashier permissions deny `reports` / `analytics`, and `Dashboard` / `ExpiringItems` / `DailySales`
 still call those endpoints before the panel renders its "no permission" state.
 
+### 5.7 Dish-photo upload + CSP gate (self-contained, throwaway DB)
+
+```bash
+node scripts/verify-image-upload.mjs          # 0/56 failing, ~40s
+```
+
+Drives the built `dist/` against its own `mkdtemp` server on port `4600+rand(120)`. It generates a
+1400×1100 high-entropy PNG in-browser, uploads it through `ImagePickerModal`, and asserts the POST body
+is a **re-encoded** webp/jpeg under 220 KB (not the source), that the response is `/uploads/img_*`,
+that `edit.image` never holds a `data:` URI, that the file serves back as an image ≤800px on the long
+edge, that a 400×300 file is not upscaled, and that it survives `PATCH /api/items/:id` into the menu
+card after reload. Failure paths: a forced 500 and an aborted request must keep both overlays open with
+a localized inline error (English UI must show zero Burmese), and the Web URL tab is checked for
+invalid / valid / dead-URL / recovery states plus `img-src 'self' data: blob: https:` on the document
+CSP while `/uploads` keeps its stricter one. Ends with a my/en/zh × light/dark × 320×568 / 390×844 /
+1280×800 sweep that the three picker tabs sit on visible rows with no side-scroll and Confirm is inside
+the viewport. No env filters; screenshots of failures land in `data/verify-shots/`.
+
 ---
 
 ## 6. Where things live when you change a screen
@@ -430,7 +450,8 @@ releases never touch live data.
 - Historical one-off verification scripts (`verify-bar*.mjs`, `verify-login.mjs`,
   `verify-pay.mjs`, `verify-peek.mjs`, `verify-badge.mjs`) are kept for regression reference;
   the release gate is **`npm run gate`** (§5.0) — build, `smoke`, `smoke-offline`, `verify-nav`,
-  `verify-roles`, `verify-toolbars`, `verify-overflow`, all against one throwaway DB + server.
+  `verify-roles`, `verify-toolbars`, `verify-overflow`, `verify-image-upload`, all against one
+  throwaway DB + server.
 - **First deploy after Dynamic Role Permissions**: real staff keep their old PINs but a Cashier who
   used to open Reports / Analytics / Audit will now get 403 until the Owner grants those modules on
   Settings → ရာထူး ခွင့်ပြုချက်များ (the စိတ်ချရသော ကောင်တာ preset is the usual starting point).

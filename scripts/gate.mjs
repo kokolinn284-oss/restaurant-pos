@@ -171,6 +171,7 @@ try {
       { TB_APP: `${origin}/`, TB_API: origin }, 10 * 60_000],
     ['overflow', 'overflow sweep', process.execPath, ['scripts/verify-overflow.mjs'],
       { OV_APP: `${origin}/`, OV_API: origin, OV_ROLES: process.env.OV_ROLES || 'owner,waiter' }, 10 * 60_000],
+    ['imgupload', 'image upload + CSP', process.execPath, ['scripts/verify-image-upload.mjs'], {}, 10 * 60_000],
   ];
   for (const [key, label, cmd, args, env, ms] of plan) {
     if (!wanted(key)) continue;

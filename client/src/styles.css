@@ -3306,6 +3306,99 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   flex: 1;
 }
 
+/* Image picker: compressed upload state */
+.upload-dropzone.is-busy {
+  border-color: var(--brand);
+  background: var(--surface);
+  cursor: progress;
+  opacity: .85;
+}
+.upload-dropzone.is-busy:hover {
+  border-color: var(--brand);
+  background: var(--surface);
+}
+.upload-hint {
+  margin: 2px 0 0;
+}
+.upload-error {
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+
+/* The datapos pill rail scrolls sideways; the picker needs all three tabs at once. */
+.tabs.ipk-tabs {
+  flex-wrap: wrap;
+  justify-content: center;
+  overflow: visible;
+  padding: 5px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.ipk-tabs .tab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  min-height: 40px;
+  padding: 7px 10px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+.ipk-tabs .tab > svg { flex: 0 0 auto; }
+@media (max-width: 400px) {
+  .ipk-tabs { gap: 4px; }
+  .ipk-tabs .tab {
+    padding: 6px;
+    gap: 4px;
+    font-size: 12px;
+    min-height: 38px;
+  }
+}
+
+/* Image picker: the web URL preview, kept inside the modal */
+.url-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.url-preview img {
+  display: block;
+  align-self: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: 160px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.url-preview-note,
+.url-error {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+[data-theme='dark'] .url-preview img {
+  border-color: var(--line-strong);
+}
+@media (max-width: 480px) {
+  .upload-dropzone {
+    padding: 22px 14px;
+  }
+  .url-preview img {
+    max-height: 132px;
+  }
+}
+@media (max-width: 400px) {
+  .url-preview img {
+    max-height: 112px;
+  }
+}
+
 /* POS Order Screen Item Card Image Integration */
 .item-card.has-img {
   padding: 0;

@@ -73,6 +73,44 @@ try {
   const imgRes = await fetch(base + withImages[0].image);
   assert(imgRes.status === 200 && (imgRes.headers.get('content-type') || '').includes('image/webp'), 'menu image file not served');
 
+  /* ---- upload: the picker's compressed payload, the server guards, and the CSP split ---- */
+  const docCsp = (await fetch(base + '/api/health')).headers.get('content-security-policy') || '';
+  assert(docCsp.includes("img-src 'self' data: blob: https:"), `document CSP must allow https images: ${docCsp}`);
+
+  // A real 1x1 JPEG (FF D8 FF) and a RIFF/WEBP stub — what canvas.toDataURL produces, shrunk.
+  const TINY_JPEG = '/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==';
+  const TINY_WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 '), Buffer.alloc(8)]).toString('base64');
+
+  const upJpg = await req('/api/upload', { method: 'POST', token: owner, body: { data: `data:image/jpeg;base64,${TINY_JPEG}`, filename: 'dish.jpg' } });
+  assert(upJpg.status === 200 && /^\/uploads\/img_\d+_[0-9a-f]{8}\.jpg$/.test(upJpg.data.url || ''), `jpeg upload failed: ${upJpg.status} ${JSON.stringify(upJpg.data)}`);
+  const upWebp = await req('/api/upload', { method: 'POST', token: owner, body: { data: `data:image/webp;base64,${TINY_WEBP}` } });
+  assert(upWebp.status === 200 && /\.webp$/.test(upWebp.data.url || ''), `webp upload failed: ${upWebp.status} ${JSON.stringify(upWebp.data)}`);
+
+  const served = await fetch(base + upWebp.data.url);
+  assert(served.status === 200 && (served.headers.get('content-type') || '').includes('image/webp'), 'uploaded webp not served');
+  const uploadCsp = served.headers.get('content-security-policy') || '';
+  assert(uploadCsp.includes("img-src 'self'") && !uploadCsp.includes('https:'), `/uploads mount must keep its stricter CSP: ${uploadCsp}`);
+
+  const upBig = await req('/api/upload', { method: 'POST', token: owner, body: { data: `data:image/png;base64,${Buffer.alloc(6 * 1024 * 1024, 7).toString('base64')}` } });
+  assert(upBig.status === 400 && upBig.data.error === 'ပုံအရွယ်အစား 5MB ထက် မကျော်ရပါ', `oversize upload must 400: ${upBig.status} ${JSON.stringify(upBig.data)}`);
+  const upFake = await req('/api/upload', { method: 'POST', token: owner, body: { data: `data:image/png;base64,${Buffer.from('not an image at all..........').toString('base64')}` } });
+  assert(upFake.status === 400 && upFake.data.error === 'ပုံဖိုင် အစစ်အမှန် မဟုတ်ပါ', `forged magic must 400: ${upFake.status} ${JSON.stringify(upFake.data)}`);
+  const upGif = await req('/api/upload', { method: 'POST', token: owner, body: { data: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' } });
+  assert(upGif.status === 400 && upGif.data.error === 'PNG, JPG, WebP ပုံများကိုသာ တင်နိုင်ပါသည်', `gif must be refused by the allow-list: ${upGif.status}`);
+  const upShape = await req('/api/upload', { method: 'POST', token: owner, body: { data: 'not-a-data-uri' } });
+  assert(upShape.status === 400 && upShape.data.error === 'မှားယွင်းသော ပုံဖော်မတ် ဖြစ်နေပါသည်', `bad payload shape must 400: ${upShape.status}`);
+  assert((await req('/api/upload', { method: 'POST', body: { data: `data:image/jpeg;base64,${TINY_JPEG}` } })).status === 401, 'upload must require auth');
+  assert((await req('/api/upload', { method: 'POST', token: cashier, body: { data: `data:image/jpeg;base64,${TINY_JPEG}` } })).status === 403, 'cashier must not upload');
+
+  const imgItem = boot.data.items.find(i => i.id);
+  const originalImage = imgItem.image;
+  const patched = await req(`/api/items/${imgItem.id}`, { method: 'PATCH', token: owner, body: { image: upJpg.data.url } });
+  assert(patched.status === 200, `image patch failed: ${patched.status} ${JSON.stringify(patched.data)}`);
+  const afterBoot = await req('/api/bootstrap', { token: owner });
+  const savedImage = afterBoot.data.items.find(i => i.id === imgItem.id).image;
+  assert(savedImage === upJpg.data.url && !savedImage.startsWith('data:'), `item image must be the uploaded path: ${savedImage}`);
+  await req(`/api/items/${imgItem.id}`, { method: 'PATCH', token: owner, body: { image: originalImage } });
+
   const dbPath = path.join(dataDir, 'pos.db');
   const ro = new DatabaseSync(dbPath, { readOnly: true });
   const pin = ro.prepare("SELECT pin FROM staff WHERE role = 'owner'").get().pin;
@@ -231,6 +269,120 @@ try {
   const custAfter = (await req('/api/bootstrap', { token: owner })).data.customers.find(c => c.id === pointCust.id);
   const earned = Math.floor(pointAfter.data.total / 1000) * Number(boot.data.settings.points_per_1000 || 0);
   assert(custAfter.points === 500 - 200 + earned, `points balance wrong: ${custAfter.points}`);
+
+  // ---- auto-credit: partial payment opens a debt, 100% credit is allowed, repay + undo move shift cash ----
+  const sseTypes = new Set();
+  const sseCtrl = new AbortController();
+  (async () => {
+    try {
+      const es = await fetch(`${base}/api/events?token=${owner}`, { signal: sseCtrl.signal });
+      const reader = es.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        for (const m of buf.matchAll(/data: (.*)\n/g)) {
+          try { sseTypes.add(JSON.parse(m[1]).type); } catch {}
+        }
+        buf = buf.slice(buf.lastIndexOf('\n') + 1);
+      }
+    } catch {}
+  })();
+  await sleep(300);
+
+  const creditCust = boot.data.customers.find(c => c.id !== pointCust.id) || pointCust;
+  const mkCreditOrder = async (qty) => {
+    const id = (await req('/api/orders', { method: 'POST', token: owner, body: { type: 'takeaway' } })).data.id;
+    await req(`/api/orders/${id}/items`, { method: 'POST', token: owner, body: { itemId: item.id, qty } });
+    const sub = (await req(`/api/orders/${id}`, { token: owner })).data.total;
+    return { id, full: sub + Math.round(sub * taxRate / 100) + Math.round(sub * serviceRate / 100) };
+  };
+
+  const noCust = await mkCreditOrder(1);
+  const noCustPay = await req(`/api/orders/${noCust.id}/pay`, {
+    method: 'POST', token: owner,
+    body: { customerId: null, payments: [
+      { method: 'cash', amount: Math.floor(noCust.full / 2) },
+      { method: 'credit', amount: noCust.full - Math.floor(noCust.full / 2) }
+    ] }
+  });
+  assert(noCustPay.status === 400 && noCustPay.data.error === 'အကြွေးအတွက် အဖွဲ့ဝင် ရွေးချယ်ပါ',
+    `partial pay without a customer must be blocked: ${JSON.stringify(noCustPay.data)}`);
+
+  const shiftBeforeCredit = (await req('/api/shifts/current', { token: cashier })).data;
+  const partial = await mkCreditOrder(2);
+  const creditCashPart = Math.floor(partial.full * 0.6);
+  const shortfall = partial.full - creditCashPart;
+  const partialPay = await req(`/api/orders/${partial.id}/pay`, {
+    method: 'POST', token: owner,
+    body: { customerId: creditCust.id, payments: [
+      { method: 'cash', amount: creditCashPart },
+      { method: 'credit', amount: shortfall }
+    ] }
+  });
+  assert(partialPay.status === 200, `partial+credit pay failed: ${JSON.stringify(partialPay.data)}`);
+  const partialAfter = await req(`/api/orders/${partial.id}`, { token: owner });
+  assert(partialAfter.data.status === 'paid', 'partial+credit order should be paid');
+  assert(partialAfter.data.payments.length === 2, 'partial+credit must store cash and credit rows');
+  assert(partialAfter.data.payments.some(p => p.method === 'cash' && Math.round(Number(p.amount)) === creditCashPart), 'cash part wrong');
+  assert(partialAfter.data.payments.some(p => p.method === 'credit' && Math.round(Number(p.amount)) === shortfall), 'auto credit row wrong');
+  await sleep(250);
+  assert(sseTypes.has('credits') && sseTypes.has('shifts'), `credit payment must broadcast credits and shifts, saw: ${[...sseTypes].join(',')}`);
+  const cRow = (await req('/api/credits', { token: owner })).data.find(c => c.order_id === partial.id);
+  assert(cRow && Math.round(Number(cRow.amount)) === shortfall && cRow.customer_id === creditCust.id && Math.round(Number(cRow.paid)) === 0,
+    `credits row wrong: ${JSON.stringify(cRow)}`);
+  const shiftMidCredit = (await req('/api/shifts/current', { token: cashier })).data;
+  assert(Math.round(Number(shiftMidCredit.cash)) === Math.round(Number(shiftBeforeCredit.cash)) + creditCashPart,
+    'shift cash must count only the cash part of a partial payment');
+  assert(Math.round(Number(shiftMidCredit.creditCash)) === Math.round(Number(shiftBeforeCredit.creditCash)),
+    'the credit part must not enter shift cash before repayment');
+
+  const fullCred = await mkCreditOrder(1);
+  const fullCredPay = await req(`/api/orders/${fullCred.id}/pay`, {
+    method: 'POST', token: owner,
+    body: { customerId: creditCust.id, payments: [{ method: 'credit', amount: fullCred.full }] }
+  });
+  assert(fullCredPay.status === 200, `100% credit pay failed: ${JSON.stringify(fullCredPay.data)}`);
+  const fRow = (await req('/api/credits', { token: owner })).data.find(c => c.order_id === fullCred.id);
+  assert(fRow && Math.round(Number(fRow.amount)) === fullCred.full && Math.round(Number(fRow.paid)) === 0,
+    `100% credit row wrong: ${JSON.stringify(fRow)}`);
+
+  const repay = await req(`/api/credits/${cRow.id}/pay`, {
+    method: 'POST', token: cashier, body: { amount: shortfall, method: 'cash' }
+  });
+  assert(repay.status === 200 && repay.data.settled === true, `credit repayment failed: ${JSON.stringify(repay.data)}`);
+  const shiftAfterRepay = (await req('/api/shifts/current', { token: cashier })).data;
+  assert(Math.round(Number(shiftAfterRepay.creditCash)) === Math.round(Number(shiftBeforeCredit.creditCash)) + shortfall,
+    'cash repayment must enter creditCash');
+  const repayRow = (await req('/api/credits?all=1', { token: owner })).data.find(c => c.id === cRow.id);
+  assert(Math.round(Number(repayRow.paid)) === shortfall && !!repayRow.settled_at, 'credit must settle after full repayment');
+  assert((await req(`/api/orders/${partial.id}/void`, { method: 'POST', token: owner, body: { reason: 'smoke void' } })).status === 400,
+    'a bill whose debt was repaid must not void');
+
+  const undoPay = (await req(`/api/credits/${cRow.id}/payments`, { token: owner })).data[0];
+  assert((await req(`/api/credit-payments/${undoPay.id}`, { method: 'DELETE', token: cashier, body: { reason: 'wrong bill' } })).status === 403,
+    'cashier must not undo a credit repayment');
+  assert((await req(`/api/credit-payments/${undoPay.id}`, { method: 'DELETE', token: owner, body: {} })).status === 400,
+    'undo without a reason must fail');
+  const undo = await req(`/api/credit-payments/${undoPay.id}`, { method: 'DELETE', token: owner, body: { reason: 'wrong bill' } });
+  assert(undo.status === 200, `credit repayment undo failed: ${JSON.stringify(undo.data)}`);
+  const undoneRow = (await req('/api/credits?all=1', { token: owner })).data.find(c => c.id === cRow.id);
+  assert(Math.round(Number(undoneRow.paid)) === 0 && !undoneRow.settled_at, 'undo must reopen the debt');
+  const shiftAfterUndo = (await req('/api/shifts/current', { token: cashier })).data;
+  assert(Math.round(Number(shiftAfterUndo.creditCash)) === Math.round(Number(shiftBeforeCredit.creditCash)),
+    'undo must take the repayment back out of shift cash');
+
+  assert((await req(`/api/orders/${partial.id}/void`, { method: 'POST', token: owner, body: { reason: 'smoke void' } })).status === 200,
+    'a bill whose debt is unpaid again must void');
+  assert(!(await req('/api/credits?all=1', { token: owner })).data.some(c => c.order_id === partial.id),
+    'voiding a bill with an unpaid debt must delete the credits row');
+  assert((await req(`/api/orders/${fullCred.id}/void`, { method: 'POST', token: owner, body: { reason: 'smoke void' } })).status === 200,
+    'a bill with a plain unpaid debt must void');
+  assert(!(await req('/api/credits?all=1', { token: owner })).data.some(c => c.order_id === fullCred.id),
+    'voiding must remove the 100% credit row too');
+  sseCtrl.abort();
 
   const waiter = await login('2222');
   assert((await req('/api/reports/summary', { token: waiter })).status === 403, 'waiter must not read reports');
