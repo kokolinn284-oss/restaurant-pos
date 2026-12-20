@@ -71,6 +71,8 @@ next loopback address, which still reaches our bind: `POS_API_TARGET=http://127.
 | `POS_DATA_DIR` | absolute dir for `pos.db`, `pos.db-wal`, `uploads/` — must live **outside** the build/release folder |
 | `POS_BACKUP_DIR` | absolute dir for automatic `.db` backups |
 | `POS_TRUST_PROXY` | set `1` behind Nginx / hoster TLS termination |
+| `POS_DEMO` | `1` only on the public showcase instance: freezes master-data deletion, settings, staff, role grants and backup download, and shows the နမူနာ chip (§5.10, §9.2). Unset means a normal till — nothing changes |
+| `POS_DEMO_HINT` | free text the login card shows when `POS_DEMO=1` (e.g. `Owner 1234 · Cashier 1111`). Never generated from the seeded PINs |
 | `TZ` | `Asia/Yangon` — daily cutoffs use SQL `localtime` (§9.1). Set it in the host environment (a push cannot), and note that `server/db.js` already falls back to it when `TZ` is **absent**; an explicit value — including a wrong one — is honoured and only warned about |
 | `NODE_ENV` | runtime only — do **not** set it during `npm run build` |
 
@@ -114,6 +116,14 @@ movements that produced it are gone (do a stock count to reconcile), and clearin
 till out. Point it at a copy first — `node scripts/purge-demo.mjs --data-dir=<copy> --yes` — and stop the
 server before the real run.
 
+`scripts/reset-demo.mjs` belongs to the **showcase instance only** (§9.2). It snapshots the demo database
+into `pos.demo-golden.db` (`--save --yes`) and puts it back (`--yes`), so a public demo can be driven by
+strangers without the fixtures drifting into a state that demonstrates nothing. Same conventions as
+`purge-demo.mjs`: dry-run by default (exit 2), refuses when `pos.db-wal` still holds pages, parks the
+file it replaces as `pos.pre-reset-<stamp>.db` (3 kept, `--keep=`), re-opens every copy it writes and
+aborts if it cannot be read back. It copies files — it never deletes rows, never runs a migration, and
+never touches `data/uploads/`.
+
 ---
 
 ## 5. Verify commands
@@ -125,9 +135,9 @@ npm run gate
 ```
 
 `scripts/gate.mjs` runs the whole suite in order — `vite build` → `smoke` → `smoke-offline` →
-`verify-tz` → `verify-nav` → `verify-roles` → `verify-toolbars` → `verify-overflow` →
+`verify-tz` → `verify-demo` → `verify-nav` → `verify-roles` → `verify-toolbars` → `verify-overflow` →
 `verify-image-upload` → `verify-pagination` — and
-prints a per-step summary ending with `=== GATE: 0/10 steps failing ===` (exit code 0 only when every
+prints a per-step summary ending with `=== GATE: 0/11 steps failing ===` (exit code 0 only when every
 step is clean). Nothing has
 to be started by hand: after the build it spawns **its own** `server/index.js` on a free port with
 `POS_DATA_DIR` / `POS_BACKUP_DIR` inside a fresh `mkdtemp` folder, serves `dist/` from it, points every
@@ -144,9 +154,10 @@ Playwright run instead of wedging the suite.
 The individual sections below stay useful when you only want one gate against servers you already have
 running.
 
-Measured on this machine: `≈12 min` total — build 1.4s, `smoke` 2.9s, `smoke-offline` 1.0s,
-`verify-tz` 6.0s, `verify-pagination` 5.9s, `verify-nav` 270s, `verify-roles` 73s,
-`verify-toolbars` 204s, `verify-overflow` 112s, `verify-image-upload` 37s.
+Measured on this machine: `≈12 min` total — build 1.4s, `smoke` 3.1s, `smoke-offline` 1.2s,
+`verify-tz` 6.9s, `verify-demo` 2.4s, `verify-pagination` 5.4s, `verify-nav` 258s,
+`verify-toolbars` 204s, `verify-overflow` 112s, `verify-image-upload` 36s, `verify-roles` (the run
+below aborted at 19.7s on the MySQL port collision described in §5.4; `0/96` on a standalone retry).
 
 ### 5.1 Build
 
@@ -213,12 +224,15 @@ items of a collapsed group.
 
 ### 5.4 Dynamic role permissions + UI-kit Playwright gate
 
-Fully self-contained — it spawns its own server on a random `33xx` port inside a throwaway
-`POS_DATA_DIR`, so run it right after `npm run build` (it drives `dist/`, nothing to start or stop):
+Fully self-contained — it spawns its own server on an OS-assigned free port (bind `0`, read it back)
+inside a throwaway `POS_DATA_DIR`, so run it right after `npm run build` (it drives `dist/`, nothing to
+start or stop). It used to guess a `33xx` port, which sits on MySQL's `3306`: a local mysqld holding
+`127.0.0.1:3306` still let the app bind `0.0.0.0:3306`, so the health probe answered from MySQL and the
+gate aborted with `ROLES VERIFY ABORT: server did not start` while the code was fine.
 
 ```bash
 node scripts/verify-roles.mjs
-# expect the last line: === ROLES VERIFY: 0/72 failing ===
+# expect the last line: === ROLES VERIFY: 0/96 failing ===
 ```
 
 What it asserts: desktop `.content` renders full width (`max-width: none`) and the phone shell is a
@@ -434,6 +448,39 @@ payment `paid_at` all land on `10:30`/`11:00` shop time.
 
 ---
 
+### 5.10 Demo instance gate: frozen writes, a working till, snapshot restore (self-contained)
+
+```bash
+node scripts/verify-demo.mjs        # or: GATE_ONLY=demo npm run gate
+```
+
+Two requirements pull against each other on the showcase box and the gate asserts both, against two
+servers it spawns itself (`3981` with `POS_DEMO=1`, `3982` without it) on throwaway data dirs:
+
+- **Frozen** (`403` **with `demo: true` in the body**, which is how a guard refusal is told apart from
+  an RBAC `403`): `DELETE /api/items|categories|tables/…`, `POST /api/items/bulk-delete`,
+  `POST /api/inventory/bulk-import`, `PATCH /api/settings`, `POST|PATCH /api/staff…`,
+  `PUT /api/role-permissions`, `POST /api/role-permissions/reset`, `GET /api/backup`.
+- **Free**: open a takeaway bill, add a line, delete that line again, create a dish, edit its price,
+  settle the bill. A visitor who cannot run a sale is not evaluating a POS, so the rule is *you may add
+  and use, you may not destroy or reconfigure* (`server/utils/demo.js`).
+- **Inert when the flag is off**: the same deletes/patches/backups must go through untouched on a normal
+  instance, and `/api/shop`, `/api/bootstrap`, `/api/health` must report `demo: false` — the shop till
+  gains nothing and loses nothing from this code path.
+- **Snapshot round-trip**: `--save --yes` writes `pos.demo-golden.db`, a row inserted afterwards is gone
+  after `--yes`, a run without `--yes` exits 2 and writes nothing, and restoring twice stays clean.
+
+`/api/shop` is public, so it also carries `demo_hint` — the free text in `POS_DEMO_HINT` (e.g.
+`Owner 1234 · Cashier 1111 · Waiter 2222`) that the login card shows. It is deliberately **not** derived
+from the seeded PINs: hosts change them, and a hint that outlives the change is worse than none.
+
+Windows note, since the gate runs on this machine: `child.kill('SIGTERM')` cannot be caught there, so the
+killed server leaves a non-empty WAL behind. `shutdown()` checkpoints it the way a clean exit would, and
+that is also the state a `systemctl stop` leaves on the real host — the WAL guard in `reset-demo.mjs`
+still means what it says.
+
+---
+
 ## 6. Where things live when you change a screen
 
 | Task | Files |
@@ -595,18 +642,64 @@ survive a reload.
 
 ---
 
+### 9.2 Two instances — the shop till and the public showcase
+
+| | shop | showcase |
+|---|---|---|
+| URL | `sitawgyi.dataitm.com` | `restaurant.dataitm.com` |
+| purpose | the till the counter actually uses | strangers evaluating the software |
+| `POS_DATA_DIR` | `…/pos-sitawgyi-data` | `…/pos-demo-data` |
+| `POS_DEMO` | **unset** | `1` |
+| seeded demo ledger | wiped by `purge-demo.mjs` (§4) | **kept** — it is the content |
+| `reset-demo.mjs` | never | nightly cron |
+
+Both are the **same code from `main`** — no demo branch, no demo build. Two branches drift after about a
+week (a fix reaches one box and the other keeps showing the bug), and every gate in §5 assumes one
+codebase. The only difference between the two deployments is environment variables and which data
+directory they point at.
+
+Order that keeps the data honest:
+
+1. New Web App for the shop with its own `POS_DATA_DIR`; set `TZ=Asia/Yangon` in the panel and use
+   **Redeploy**, not Restart (§9.1).
+2. Boot it once, change the owner PIN, enter the real menu/tables, stop it, then
+   `node scripts/purge-demo.mjs --data-dir=<shop data dir> --customers --yes`. The purge belongs to the
+   **shop** box: a fresh database seeds demo staff, dishes, tables and members, and those must not be
+   what the counter sells against.
+3. On the showcase box, make the demo data look lived-in, then `node scripts/reset-demo.mjs --save --yes`
+   and schedule the restore: `0 4 * * * node …/scripts/reset-demo.mjs --data-dir=… --yes` (04:00 Myanmar
+   time is mid-closure). The guard freezes master-data damage, the cron cleans what freezing deliberately
+   allows — bills, expenses, audit rows. A restore needs every SQLite connection closed, so that crontab
+   belongs to the VPS/PM2 box (wrap it in `pm2 stop … && … && pm2 start …`); on a Hostinger Web App the
+   panel cannot be stopped from cron, so do it by hand weekly — Stop, `--yes`, Start. See DEPLOY §2.1.5.
+4. **Never copy the shop's `pos.db` or `uploads/` to the showcase.** That is the one mistake the tooling
+   cannot undo: customer phone numbers, supplier terms and daily takings become public. The demo shows
+   seeded fictional dishes; that is enough for a prospect to judge the product.
+
+`POS_DEMO=1` alone does not make an instance safe — it only freezes writes. Check `GET /api/health`
+returns `{"demo":true}` after the panel change, because a *Restart* recycles the old build environment
+and would leave it `false` while you believe the demo is locked down.
+
+---
+
 ## 10. Known leftovers / notes for the next operator
 
 - The DB in this zip is absent by design — a fresh `POS_DATA_DIR` seeds demo staff/menu. Copy
   the real `pos.db` + `uploads/` when migrating a live shop, and take a backup first.
 - **Before the shop goes live for real**, the seeded demo ledger (test bills, PO/GRN/stock history,
   expenses, audit rows) is wiped by `node scripts/purge-demo.mjs` — dry run first, then
-  `--yes` against the stopped server's data dir (§4). Run it after the timezone fix is deployed:
+  `--yes` against the stopped server's data dir (§4). This is a **shop-instance** step only: on the
+  showcase box the same rows are the demonstration (§9.2), so purge it there and the next visitor sees
+  an empty restaurant. Run it after the timezone fix is deployed:
   those rows were stamped while the process still ran in UTC, so their daily cutoffs sit 6½ hours off
   and reports split a bill across two days until they are gone.
+- The showcase box needs its nightly `reset-demo.mjs` cron (§9.2) **and** the assumption that anything a
+  visitor types there is public. If a real bill ever lands in the demo database, it is readable by anyone
+  who guesses a PIN — restore the snapshot and treat that data as disclosed.
 - Historical one-off verification scripts (`verify-bar*.mjs`, `verify-login.mjs`,
   `verify-pay.mjs`, `verify-peek.mjs`, `verify-badge.mjs`) are kept for regression reference;
   the release gate is **`npm run gate`** (§5.0) — build, `smoke`, `smoke-offline`, `verify-tz`,
+  `verify-demo`,
   `verify-nav`, `verify-roles`, `verify-toolbars`, `verify-overflow`, `verify-image-upload`,
   `verify-pagination`, all against one
   throwaway DB + server.
