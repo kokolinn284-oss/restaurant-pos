@@ -105,7 +105,7 @@ async function newPage({ width, height, theme }) {
     localStorage.setItem('pos_auth', JSON.stringify(auth));
     localStorage.setItem('pos_lang', 'my');
     localStorage.setItem('pos_theme', theme);
-    localStorage.setItem('pos_nav_groups', JSON.stringify({ work: true, menu_cust: true, stock: true, books: true, system: true }));
+    localStorage.setItem('pos_nav_group', 'work');
   }, { auth: session, theme });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
@@ -125,9 +125,31 @@ const signature = () => {
   return `${(h?.textContent || '').trim().slice(0, 30)}|${(document.querySelector('main')?.innerText || '').length}`;
 };
 
+// sidebar groups are an exclusive accordion, so a row only exists once its own
+// group header is expanded; open caps in order until this key is reachable
+async function revealCap(page, key) {
+  const sel = `.sidebar [data-nav="${key}"]`;
+  if (await page.locator(sel).count()) return;
+  const caps = page.locator('.sidebar .nav-cap-btn');
+  for (let i = 0, n = await caps.count(); i < n; i++) {
+    const cap = caps.nth(i);
+    if (await cap.getAttribute('aria-expanded') !== 'true') {
+      await cap.click();
+      await page.waitForTimeout(110);
+    }
+    const parent = page.locator('.sidebar .nav-btn[data-nav="settings"]');
+    if (await parent.count() && await parent.getAttribute('aria-expanded') !== 'true') {
+      await parent.click();
+      await page.waitForTimeout(110);
+    }
+    if (await page.locator(sel).count()) return;
+  }
+}
+
 async function gotoKey(page, key, width) {
   const before = await page.evaluate(signature);
   if (width > 980) {
+    await revealCap(page, key);
     const sub = page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
     const main = page.locator(`.sidebar .nav-btn[data-nav="${key}"]`);
     if (await sub.count()) await sub.first().click();

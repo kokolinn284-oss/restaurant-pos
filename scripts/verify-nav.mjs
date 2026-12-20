@@ -79,8 +79,8 @@ async function newPage({ width, height, role = 'owner', lang = 'my', theme = 'li
     localStorage.setItem('pos_auth', JSON.stringify(auth));
     localStorage.setItem('pos_lang', lang);
     localStorage.setItem('pos_theme', theme);
-    // sidebar groups are collapsible now — keep every group open so the sweep can reach each page
-    localStorage.setItem('pos_nav_groups', JSON.stringify({ work: true, menu_cust: true, stock: true, books: true, system: true }));
+    // sidebar groups are an exclusive accordion — one open key, and gotoKey opens the rest on demand
+    localStorage.setItem('pos_nav_group', 'work');
   }, { auth, lang, theme });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
@@ -99,8 +99,31 @@ async function newPage({ width, height, role = 'owner', lang = 'my', theme = 'li
   return { ctx, page, errs };
 }
 
+// Groups form an exclusive accordion now, so a page is only in the DOM once its own
+// group header has been expanded. Opens caps in order until this key shows up (the
+// settings flyout row counts as reaching a settings sub-link).
+async function revealCap(page, key) {
+  const sel = `.sidebar [data-nav="${key}"]`;
+  if (await page.locator(sel).count()) return;
+  const caps = page.locator('.sidebar .nav-cap-btn');
+  for (let i = 0, n = await caps.count(); i < n; i++) {
+    const cap = caps.nth(i);
+    if (await cap.getAttribute('aria-expanded') !== 'true') {
+      await cap.click();
+      await page.waitForTimeout(110);
+    }
+    const parent = page.locator('.sidebar .nav-btn[data-nav="settings"]');
+    if (await parent.count() && await parent.getAttribute('aria-expanded') !== 'true') {
+      await parent.click();
+      await page.waitForTimeout(110);
+    }
+    if (await page.locator(sel).count()) return;
+  }
+}
+
 async function gotoKey(page, key, width) {
   if (width > 980) {
+    await revealCap(page, key);
     const sub = page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
     const navBtn = page.locator(`.sidebar .nav-btn[data-nav="${key}"]`);
     if (await sub.count() && await sub.first().isVisible()) {
@@ -121,6 +144,7 @@ async function gotoKey(page, key, width) {
       await page.locator(`.ms-tile[data-ms="${key}"]`).click();
     } else {
       await page.locator('.menu-btn').click();
+      await revealCap(page, key);
       await page.locator(`.sidebar .nav-btn[data-nav="${key}"]`).click();
     }
   }
@@ -154,13 +178,28 @@ async function snapshot(page) {
   const expected = { owner: OWNER_KEYS, cashier: CASHIER_KEYS, waiter: WAITER_KEYS };
   for (const role of ['owner', 'cashier', 'waiter']) {
     const { ctx, page, errs } = await newPage({ ...viewports[0], role, lang: 'my', theme: 'light' });
-    const info = await page.evaluate(() => ({
-      keys: [...document.querySelectorAll('.sidebar .nav-btn[data-nav]')].map(b => b.dataset.nav),
-      groups: [...document.querySelectorAll('.sidebar .nav-group')].map(g => ({
-        cap: (g.querySelector('.nav-cap')?.textContent || g.querySelector('.nav-cap-btn')?.textContent || '').trim(),
-        n: g.querySelectorAll('.nav-btn[data-nav]').length
-      }))
-    }));
+    // exclusive accordion: one group's rows are mounted at a time, so expand the caps in
+    // rail order and concatenate — the assembled list must still equal the role's NAV order
+    const groupIds = await page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-group')].map((g) => g.id));
+    const keys = [];
+    const groups = [];
+    for (const id of groupIds) {
+      const cap = page.locator(`#${id} > .nav-cap-btn`);
+      if (await cap.getAttribute('aria-expanded') !== 'true') {
+        await cap.click();
+        await page.waitForTimeout(110);
+      }
+      const read = await page.evaluate((gid) => {
+        const el = document.getElementById(gid);
+        return {
+          cap: (el.querySelector('.nav-cap-btn')?.textContent || el.querySelector('.nav-cap')?.textContent || '').trim(),
+          nav: [...el.querySelectorAll('.nav-btn[data-nav]')].map((b) => b.dataset.nav)
+        };
+      }, id);
+      keys.push(...read.nav);
+      groups.push({ cap: read.cap, n: read.nav.length });
+    }
+    const info = { keys, groups };
     note(`RBAC ${role} sidebar keys`, JSON.stringify(info.keys) === JSON.stringify(expected[role]),
       `got ${info.keys.length}: ${info.keys.join(',')}`);
     if (role === 'owner') {

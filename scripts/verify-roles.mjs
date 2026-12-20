@@ -77,15 +77,14 @@ const api = async (role, p, method = 'GET', body) => {
 };
 
 const browser = await chromium.launch();
-async function newPage({ width, height, role = 'owner', lang = 'my', theme = 'light', groups = null }) {
+async function newPage({ width, height, role = 'owner', lang = 'my', theme = 'light' }) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const auth = sessions[role];
-  await ctx.addInitScript(({ auth, lang, theme, groups }) => {
+  await ctx.addInitScript(({ auth, lang, theme }) => {
     localStorage.setItem('pos_auth', JSON.stringify(auth));
     localStorage.setItem('pos_lang', lang);
     localStorage.setItem('pos_theme', theme);
-    if (groups) localStorage.setItem('pos_nav_groups', JSON.stringify(groups));
-  }, { auth, lang, theme, groups });
+  }, { auth, lang, theme });
   const page = await ctx.newPage();
   page.setDefaultTimeout(9000);
   const errs = [];
@@ -103,11 +102,33 @@ async function newPage({ width, height, role = 'owner', lang = 'my', theme = 'li
   await page.waitForTimeout(400);
   return { ctx, page, errs };
 }
-const ALL_OPEN = { work: true, menu_cust: true, stock: true, books: true, system: true };
 async function sidebarKeys(page) {
   return page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-btn[data-nav]')].map(b => b.dataset.nav));
 }
+// the sidebar is an exclusive accordion: a row exists in the DOM only while its own
+// group header is expanded, so open caps in order until this key becomes reachable
+async function revealCap(page, key) {
+  const sel = `.sidebar [data-nav="${key}"]`;
+  if (await page.locator(sel).count()) return;
+  const caps = page.locator('.sidebar .nav-cap-btn');
+  for (let i = 0, n = await caps.count(); i < n; i++) {
+    const cap = caps.nth(i);
+    if (await cap.getAttribute('aria-expanded') !== 'true') {
+      await cap.click();
+      await page.waitForTimeout(110);
+    }
+    const parent = page.locator('.sidebar .nav-btn[data-nav="settings"]');
+    if (await parent.count() && await parent.getAttribute('aria-expanded') !== 'true') {
+      await parent.click();
+      await page.waitForTimeout(110);
+    }
+    if (await page.locator(sel).count()) return;
+  }
+}
+const capState = (page) => page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-cap-btn')]
+  .map((b) => ({ id: b.closest('.nav-group')?.id, expanded: b.getAttribute('aria-expanded') === 'true' })));
 async function openDesktopKey(page, key) {
+  await revealCap(page, key);
   const sub = page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
   if (await sub.count()) { await sub.first().click(); await page.waitForTimeout(400); return; }
   const btn = page.locator(`.sidebar .nav-btn[data-nav="${key}"]`);
@@ -162,7 +183,7 @@ try {
 
   // ---------- 1. full-width desktop shell + 2px phone bleed ----------
   {
-    const { ctx, page, errs } = await newPage({ width: 1280, height: 800, groups: ALL_OPEN });
+    const { ctx, page, errs } = await newPage({ width: 1280, height: 800 });
     const desk = await page.evaluate(() => {
       const c = getComputedStyle(document.querySelector('.content'));
       return { max: c.maxWidth, pl: c.paddingLeft, over: document.documentElement.scrollWidth - innerWidth };
@@ -171,7 +192,7 @@ try {
     note('desktop console clean (shell)', errs.length === 0, errs.slice(0, 2).join(' ; '));
     await ctx.close();
 
-    const p2 = await newPage({ width: 390, height: 844, groups: ALL_OPEN });
+    const p2 = await newPage({ width: 390, height: 844 });
     const phone = await p2.page.evaluate(() => {
       const c = getComputedStyle(document.querySelector('.content'));
       return { pl: c.paddingLeft, pr: c.paddingRight, over: document.documentElement.scrollWidth - innerWidth };
@@ -182,35 +203,134 @@ try {
     await p2.ctx.close();
   }
 
-  // ---------- 2. collapsible sidebar groups ----------
+  // ---------- 2. exclusive accordion sidebar ----------
   {
     const { ctx, page, errs } = await newPage({ width: 1280, height: 800 });
     const caps = await page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-cap-btn')].map(b => ({
-      title: (b.textContent || '').trim(), expanded: b.getAttribute('aria-expanded')
+      title: (b.textContent || '').trim(),
+      expanded: b.getAttribute('aria-expanded'),
+      controls: b.getAttribute('aria-controls')
     })));
     const keysDefault = await sidebarKeys(page);
-    note('collapsible groups render 3 toggle headers', caps.length === 3, JSON.stringify(caps.map(c => c.title)));
-    note('stock & books start collapsed', caps.filter(c => c.expanded === 'false').length === 2,
+    note('all 5 groups render a toggle header', caps.length === 5, JSON.stringify(caps.map(c => c.title)));
+    note('toggle headers expose aria-expanded + aria-controls',
+      caps.every(c => ['true', 'false'].includes(c.expanded) && /^nav-group-/.test(c.controls || '')),
+      JSON.stringify(caps.map(c => `${c.controls}=${c.expanded}`)));
+    note('the brand row keeps an icon-only toggle', await page.evaluate(() => {
+      const b = document.querySelector('.side-collapse');
+      const r = b.getBoundingClientRect();
+      return !b.textContent.trim() && !document.querySelector('.side-collapse-label') &&
+        r.width <= 40 && r.height <= 40 && !!b.getAttribute('aria-label') && b.getAttribute('aria-expanded') === 'true';
+    }), JSON.stringify(await page.evaluate(() => {
+      const r = document.querySelector('.side-collapse').getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height) };
+    })));
+    note('exactly one group is open on load', caps.filter(c => c.expanded === 'true').length === 1 && caps[0].expanded === 'true',
       JSON.stringify(caps.map(c => `${c.title}:${c.expanded}`)));
     note('collapsed groups hide owner-only pages', !keysDefault.includes('reports') && !keysDefault.includes('inventory'),
       keysDefault.join(','));
-    await page.locator('.sidebar .nav-cap-btn').nth(1).click();
+    // every group in rail order, so the rail check below has a count to compare against
+    const allKeys = [...keysDefault];
+    for (let i = 1; i < caps.length; i++) {
+      await page.locator('.sidebar .nav-cap-btn').nth(i).click();
+      await page.waitForTimeout(160);
+      allKeys.push(...await sidebarKeys(page));
+    }
+    await page.locator('#nav-group-menu_cust > .nav-cap-btn').click();
+    await page.waitForTimeout(200);
+    const afterMenu = await sidebarKeys(page);
+    note('expanding menu_cust reveals its pages', afterMenu.includes('menu') && afterMenu.includes('members'),
+      afterMenu.join(','));
+    await page.locator('#nav-group-stock > .nav-cap-btn').click();
+    await page.waitForTimeout(200);
+    const afterStock = await sidebarKeys(page);
+    const stockState = await capState(page);
+    note('opening stock closes menu_cust (exclusive)',
+      stockState.filter(s => s.expanded).length === 1 &&
+      stockState.find(s => s.id === 'nav-group-stock')?.expanded === true &&
+      stockState.find(s => s.id === 'nav-group-menu_cust')?.expanded === false &&
+      !afterStock.includes('menu') && afterStock.includes('inventory') && afterStock.includes('stock-moves'),
+      JSON.stringify(stockState.map(s => `${s.id}:${s.expanded}`)) + ' keys=' + afterStock.join(','));
+    await page.locator('#nav-group-stock > .nav-cap-btn').click();
+    await page.waitForTimeout(200);
+    const closedState = await capState(page);
+    note('clicking the open header closes it and leaves no rows',
+      closedState.every(s => !s.expanded) && (await sidebarKeys(page)).length === 0,
+      JSON.stringify(closedState.map(s => `${s.id}:${s.expanded}`)));
+    await page.locator('#nav-group-books > .nav-cap-btn').click();
+    await page.waitForTimeout(200);
+    await page.locator('.sidebar .nav-btn[data-nav="reports"]').click();
+    await page.waitForTimeout(600);
+    const navState = await capState(page);
+    const fit = await page.evaluate(() => {
+      const n = document.querySelector('#sidebar-nav');
+      return { sh: n.scrollHeight, ch: n.clientHeight, over: document.documentElement.scrollWidth - innerWidth };
+    });
+    note('navigation keeps the active group open and one only',
+      navState.filter(s => s.expanded).length === 1 && navState.find(s => s.id === 'nav-group-books')?.expanded === true &&
+      await page.locator('.sidebar .nav-btn[data-nav="reports"].active').count() === 1,
+      JSON.stringify(navState.map(s => `${s.id}:${s.expanded}`)));
+    note('the 10-row group fits 1280×800 without scrolling', fit.sh <= fit.ch + 1 && fit.over <= 0, JSON.stringify(fit));
+    await page.locator('#nav-group-system > .nav-cap-btn').click();
+    await page.waitForTimeout(200);
+    await page.locator('.sidebar .nav-btn[data-nav="settings"]').click();
+    await page.waitForTimeout(500);
+    const subs = await page.locator('.sidebar .nav-sub-btn').count();
+    await page.locator('#nav-group-books > .nav-cap-btn').click();
     await page.waitForTimeout(250);
-    const afterOpen = await sidebarKeys(page);
-    note('expanding stock reveals its pages', afterOpen.includes('inventory') && afterOpen.includes('stock-moves'),
-      afterOpen.join(','));
+    note('leaving system folds the settings submenu', subs > 0 && await page.locator('.sidebar .nav-sub-btn').count() === 0,
+      `subs=${subs}`);
+    const stored = await page.evaluate(() => ({
+      group: localStorage.getItem('pos_nav_group'), legacy: localStorage.getItem('pos_nav_groups')
+    }));
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.app');
+    await page.waitForTimeout(600);
+    const afterReload = await capState(page);
+    note('open group persists as pos_nav_group and the legacy map is gone',
+      stored.group === 'books' && stored.legacy === null, JSON.stringify(stored));
+    note('reload reopens the group owning the landing page',
+      afterReload.filter(s => s.expanded).length === 1 && afterReload[0].id === 'nav-group-work' &&
+      (await sidebarKeys(page)).includes('tables'),
+      JSON.stringify(afterReload.map(s => `${s.id}:${s.expanded}`)));
+    await page.locator('.side-collapse').click();
+    await page.waitForTimeout(450);
+    const rail = await page.evaluate(() => {
+      const tog = document.querySelector('.side-collapse').getBoundingClientRect();
+      const first = document.querySelector('#sidebar-nav .nav-btn').getBoundingClientRect();
+      const mark = document.querySelector('.brand-mark').getBoundingClientRect();
+      const side = document.querySelector('.sidebar').getBoundingClientRect();
+      return {
+        collapsed: document.querySelector('.app').classList.contains('side-collapsed'),
+        caps: [...document.querySelectorAll('.sidebar .nav-cap-btn')].filter(b => b.offsetParent !== null).length,
+        icons: document.querySelectorAll('.sidebar .nav-btn[data-nav]').length,
+        gap: Math.round(first.top - tog.bottom),
+        markVisible: document.querySelector('.brand-mark').offsetParent !== null,
+        markInside: mark.left >= side.left - 1 && mark.right <= side.right + 1,
+        over: document.documentElement.scrollWidth - innerWidth
+      };
+    });
+    note('collapsed rail keeps every icon, the logo, and no overlap',
+      rail.collapsed && rail.caps === 0 && rail.icons === allKeys.length && rail.gap >= 2 &&
+      rail.markVisible && rail.markInside && rail.over <= 0, JSON.stringify({ ...rail, want: allKeys.length }));
+    await page.locator('.sidebar .nav-btn[data-nav="suppliers"]').click();
+    await page.waitForTimeout(600);
+    note('rail icons still navigate', await page.locator('.sidebar .nav-btn.active').getAttribute('data-nav') === 'suppliers',
+      await page.locator('main h2').first().innerText().catch(() => 'none'));
+    await page.locator('.side-collapse').click();
     await page.waitForTimeout(400);
-    const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem('pos_nav_groups') || '{}'));
-    note('group state persists across reload', persisted.stock === true, JSON.stringify(persisted));
+    const backState = await capState(page);
+    note('expanding the rail restores the accordion',
+      !backState.some(s => s.expanded && s.id !== 'nav-group-stock') &&
+      await page.locator('.sidebar .nav-btn[data-nav="suppliers"].active').count() === 1,
+      JSON.stringify(backState.map(s => `${s.id}:${s.expanded}`)));
     note('console clean (collapsible sidebar)', errs.length === 0, errs.slice(0, 2).join(' ; '));
     await ctx.close();
   }
 
   // ---------- 3. renamed nav labels in all three languages ----------
   for (const lang of ['my', 'en', 'zh']) {
-    const { ctx, page, errs } = await newPage({ width: 1280, height: 800, lang, groups: ALL_OPEN });
+    const { ctx, page, errs } = await newPage({ width: 1280, height: 800, lang });
     for (const [key, byLang] of Object.entries(LABELS)) {
       if (key === 'roles') continue;
       await openDesktopKey(page, key);
@@ -227,7 +347,7 @@ try {
   for (const vp of [{ name: 'desktop', width: 1280, height: 800 }, { name: 'tablet', width: 768, height: 1024 }, { name: 'phone', width: 390, height: 844 }]) {
     for (const theme of ['light', 'dark']) {
       for (const lang of ['my', 'en', 'zh']) {
-        const { ctx, page, errs } = await newPage({ ...vp, lang, theme, groups: ALL_OPEN });
+        const { ctx, page, errs } = await newPage({ ...vp, lang, theme });
         await openKey(page, vp.width, 'settings-roles');
         await page.waitForTimeout(500);
         const s = await page.evaluate(() => ({
@@ -261,7 +381,7 @@ try {
 
   // ---------- 5. grant → save → cashier reaches the page → reset ----------
   {
-    const { ctx, page, errs } = await newPage({ width: 1280, height: 800, groups: ALL_OPEN });
+    const { ctx, page, errs } = await newPage({ width: 1280, height: 800 });
     await openDesktopKey(page, 'settings-roles');
     await page.locator('.roles-tab:has-text("ကောင်တာ")').click();
     const reportsRow = page.locator('main table tbody tr').filter({ hasText: 'အစီရင်ခံစာ' }).first();
@@ -284,7 +404,8 @@ try {
     const granted = await api('cashier', '/api/reports/summary');
     note('granted cashier /api/reports/summary 200', granted.status === 200, `${granted.status}`);
 
-    const cCtx = await newPage({ width: 1280, height: 800, role: 'cashier', groups: ALL_OPEN });
+    const cCtx = await newPage({ width: 1280, height: 800, role: 'cashier' });
+    await revealCap(cCtx.page, 'reports');   // books is collapsed by default in the accordion
     const cashKeys = await sidebarKeys(cCtx.page);
     note('granted cashier sees Reports in the sidebar', cashKeys.includes('reports'), cashKeys.join(','));
     await openDesktopKey(cCtx.page, 'reports');
@@ -301,7 +422,7 @@ try {
     const perms = rp.data.permissions;
     perms.cashier.settings = { view: true, add: false, edit: false, delete: false };
     await api('owner', '/api/role-permissions', 'PUT', { permissions: perms });
-    const sCtx = await newPage({ width: 1280, height: 800, role: 'cashier', groups: ALL_OPEN });
+    const sCtx = await newPage({ width: 1280, height: 800, role: 'cashier' });
     await openDesktopKey(sCtx.page, 'settings');
     const flyout = await sCtx.page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-sub-btn[data-nav]')].map(b => b.dataset.nav));
     note('cashier with settings.view hides owner-only sub-pages',
@@ -310,7 +431,7 @@ try {
     await sCtx.ctx.close();
 
     // reset defaults from the screen
-    const rCtx = await newPage({ width: 1280, height: 800, groups: ALL_OPEN });
+    const rCtx = await newPage({ width: 1280, height: 800 });
     await openDesktopKey(rCtx.page, 'settings-roles');
     await rCtx.page.locator('button:has-text("မူလအတိုင်း")').first().click();
     await rCtx.page.waitForSelector('.modal, .confirm');
@@ -326,7 +447,7 @@ try {
 
   // ---------- 6. Trusted Cashier preset ----------
   {
-    const { ctx, page, errs } = await newPage({ width: 1280, height: 800, groups: ALL_OPEN });
+    const { ctx, page, errs } = await newPage({ width: 1280, height: 800 });
     await openDesktopKey(page, 'settings-roles');
     await page.locator('button:has-text("စိတ်ချရသော ကောင်တာ")').click();
     await page.waitForTimeout(300);
@@ -351,7 +472,7 @@ try {
 
   // ---------- 7. regressions: audit columns + uncategorized chip ----------
   {
-    const { ctx, page, errs } = await newPage({ width: 1280, height: 800, groups: ALL_OPEN });
+    const { ctx, page, errs } = await newPage({ width: 1280, height: 800 });
     await openDesktopKey(page, 'audit');
     const cols = await page.evaluate(() => {
       const ths = [...document.querySelectorAll('main .table-wrap thead th')];
@@ -454,7 +575,7 @@ try {
       };
     };
     for (const theme of ['light', 'dark']) {
-      const { ctx, page, errs } = await newPage({ width: 1280, height: 800, theme, groups: ALL_OPEN });
+      const { ctx, page, errs } = await newPage({ width: 1280, height: 800, theme });
       await openDesktopKey(page, 'audit');
       const a = await page.evaluate(auditProbe);
       note(`${theme} audit fits 1280 with no horizontal scrollbar`, a.overflow <= 0 && a.canScroll === false, JSON.stringify(a));
@@ -471,7 +592,7 @@ try {
 
   // currency label must follow the language click in the same render, not the next one
   {
-    const { ctx, page, errs } = await newPage({ width: 1280, height: 800, groups: ALL_OPEN });
+    const { ctx, page, errs } = await newPage({ width: 1280, height: 800 });
     await openDesktopKey(page, 'tables');
     await page.locator('.table-card').first().click();
     await page.waitForTimeout(900);
@@ -492,7 +613,7 @@ try {
 
   // Burmese dish category, page-size label, roles header row + neutral off switches
   {
-    const { ctx, page, errs } = await newPage({ width: 1280, height: 800, groups: ALL_OPEN });
+    const { ctx, page, errs } = await newPage({ width: 1280, height: 800 });
     await openDesktopKey(page, 'menu');
     const meta = await page.evaluate(() => {
       const rows = [...document.querySelectorAll('.dish-meta-row')];
@@ -516,7 +637,7 @@ try {
     await ctx.close();
 
     for (const theme of ['light', 'dark']) {
-      const r = await newPage({ width: 1280, height: 800, theme, groups: ALL_OPEN });
+      const r = await newPage({ width: 1280, height: 800, theme });
       await openDesktopKey(r.page, 'settings-roles');
       const head = await r.page.evaluate(() => {
         const chan = (c) => {

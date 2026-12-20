@@ -8237,7 +8237,7 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
 }
 
 /* ============================================================
-   ROOMIER NAV ROWS + COLLAPSE HANDLE INSIDE THE BRAND HEADER
+   ROOMIER NAV ROWS + BRAND MARK SIZES
    ============================================================ */
 /* rows read as buttons again: 34 → 40 (37 on short laptops, 30 on very short) */
 .nav-btn { min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
@@ -8266,48 +8266,14 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
   .nav-btn { min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
   .nav-sub-btn { min-height: 36px; }
 }
-/* brand header: two rows — the shop name gets the full width, the handle sits under it */
+/* the brand row itself (one row + icon toggle) is SIDEBAR v5 at the end of this file */
 .brand-top { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
-@media (min-width: 981px) {
-  .brand {
-    height: auto; flex: 0 0 auto;
-    flex-direction: column; align-items: stretch;
-    gap: 7px; padding: 9px 9px 9px; margin-bottom: 8px;
-  }
-  .brand-top { flex: 0 0 auto; }
-  /* long shop names wrap to two lines instead of ellipsing early */
-  .brand-name {
-    white-space: normal; overflow: hidden;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  }
-  .side-collapse {
-    display: flex; align-items: center; justify-content: center; gap: 6px;
-    width: 100%; height: 30px; flex: 0 0 30px; border-radius: 9px;
-  }
-  .side-collapse-label { font-size: 11.5px; font-weight: 800; letter-spacing: .2px; }
-}
-/* short laptops: trim the header without dropping the second row */
+/* short laptops: trim the mark; SIDEBAR v5 owns the row metrics */
 @media (max-height: 880px) and (min-width: 981px) {
-  .brand { gap: 5px; padding: 7px 9px; margin-bottom: 6px; }
   .brand-mark { width: 30px; height: 30px; flex-basis: 30px; }
-  .side-collapse { height: 26px; flex-basis: 26px; }
 }
 @media (max-height: 780px) and (min-width: 981px) {
-  .brand { gap: 4px; padding: 6px 9px; margin-bottom: 5px; }
   .brand-mark { width: 26px; height: 26px; flex-basis: 26px; }
-  .side-collapse { height: 24px; flex-basis: 24px; }
-  .side-collapse-label { font-size: 11px; }
-}
-/* collapsed icon rail: one obvious "expand" handle, no name row */
-@media (min-width: 981px) {
-  .app.side-collapsed .brand {
-    height: auto; flex: 0 0 auto;
-    flex-direction: column; align-items: center;
-    gap: 0; padding: 7px 4px 8px; margin-bottom: 7px;
-  }
-  .app.side-collapsed .brand-top { display: none; }
-  .app.side-collapsed .side-collapse { width: 34px; height: 34px; flex-basis: 34px; padding: 0; }
-  .app.side-collapsed .side-collapse-label { display: none; }
 }
 
 /* ============================================================
@@ -8552,3 +8518,99 @@ select option { background: var(--surface); color: var(--ink); }
   /* a pill cut mid-glyph is worse than one extra row */
   .dsummary-body .scm-sub { flex-wrap: wrap; overflow: visible; }
 }
+
+/* ============================================================
+   SIDEBAR v5 — one-row brand + exclusive accordion (standard SaaS rail)
+   The drawer and the desktop rail share this component, so the accordion
+   state is shared too. The collapsed rail deliberately keeps every group
+   open: ui-kit.css hides .nav-cap-btn there, so caps cannot switch groups.
+   .sidebar-prefixed selectors are required because ui-kit.css loads last.
+   ============================================================ */
+@media (min-width: 981px) {
+  .brand {
+    height: 56px; flex: 0 0 56px;
+    flex-direction: row; align-items: center;
+    gap: 8px; padding: 0 8px; margin: 0 -9px 8px;
+  }
+  .brand-top { flex: 1 1 auto; min-width: 0; gap: 9px; }
+  .brand-text { min-width: 0; }
+  /* one ellipsised line: the toggle owns the right edge of the row */
+  .brand-name {
+    display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    -webkit-line-clamp: none; -webkit-box-orient: horizontal;
+  }
+  .side-collapse {
+    display: grid; place-items: center;
+    width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px;
+    background: transparent; border: 1px solid var(--sidebar-line);
+    color: var(--sidebar-muted); box-shadow: none;
+    transition: background .14s ease, color .14s ease, border-color .14s ease;
+  }
+  .side-collapse:hover {
+    color: var(--sky); background: var(--sidebar-glass-hover);
+    border-color: color-mix(in srgb, var(--sky) 32%, var(--sidebar-line));
+  }
+  .side-collapse:active { transform: none; }
+  .side-collapse:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--sky) 62%, transparent); outline-offset: 1px;
+  }
+  /* collapsed rail: mark centered, toggle directly under it, clear of the first plate */
+  .app.side-collapsed .brand {
+    height: auto; flex: 0 0 auto;
+    flex-direction: column; align-items: center;
+    gap: 5px; padding: 8px 0; margin: 0 0 6px;
+  }
+  .app.side-collapsed .brand-top { display: flex; width: 100%; justify-content: center; }
+  .app.side-collapsed .brand-mark { width: 32px; height: 32px; flex-basis: 32px; }
+  .app.side-collapsed .side-collapse { width: 34px; height: 34px; flex-basis: 34px; }
+  /* one open group is short enough that the rail never needs the tight tiers */
+  .nav-group + .nav-group { margin-top: 5px; padding-top: 4px; }
+  .sidebar nav { padding-bottom: 2px; }
+}
+@media (max-height: 880px) and (min-width: 981px) {
+  .brand { height: 52px; flex-basis: 52px; }
+  .side-collapse, .app.side-collapsed .side-collapse { width: 32px; height: 32px; flex-basis: 32px; }
+}
+@media (max-height: 780px) and (min-width: 981px) {
+  .brand { height: 48px; flex-basis: 48px; }
+  .side-collapse, .app.side-collapsed .side-collapse { width: 30px; height: 30px; flex-basis: 30px; }
+}
+@media (max-width: 980px) {
+  .sidebar .nav-cap-btn { min-height: 40px; padding: 9px 10px; font-size: 11px; }
+  .sidebar .brand { min-height: 56px; }
+}
+
+/* group headers, on rail tokens instead of ui-kit's page tokens */
+.sidebar .nav-cap-btn {
+  margin: 1px 6px 3px; padding: 4px 6px;
+  color: var(--sidebar-cap); font-size: 9.5px; font-weight: 800;
+  letter-spacing: 1.1px; text-transform: uppercase;
+  border-radius: 8px;
+  transition: color .14s ease, background .14s ease;
+}
+.sidebar .nav-cap-btn:hover { color: var(--sky); background: var(--sidebar-glass-hover); }
+.sidebar .nav-cap-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--sky) 62%, transparent); outline-offset: 1px;
+}
+.sidebar .nav-cap-btn > span:first-child {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sidebar .nav-cap-btn[aria-expanded="true"] { color: var(--sky); background: var(--sidebar-glass); }
+.sidebar .nav-cap-chev { opacity: .55; transition: transform .18s cubic-bezier(.2, .7, .3, 1), opacity .18s ease; }
+.sidebar .nav-cap-btn[aria-expanded="true"] .nav-cap-chev { opacity: .95; }
+
+/* the open plate carries the accent, so the group reads as one block */
+.nav-group.is-open {
+  border-color: color-mix(in srgb, var(--sky) 24%, var(--sidebar-line));
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--sky) 55%, transparent),
+    inset 0 1px 0 #fff, 0 6px 14px -10px rgba(16, 24, 40, .22);
+}
+.nav-group.system .nav-cap-btn { margin: 0 6px 3px; }
+[data-theme='dark'] .nav-group.is-open {
+  border-color: rgba(255, 255, 255, .14);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--sky) 70%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+[data-theme='dark'] .sidebar .nav-cap-btn { color: var(--sidebar-cap); opacity: .8; }
+[data-theme='dark'] .sidebar .nav-cap-btn:hover,
+[data-theme='dark'] .sidebar .nav-cap-btn[aria-expanded="true"] { opacity: 1; }

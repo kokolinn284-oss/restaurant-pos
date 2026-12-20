@@ -221,9 +221,9 @@ and the removal checks proving old tabs/panels are gone from `Purchasing`, `Perf
 
 If you add / move a page, update `scripts/verify-nav.mjs` lists in the same commit:
 `NEW_KEYS`, `OWNER_KEYS`, `OWNER_ONLY_KEYS` (modules hidden from Cashier until granted),
-`SETTINGS_EXTRA` (mobile-tile allow-list), and the parity/removal notes. The gate seeds
-`localStorage.pos_nav_groups` with every group expanded, because the collapsible sidebar hides
-items of a collapsed group.
+`SETTINGS_EXTRA` (mobile-tile allow-list), and the parity/removal notes. The sidebar is an
+exclusive accordion now, so the gate expands the group header it needs through `revealCap()`
+instead of seeding every group open.
 
 ### 5.4 Dynamic role permissions + UI-kit Playwright gate
 
@@ -235,12 +235,14 @@ gate aborted with `ROLES VERIFY ABORT: server did not start` while the code was 
 
 ```bash
 node scripts/verify-roles.mjs
-# expect the last line: === ROLES VERIFY: 0/96 failing ===
+# expect the last line: === ROLES VERIFY: 0/107 failing ===
 ```
 
 What it asserts: desktop `.content` renders full width (`max-width: none`) and the phone shell is a
-2 px full-bleed (`padding-left/right: 2px`) with zero horizontal overflow; the sidebar group headers
-collapse/expand and persist through `pos_nav_groups`; `ဖောက်သည်များ / Customers / 客户管理` and
+2 px full-bleed (`padding-left/right: 2px`) with zero horizontal overflow; the sidebar renders one
+`.nav-cap-btn` per group as an exclusive accordion — open one header closes the previous one, the
+open group follows the route, `localStorage.pos_nav_group` holds that single key, and the collapsed
+rail intentionally shows every icon (which is why `sideCollapsed ||` stays in the open predicate); `ဖောက်သည်များ / Customers / 客户管理` and
 `လုပ်ဆောင်မှုမှတ်တမ်း / Audit Log / 操作日志` match across sidebar, `<h2>` and topbar in all three
 languages; the Role Permissions screen renders 60 toggles on desktop and 15 full-bleed cards on phone
 across `1280×800` / `768×1024` / `390×844` × Light + Dark × MY/EN/ZH; a grant survives reload, unlocks
@@ -568,7 +570,11 @@ Behaviour worth knowing before you touch it:
   borderless shell, the three breakpoints (phone ≤ 720, tablet 721–1024, desktop ≥ 1025), the
   semantic button palette (`.btn-add/.btn-edit/.btn-warn/.btn-export/.btn-danger`), collapsible
   `.nav-cap-btn` group headers and every `.roles-*` / `.perm-toggle` / `.perm-pill` class on the
-  permissions screen. Group open/closed state lives in `localStorage.pos_nav_groups`.
+  permissions screen. The desktop sidebar is an exclusive accordion: `App.jsx` keeps one
+  `openGroup` key in `localStorage.pos_nav_group` (the old `pos_nav_groups` map is removed on boot),
+  the group owning the active route opens on navigation and on load, and `sideCollapsed ||` in the
+  open predicate is deliberate — the 76 px rail must still expose every page as an icon, so never
+  turn it into "only one group mounted".
 
 ---
 

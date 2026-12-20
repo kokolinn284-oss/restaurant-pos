@@ -68,13 +68,7 @@ export default function App() {
   const [navOpen, setNavOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [openGroups, setOpenGroups] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('pos_nav_groups') || 'null');
-      if (saved && typeof saved === 'object') return saved;
-    } catch {}
-    return { work: true, menu_cust: true, stock: false, books: false, system: true };
-  });
+  const [openGroup, setOpenGroup] = useState(() => localStorage.getItem('pos_nav_group') || 'work');
   const [sideCollapsed, setSideCollapsed] = useState(() => localStorage.getItem('pos_side_collapsed') === '1');
   const [userOpen, setUserOpen] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
@@ -156,6 +150,22 @@ export default function App() {
     setNavHidden(false);
   }, [view, orderId]);
 
+  useEffect(() => {
+    localStorage.removeItem('pos_nav_groups');
+    localStorage.setItem('pos_nav_group', openGroup);
+  }, [openGroup]);
+
+  // one group open at a time; the open group follows the route on navigation
+  const navGroupView = useRef('');
+  useEffect(() => {
+    if (!staff || navGroupView.current === view) return;
+    navGroupView.current = view;
+    const groups = groupsFor(staff.role, data?.role_permissions || null);
+    const inSet = isSettingsKey(view);
+    const owner = groups.find((g) => g.items.some((n) => isActive(view, n.key, inSet)));
+    setOpenGroup(owner ? owner.key : 'work');
+  }, [view, staff, data?.role_permissions]);
+
   // keep the active sidebar item in view and flag items hidden below the fold
   useEffect(() => {
     const nav = navRef.current;
@@ -167,10 +177,7 @@ export default function App() {
       if (r.top < box.top) nav.scrollTop -= box.top - r.top + pad;
       else if (r.bottom > box.bottom) nav.scrollTop += r.bottom - box.bottom + pad;
     };
-    const openGroup = !sideCollapsed && settingsOpen ? nav.querySelector('.nav-group-last') : null;
-    const active = nav.querySelector('.nav-btn.active, .nav-sub-btn.active');
-    if (openGroup) reveal(openGroup);
-    else reveal(active);
+    reveal(nav.querySelector('.nav-btn.active, .nav-sub-btn.active'));
     const sync = () => setNavEdges(prev => {
       const above = nav.scrollTop > 4;
       const more = nav.scrollHeight - nav.clientHeight - nav.scrollTop > 6;
@@ -181,7 +188,7 @@ export default function App() {
     const ro = new ResizeObserver(sync);
     ro.observe(nav);
     return () => { nav.removeEventListener('scroll', sync); ro.disconnect(); };
-  }, [view, settingsOpen, sideCollapsed, staff?.id]);
+  }, [view, openGroup, settingsOpen, sideCollapsed, staff?.id]);
 
   const reload = useCallback(async () => {
     try {
@@ -356,11 +363,11 @@ export default function App() {
   const rolePermissions = data?.role_permissions || null;
   const navItems = navFor(staff.role, rolePermissions);
   const navGroups = groupsFor(staff.role, rolePermissions);
-  const toggleGroup = (gKey) => setOpenGroups((prev) => {
-    const next = { ...prev, [gKey]: !prev[gKey] };
-    try { localStorage.setItem('pos_nav_groups', JSON.stringify(next)); } catch {}
-    return next;
-  });
+  const toggleGroup = (gKey) => {
+    const next = openGroup === gKey ? '' : gKey;
+    setOpenGroup(next);
+    if (next !== 'system') setSettingsOpen(false);
+  };
   const shopName = isEn ? (settings.shop_name_en || 'Si Daw Gyi Restaurant') : (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်');
   const shopSub = isEn ? (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်') : (settings.shop_name_en || 'Si Daw Gyi Restaurant');
   const pageNav = view === 'order' ? NAV[0] : (findNav(view) || NAV[0]);
@@ -460,7 +467,6 @@ export default function App() {
             aria-label={sideCollapsed ? t('ဘေးဘား ဖွင့်') : t('ဘေးဘား ပိတ်')}
             aria-expanded={!sideCollapsed} aria-controls="sidebar-nav">
             <Icon name={sideCollapsed ? 'chevronRight' : 'chevronLeft'} size={15} />
-            <span className="side-collapse-label">{sideCollapsed ? t('ဘေးဘား ဖွင့်') : t('ဘေးဘား ပိတ်')}</span>
           </button>
           <button className="sidebar-close" onClick={() => setNavOpen(false)} aria-label={t('ပိတ်')}>
             <Icon name="close" size={18} />
@@ -469,22 +475,20 @@ export default function App() {
 
         <nav id="sidebar-nav" ref={navRef}>
           {navGroups.map((g, i) => {
-            const groupHasActive = g.items.some((n) => isActive(view, n.key, inSettings));
-            const isGroupOpen = sideCollapsed || g.key === 'work' || g.key === 'system' || groupHasActive || openGroups[g.key] !== false;
+            const isGroupOpen = sideCollapsed || openGroup === g.key;
             return (
-            <div className={`nav-group ${g.key} ${i === navGroups.length - 1 ? 'nav-group-last' : ''} ${g.key === 'system' && settingsOpen ? 'is-open' : ''}`} key={g.key}>
-              {g.key === 'work' || g.key === 'system' ? (
-                <div className="nav-cap">{t(g.title)}</div>
-              ) : (
-                <button type="button" className="nav-cap-btn" aria-expanded={isGroupOpen} onClick={() => toggleGroup(g.key)}>
-                  <span>{t(g.title)}</span>
-                  <span className="nav-cap-chev" aria-hidden="true"><Icon name="chevronRight" size={12} /></span>
-                </button>
-              )}
+            <div id={`nav-group-${g.key}`} className={`nav-group ${g.key} ${i === navGroups.length - 1 ? 'nav-group-last' : ''} ${isGroupOpen ? 'is-open' : ''}`} key={g.key}>
+              <button type="button" className="nav-cap-btn" aria-expanded={isGroupOpen}
+                aria-controls={`nav-group-${g.key}`} onClick={() => toggleGroup(g.key)}>
+                <span>{t(g.title)}</span>
+                <span className="nav-cap-chev" aria-hidden="true"><Icon name="chevronRight" size={12} /></span>
+              </button>
               {isGroupOpen && g.items.map(n => (
                 <React.Fragment key={n.key}>
                   <button data-nav={n.key}
                     className={`nav-btn ${isActive(view, n.key, inSettings) ? 'active' : ''}`}
+                    aria-expanded={n.key === 'settings' ? settingsOpen : undefined}
+                    aria-controls={n.key === 'settings' ? 'nav-sub-settings' : undefined}
                     onClick={() => {
                       if (n.key === 'settings') {
                         if (view === 'settings' || inSettings) { setSettingsOpen(v => !v); return; }
@@ -500,7 +504,7 @@ export default function App() {
                     {n.key === 'settings' && <span className={`nav-chev ${settingsOpen ? 'chev-open' : ''}`} aria-hidden="true">›</span>}
                   </button>
                   {n.key === 'settings' && settingsOpen && (
-                    <div className="nav-sub">
+                    <div className="nav-sub" id="nav-sub-settings">
                       {SETTINGS_LINKS.filter(s => keyAllowed(staff.role, rolePermissions, s.key)).map(s => (
                         <button key={s.key} data-nav={s.key}
                           className={`nav-sub-btn ${view === s.key ? 'active' : ''}`}
