@@ -398,6 +398,7 @@ export default function App() {
     if (view === 'order' && orderId) {
       return <Order orderId={orderId} data={data} reload={reload} showToast={showToast} openOrder={openOrder}
         online={online} drafts={drafts} syncNow={runSync} staff={staff}
+        go={goto} canMembers={keyAllowed(staff.role, rolePermissions, 'members')}
         onBack={() => { setOrderId(null); setView('tables'); }} />;
     }
     switch (view) {

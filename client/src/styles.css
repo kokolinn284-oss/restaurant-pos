@@ -1425,6 +1425,27 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px;
   padding: 10px 13px; display: flex; flex-direction: column; gap: 5px; font-size: 14px;
 }
+.pay-credit-note {
+  display: flex; align-items: center; gap: 9px;
+  background: var(--amber-soft); color: var(--amber-ink);
+  border: 1px solid color-mix(in srgb, var(--amber-ink) 24%, transparent);
+  border-radius: 12px; padding: 10px 13px; font-size: 13px; font-weight: 700;
+}
+.pay-credit-note > svg { flex: 0 0 auto; }
+.pay-credit-note .grow { flex: 1; min-width: 0; }
+.pay-credit-note .link-btn { color: inherit; text-decoration: underline; min-height: 32px; }
+.pay-credit-note.is-blocked {
+  background: var(--rose-soft); color: var(--rose);
+  border-color: color-mix(in srgb, var(--rose) 32%, transparent);
+}
+.field-alert select {
+  border-color: var(--rose);
+  background: var(--rose-soft);
+}
+.field-alert select:focus {
+  border-color: var(--rose);
+  box-shadow: 0 0 0 3px var(--rose-soft);
+}
 @media (max-width: 480px) {
   .pay-row { grid-template-columns: 1fr 96px; }
   .pay-row .link-btn, .pay-row .icon-btn { grid-row: 2; justify-self: start; }
@@ -1665,7 +1686,19 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
 .credit-amount { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex: 0 0 auto; }
 .credit-amount strong { font-size: 14.5px; font-weight: 800; color: var(--rose); font-variant-numeric: tabular-nums; }
 .credit-amount small { font-size: 10px; color: var(--muted); }
-.credit-go { flex: 0 0 auto; color: var(--muted); display: grid; place-items: center; }
+.credit-act {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 36px; padding: 8px 13px;
+  border: 1px solid color-mix(in srgb, var(--brand) 34%, var(--line));
+  border-bottom-width: 2px; border-radius: 10px;
+  background: var(--brand-soft); color: var(--brand-ink);
+  font-size: 12.5px; font-weight: 800; white-space: nowrap;
+}
+.credit-act.is-done {
+  background: var(--surface-2); color: var(--muted);
+  border-color: var(--line); border-bottom-width: 1px; font-weight: 700;
+}
 
 .member-hero { display: flex; align-items: center; gap: 13px; padding: 13px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 13px; }
 .member-hero-main { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; flex: 1; min-width: 0; }
@@ -1689,7 +1722,7 @@ input[type="date"], input[type="datetime-local"] { color-scheme: inherit; }
   .member-avatar { width: 40px; height: 40px; flex-basis: 40px; border-radius: 12px; font-size: 15px; }
   .member-toolbar { gap: 8px; }
   .credit-row { padding: 11px 12px; gap: 10px; }
-  .credit-go { display: none; }
+  .credit-act { padding: 8px 10px; font-size: 11.5px; min-height: 36px; }
   .credit-amount strong { font-size: 13.5px; }
 }
 

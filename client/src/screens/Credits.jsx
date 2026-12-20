@@ -159,6 +159,7 @@ export default function Credits({ data, staff, reload, showToast, go }) {
           <div className="credit-list">
             {paged.map(c => {
               const remain = Number(c.amount || 0) - Number(c.paid || 0);
+              const settled = !!c.settled_at || remain <= 0;
               return (
                 <button type="button" className="credit-row" key={c.id} onClick={() => openSettle(c, remain)}>
                   <span className="credit-avatar">{initialOf(c.customer_name)}</span>
@@ -176,7 +177,7 @@ export default function Credits({ data, staff, reload, showToast, go }) {
                     <strong>{money(remain)}</strong>
                     <small>{t('ကျန်ငွေ')}</small>
                   </span>
-                  <span className="credit-go"><Icon name="chevronRight" size={16} /></span>
+                  <span className={`credit-act ${settled ? 'is-done' : ''}`}>{settled ? t('မှတ်တမ်း ကြည့်ရန်') : t('ငွေဆပ်မည်')}</span>
                 </button>
               );
             })}

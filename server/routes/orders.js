@@ -555,7 +555,7 @@ function payOrderTx(order, { discount = 0, customerId = null, promotionId = null
       db.prepare('UPDATE customers SET points = points - ? + ? WHERE id = ?').run(usedPoints, earned, custId);
     }
   }
-  return { subtotal, discount: disc, tax, service, total, change, pointsUsed: usedPoints, pointsAmount };
+  return { subtotal, discount: disc, tax, service, total, change, pointsUsed: usedPoints, pointsAmount, creditAmount };
 }
 
 ordersRouter.post('/api/orders/:id/pay', (req, res) => {
@@ -591,6 +591,10 @@ ordersRouter.post('/api/orders/:id/pay', (req, res) => {
     db.exec('COMMIT');
     broadcast('orders', { id });
     broadcast('tables');
+    if (result.creditAmount > 0) {
+      broadcast('credits');
+      broadcast('shifts');
+    }
     logDiscount({ order, result, approval, staff: req.staff });
     res.json({ ok: true, total: result.total, subtotal: result.subtotal, discount: result.discount, tax: result.tax, service: result.service, change: result.change, pointsUsed: result.pointsUsed, pointsAmount: result.pointsAmount });
   } catch (e) {
@@ -685,6 +689,10 @@ ordersRouter.post('/api/sync/order', (req, res) => {
     if (payResult) logDiscount({ order: { id: orderId, order_no: saved.order_no, table_name: '' }, result: payResult, approval: syncApproval, staff: req.staff });
     broadcast('orders');
     broadcast('tables');
+    if (payResult?.creditAmount > 0) {
+      broadcast('credits');
+      broadcast('shifts');
+    }
     if (cooking.length) {
       broadcast('kitchen');
       broadcast('inventory');

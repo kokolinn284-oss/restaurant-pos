@@ -13,7 +13,7 @@ import {
 const TINTS = ['#0e9f6e', '#f59e0b', '#5b5bd6', '#0d94d2', '#ef4444', '#8b5cf6'];
 const PAY_FALLBACK = PAY_METHODS_FALLBACK;
 
-export default function Order({ orderId, data, reload, showToast, onBack, openOrder, online = true, drafts = [], syncNow, staff }) {
+export default function Order({ orderId, data, reload, showToast, onBack, openOrder, online = true, drafts = [], syncNow, staff, go, canMembers = false }) {
   const { t, isEn, isMy } = useI18n();
   const [order, setOrder] = useState(null);
   const [cat, setCat] = useState('all');
@@ -798,6 +798,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
           settings={isLocal ? { ...settings, ...(order.settings || {}) } : settings}
           customers={data.customers} promotions={data.promotions || []}
           offline={isLocal} onOffline={offlinePaid}
+          go={go} canMembers={canMembers}
           onClose={() => setPayOpen(false)} onPaid={paid} />
       )}
 
@@ -822,7 +823,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
   );
 }
 
-function PayModal({ order, subtotal, settings, staff, customers = [], promotions = [], offline = false, shiftOpen = true, onOffline, onClose, onPaid }) {
+function PayModal({ order, subtotal, settings, staff, customers = [], promotions = [], offline = false, shiftOpen = true, onOffline, onClose, onPaid, go, canMembers = false }) {
   const { t } = useI18n();
   const taxRate = Number(settings.tax_rate || 0);
   const serviceRate = Number(settings.service_rate || 0);
@@ -874,6 +875,13 @@ function PayModal({ order, subtotal, settings, staff, customers = [], promotions
   const change = hasCash ? Math.max(0, paidSum - total) : 0;
   const creditAmount = rows.filter(r => r.method === 'credit').reduce((s, r) => s + amountOf(r), 0);
   const hasCredit = creditAmount > 0;
+  /* `remaining` above is exactly Math.max(0, total - paidSum) — the shortfall that will
+     become an automatic credit row. A manual credit row is already inside paidSum, so
+     appending the shortfall never double-counts it. */
+  const shortfall = remaining;
+  const creditMethodOn = methods.some(m => m.code === 'credit');
+  const needCustomer = shortfall > 0 && !customerId;
+  const willCredit = shortfall > 0 && !!customerId && creditMethodOn;
 
   const nowHM = new Date().toTimeString().slice(0, 5);
   const usable = useMemo(() => promotions.filter(p => {
@@ -899,6 +907,7 @@ function PayModal({ order, subtotal, settings, staff, customers = [], promotions
     });
   }, [total]);
   useEffect(() => { setPointsUsed(0); }, [customerId]);
+  useEffect(() => { if (customerId) setErr(''); }, [customerId]);
 
   const applyPromo = (p) => {
     if (promotionId === p.id) {
@@ -927,12 +936,16 @@ function PayModal({ order, subtotal, settings, staff, customers = [], promotions
   });
 
   const submit = async () => {
-    if (!paidSum) {
-      setErr(t('ငွေပမာဏ ထည့်ပါ'));
+    if (shortfall > 0 && !creditMethodOn) {
+      setErr(t('လက်ခံငွေ မလုံလောက်ပါ'));
       return;
     }
-    if (paidSum < total) {
-      setErr(t('လက်ခံငွေ မလုံလောက်ပါ'));
+    if (needCustomer) {
+      setErr(t('ကျန်ငွေကို အကြွေးမှတ်ရန် ဖောက်သည် ရွေးပါ'));
+      return;
+    }
+    if (!paidSum && shortfall <= 0) {
+      setErr(t('ငွေပမာဏ ထည့်ပါ'));
       return;
     }
     if (hasCredit && !customerId) {
@@ -950,6 +963,7 @@ function PayModal({ order, subtotal, settings, staff, customers = [], promotions
     const payments = rows
       .map(r => ({ method: r.method, amount: amountOf(r) }))
       .filter(p => p.amount > 0);
+    if (willCredit) payments.push({ method: 'credit', amount: shortfall });
     if (offline) {
       onOffline?.({
         discount: disc,
@@ -987,7 +1001,9 @@ function PayModal({ order, subtotal, settings, staff, customers = [], promotions
   return (
     <Modal title={t('ငွေရှင်း')} onClose={onClose} footer={<>
       <button className="btn ghost" onClick={onClose}>{t('မလုပ်တော့')}</button>
-      <button className="btn" disabled={busy || (!offline && !shiftOpen)} onClick={submit}>{t('ငွေရှင်းမည်')} · {money(total)}</button>
+      <button className="btn" disabled={busy || (!offline && !shiftOpen)} onClick={submit}>
+        {willCredit ? <>{t('ငွေရှင်းမည်')} · {t('အကြွေး')} {money(shortfall)}</> : <>{t('ငွေရှင်းမည်')} · {money(total)}</>}
+      </button>
     </>}>
       {!offline && !shiftOpen && (
         <div className="offline-note mt-0 shift-warn">
@@ -1144,15 +1160,35 @@ function PayModal({ order, subtotal, settings, staff, customers = [], promotions
         {change > 0 && <div className="row between"><span>{t('ပြန်အမ်းငွေ')}</span><strong>{money(change)}</strong></div>}
       </div>
 
+      {shortfall > 0 && creditMethodOn && (
+        <div className={`pay-credit-note ${needCustomer ? 'is-blocked' : ''}`} role="status">
+          <Icon name={needCustomer ? 'users' : 'wallet'} size={15} />
+          <span className="grow">
+            {needCustomer
+              ? (customers.length > 0
+                ? t('ကျန်ငွေကို အကြွေးမှတ်ရန် ဖောက်သည် ရွေးပါ')
+                : t('အကြွေးမှတ်ရန် အဖွဲ့ဝင် အရင် ထည့်ပါ'))
+              : t('ကျန်ငွေ {amount} ကို အကြွေးအဖြစ် အလိုအလျောက် မှတ်မည်', { amount: money(shortfall) })}
+          </span>
+          {needCustomer && customers.length === 0 && canMembers && (
+            <button type="button" className="link-btn" onClick={() => { onClose(); go?.('members'); }}>
+              {t('အဖွဲ့ဝင် အသစ်')}
+            </button>
+          )}
+        </div>
+      )}
+
       {customers.length > 0 && (
-        <Field label={t('အသင်းဝင် (မလိုအပ်ပါ)')}>
-          <select value={customerId} onChange={e => setCustomerId(e.target.value)}>
-            <option value="">{t('— ရွေးချယ်ပါ —')}</option>
-            {customers.map(c => (
-              <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ''}</option>
-            ))}
-          </select>
-        </Field>
+        <div className={needCustomer ? 'field-alert' : ''}>
+          <Field label={t('အသင်းဝင် (မလိုအပ်ပါ)')}>
+            <select value={customerId} onChange={e => setCustomerId(e.target.value)}>
+              <option value="">{t('— ရွေးချယ်ပါ —')}</option>
+              {customers.map(c => (
+                <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ''}</option>
+              ))}
+            </select>
+          </Field>
+        </div>
       )}
       {!offline && customer && Number(customer.points || 0) > 0 && pointValue > 0 && (
         <Field
