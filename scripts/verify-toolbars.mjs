@@ -127,8 +127,9 @@ const signature = () => {
   return `${(h?.textContent || '').trim().slice(0, 30)}|${(document.querySelector('main')?.innerText || '').length}`;
 };
 
-// sidebar groups are an exclusive accordion, so a row only exists once its own
+// desktop sidebar groups are an exclusive accordion, so a row only exists once its own
 // group header is expanded; open caps in order until this key is reachable
+// (the phone drawer renders every group open, so it needs nothing there)
 async function revealCap(page, key) {
   const sel = `.sidebar [data-nav="${key}"]`;
   if (await page.locator(sel).count()) return;

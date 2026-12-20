@@ -8521,9 +8521,10 @@ select option { background: var(--surface); color: var(--ink); }
 
 /* ============================================================
    SIDEBAR v5 — one-row brand + exclusive accordion (standard SaaS rail)
-   The drawer and the desktop rail share this component, so the accordion
-   state is shared too. The collapsed rail deliberately keeps every group
-   open: ui-kit.css hides .nav-cap-btn there, so caps cannot switch groups.
+   The exclusive accordion is a desktop rule; the phone drawer keeps every
+   group open (see the last block) so one tap reaches any page. The collapsed
+   rail deliberately keeps every group open: ui-kit.css hides .nav-cap-btn
+   there, so caps cannot switch groups.
    .sidebar-prefixed selectors are required because ui-kit.css loads last.
    ============================================================ */
 @media (min-width: 981px) {
@@ -8575,11 +8576,6 @@ select option { background: var(--surface); color: var(--ink); }
   .brand { height: 48px; flex-basis: 48px; }
   .side-collapse, .app.side-collapsed .side-collapse { width: 30px; height: 30px; flex-basis: 30px; }
 }
-@media (max-width: 980px) {
-  .sidebar .nav-cap-btn { min-height: 40px; padding: 9px 10px; font-size: 11px; }
-  .sidebar .brand { min-height: 56px; }
-}
-
 /* group headers, on rail tokens instead of ui-kit's page tokens */
 .sidebar .nav-cap-btn {
   margin: 1px 6px 3px; padding: 4px 6px;
@@ -8614,3 +8610,34 @@ select option { background: var(--surface); color: var(--ink); }
 [data-theme='dark'] .sidebar .nav-cap-btn { color: var(--sidebar-cap); opacity: .8; }
 [data-theme='dark'] .sidebar .nav-cap-btn:hover,
 [data-theme='dark'] .sidebar .nav-cap-btn[aria-expanded="true"] { opacity: 1; }
+
+/* Phone drawer: every group is open at once, so five accents would read as five
+   cards. Hairlines do the sectioning and only the active route's group is plated.
+   Kept last so these overrides beat the desktop rules above (ui-kit is (0,1,0)). */
+@media (max-width: 980px) {
+  .sidebar .brand { min-height: 56px; }
+  .sidebar .nav-cap-btn { min-height: 40px; padding: 9px 10px; font-size: 11px; }
+  .sidebar .nav-group + .nav-group { margin-top: 8px; padding-top: 9px; }
+  .sidebar .nav-group.is-open { border-color: var(--sidebar-line); box-shadow: none; }
+  .sidebar .nav-cap-btn[aria-expanded="true"] { color: var(--sidebar-cap); background: transparent; }
+  .sidebar .nav-cap-btn[aria-expanded="true"] .nav-cap-chev { opacity: .55; }
+  .sidebar .nav-group.is-current > .nav-cap-btn[aria-expanded="true"] {
+    color: var(--sky); background: var(--sidebar-glass);
+  }
+  .sidebar .nav-group.is-current > .nav-cap-btn[aria-expanded="true"] .nav-cap-chev { opacity: .95; }
+  .sidebar .nav-group.is-current.is-open {
+    border-color: color-mix(in srgb, var(--sky) 24%, var(--sidebar-line));
+    box-shadow: inset 2px 0 0 color-mix(in srgb, var(--sky) 55%, transparent),
+      inset 0 1px 0 #fff, 0 6px 14px -10px rgba(16, 24, 40, .22);
+  }
+  [data-theme='dark'] .sidebar .nav-group.is-open { border-color: rgba(255, 255, 255, .1); box-shadow: none; }
+  [data-theme='dark'] .sidebar .nav-cap-btn[aria-expanded="true"] { color: var(--sidebar-cap); background: transparent; }
+  [data-theme='dark'] .sidebar .nav-group.is-current.is-open {
+    border-color: rgba(255, 255, 255, .14);
+    box-shadow: inset 2px 0 0 color-mix(in srgb, var(--sky) 70%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, .08);
+  }
+  [data-theme='dark'] .sidebar .nav-group.is-current > .nav-cap-btn[aria-expanded="true"] {
+    color: var(--sky); background: var(--sidebar-glass);
+  }
+}

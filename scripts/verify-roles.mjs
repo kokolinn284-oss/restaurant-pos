@@ -105,8 +105,9 @@ async function newPage({ width, height, role = 'owner', lang = 'my', theme = 'li
 async function sidebarKeys(page) {
   return page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-btn[data-nav]')].map(b => b.dataset.nav));
 }
-// the sidebar is an exclusive accordion: a row exists in the DOM only while its own
-// group header is expanded, so open caps in order until this key becomes reachable
+// desktop: a row exists in the DOM only while its own group header is expanded, so open
+// caps in order until this key becomes reachable. In the phone drawer every group renders
+// open, which makes this a no-op apart from the settings flyout.
 async function revealCap(page, key) {
   const sel = `.sidebar [data-nav="${key}"]`;
   if (await page.locator(sel).count()) return;
@@ -203,7 +204,7 @@ try {
     await p2.ctx.close();
   }
 
-  // ---------- 2. exclusive accordion sidebar ----------
+  // ---------- 2. exclusive accordion sidebar (desktop) + all-open drawer (phone) ----------
   {
     const { ctx, page, errs } = await newPage({ width: 1280, height: 800 });
     const caps = await page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-cap-btn')].map(b => ({
@@ -324,6 +325,67 @@ try {
       !backState.some(s => s.expanded && s.id !== 'nav-group-stock') &&
       await page.locator('.sidebar .nav-btn[data-nav="suppliers"].active').count() === 1,
       JSON.stringify(backState.map(s => `${s.id}:${s.expanded}`)));
+
+    // the phone drawer is the deliberate exception: all groups open, one fold at a time
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(400);
+    await page.locator('.menu-btn').click();
+    await page.waitForTimeout(500);
+    const drawerKeys = await sidebarKeys(page);
+    const drawerCaps = await capState(page);
+    const drawerBox = await page.evaluate(() => {
+      const caps = [...document.querySelectorAll('.sidebar .nav-cap-btn')];
+      const nav = document.querySelector('#sidebar-nav');
+      return {
+        minH: Math.min(...caps.map((c) => Math.round(c.getBoundingClientRect().height))),
+        current: caps.filter((c) => c.closest('.nav-group').classList.contains('is-current')).length,
+        over: document.documentElement.scrollWidth - innerWidth,
+        canScroll: nav.scrollHeight > nav.clientHeight + 1,
+        topRow: Math.round(document.querySelector('#sidebar-nav').getBoundingClientRect().top),
+        brand: Math.round(document.querySelector('.brand').getBoundingClientRect().height),
+      };
+    });
+    note('phone drawer opens all 5 groups at once',
+      drawerCaps.length === 5 && drawerCaps.every((c) => c.expanded) &&
+      JSON.stringify(drawerKeys) === JSON.stringify(allKeys),
+      JSON.stringify(drawerCaps.map((c) => `${c.id}:${c.expanded}`)) + ' keys=' + drawerKeys.join(','));
+    note('phone drawer shows owner-only pages without a tap',
+      drawerKeys.includes('reports') && drawerKeys.includes('inventory') && drawerKeys.includes('settings'),
+      drawerKeys.join(','));
+    note('phone drawer plates only the group owning the route',
+      drawerBox.current === 1 && drawerBox.brand >= 44, JSON.stringify(drawerBox));
+    note('phone drawer caps stay 40px+ with no horizontal bleed',
+      drawerBox.minH >= 40 && drawerBox.over <= 0, JSON.stringify(drawerBox));
+    await page.locator('#nav-group-stock > .nav-cap-btn').click();
+    await page.waitForTimeout(280);
+    const foldedCaps = await capState(page);
+    const foldedKeys = await sidebarKeys(page);
+    note('folding a phone group closes only that group',
+      foldedCaps.filter((c) => c.expanded).length === 4 &&
+      foldedCaps.find((c) => c.id === 'nav-group-stock')?.expanded === false &&
+      !foldedKeys.includes('inventory') && foldedKeys.includes('reports'),
+      JSON.stringify(foldedCaps.map((c) => `${c.id}:${c.expanded}`)) + ' keys=' + foldedKeys.length);
+    await page.locator('#nav-group-stock > .nav-cap-btn').click();
+    await page.waitForTimeout(280);
+    note('re-tapping a phone header reopens just that group',
+      (await capState(page)).every((c) => c.expanded) && (await sidebarKeys(page)).includes('inventory'),
+      JSON.stringify((await capState(page)).map((c) => `${c.id}:${c.expanded}`)));
+    await page.locator('#nav-group-books > .nav-cap-btn').click();
+    await page.waitForTimeout(250);
+    await page.locator('.sidebar .nav-btn[data-nav="dashboard"]').click();
+    await page.waitForTimeout(700);
+    await page.locator('.menu-btn').click();
+    await page.waitForTimeout(500);
+    const drawerReopen = await capState(page);
+    const reopenKeys = await sidebarKeys(page);
+    note('phone drawer reopens with every group expanded',
+      drawerReopen.length === 5 && drawerReopen.every((c) => c.expanded) &&
+      JSON.stringify(reopenKeys) === JSON.stringify(allKeys) && reopenKeys.includes('reports'),
+      JSON.stringify(drawerReopen.map((c) => `${c.id}:${c.expanded}`)) + ' keys=' + reopenKeys.length);
+    // drawers fold in memory only; the persisted single key still follows the route
+    note('phone folds never clobber pos_nav_group',
+      await page.evaluate(() => localStorage.getItem('pos_nav_group')) === 'work',
+      await page.evaluate(() => localStorage.getItem('pos_nav_group')));
     note('console clean (collapsible sidebar)', errs.length === 0, errs.slice(0, 2).join(' ; '));
     await ctx.close();
   }

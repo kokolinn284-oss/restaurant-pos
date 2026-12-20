@@ -99,9 +99,10 @@ async function newPage({ width, height, role = 'owner', lang = 'my', theme = 'li
   return { ctx, page, errs };
 }
 
-// Groups form an exclusive accordion now, so a page is only in the DOM once its own
+// Desktop groups form an exclusive accordion, so a page is only in the DOM once its own
 // group header has been expanded. Opens caps in order until this key shows up (the
-// settings flyout row counts as reaching a settings sub-link).
+// settings flyout row counts as reaching a settings sub-link). The phone drawer already
+// renders every group open, so this is a no-op there.
 async function revealCap(page, key) {
   const sel = `.sidebar [data-nav="${key}"]`;
   if (await page.locator(sel).count()) return;

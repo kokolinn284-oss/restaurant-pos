@@ -222,7 +222,8 @@ and the removal checks proving old tabs/panels are gone from `Purchasing`, `Perf
 If you add / move a page, update `scripts/verify-nav.mjs` lists in the same commit:
 `NEW_KEYS`, `OWNER_KEYS`, `OWNER_ONLY_KEYS` (modules hidden from Cashier until granted),
 `SETTINGS_EXTRA` (mobile-tile allow-list), and the parity/removal notes. The sidebar is an
-exclusive accordion now, so the gate expands the group header it needs through `revealCap()`
+exclusive accordion now (the phone drawer is the one exception — every group renders open), so the
+gate expands the group header it needs through `revealCap()`
 instead of seeding every group open.
 
 ### 5.4 Dynamic role permissions + UI-kit Playwright gate
@@ -235,14 +236,15 @@ gate aborted with `ROLES VERIFY ABORT: server did not start` while the code was 
 
 ```bash
 node scripts/verify-roles.mjs
-# expect the last line: === ROLES VERIFY: 0/107 failing ===
+# expect the last line: === ROLES VERIFY: 0/115 failing ===
 ```
 
 What it asserts: desktop `.content` renders full width (`max-width: none`) and the phone shell is a
 2 px full-bleed (`padding-left/right: 2px`) with zero horizontal overflow; the sidebar renders one
 `.nav-cap-btn` per group as an exclusive accordion — open one header closes the previous one, the
-open group follows the route, `localStorage.pos_nav_group` holds that single key, and the collapsed
-rail intentionally shows every icon (which is why `sideCollapsed ||` stays in the open predicate); `ဖောက်သည်များ / Customers / 客户管理` and
+open group follows the route, `localStorage.pos_nav_group` holds that single key, the collapsed
+rail intentionally shows every icon (which is why `sideCollapsed ||` stays in the open predicate),
+and at ≤980 px the drawer renders all five groups open with only the route's group plated; `ဖောက်သည်များ / Customers / 客户管理` and
 `လုပ်ဆောင်မှုမှတ်တမ်း / Audit Log / 操作日志` match across sidebar, `<h2>` and topbar in all three
 languages; the Role Permissions screen renders 60 toggles on desktop and 15 full-bleed cards on phone
 across `1280×800` / `768×1024` / `390×844` × Light + Dark × MY/EN/ZH; a grant survives reload, unlocks
@@ -575,6 +577,14 @@ Behaviour worth knowing before you touch it:
   the group owning the active route opens on navigation and on load, and `sideCollapsed ||` in the
   open predicate is deliberate — the 76 px rail must still expose every page as an icon, so never
   turn it into "only one group mounted".
+- The **phone drawer is deliberately not exclusive**: `narrow` (`matchMedia('(max-width: 980px)')`)
+  switches `isGroupOpen` to `!navFolded.has(g.key)`, so all five groups render their rows at once and
+  a header tap only folds that one group in memory (`navFolded` is a `Set`, never persisted, and is
+  cleared when the drawer opens and on navigation). `openGroup` keeps following the route anyway so
+  rotating back to desktop restores the right plate. Each group also carries `is-current` (it owns the
+  active route) and the last `@media (max-width: 980px)` block in `styles.css` uses it to keep exactly
+  one accent plate — five accented cards read as noise. Keep that block **after** the desktop rules:
+  it wins ties by order, and moving it above them silently re-tints every header.
 
 ---
 

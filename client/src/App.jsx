@@ -69,6 +69,8 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState(() => localStorage.getItem('pos_nav_group') || 'work');
+  const [navFolded, setNavFolded] = useState(() => new Set());
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 980px)').matches);
   const [sideCollapsed, setSideCollapsed] = useState(() => localStorage.getItem('pos_side_collapsed') === '1');
   const [userOpen, setUserOpen] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
@@ -155,6 +157,20 @@ export default function App() {
     localStorage.setItem('pos_nav_group', openGroup);
   }, [openGroup]);
 
+  // the phone drawer shows every group at once, so width decides the accordion mode
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 980px)');
+    const onMq = () => setNarrow(mq.matches);
+    onMq();
+    mq.addEventListener('change', onMq);
+    return () => mq.removeEventListener('change', onMq);
+  }, []);
+
+  // folding in the drawer is a transient tap: reopening it always shows every group
+  useEffect(() => {
+    if (navOpen) setNavFolded((prev) => (prev.size ? new Set() : prev));
+  }, [navOpen]);
+
   // one group open at a time; the open group follows the route on navigation
   const navGroupView = useRef('');
   useEffect(() => {
@@ -164,6 +180,7 @@ export default function App() {
     const inSet = isSettingsKey(view);
     const owner = groups.find((g) => g.items.some((n) => isActive(view, n.key, inSet)));
     setOpenGroup(owner ? owner.key : 'work');
+    setNavFolded((prev) => (prev.size ? new Set() : prev));
   }, [view, staff, data?.role_permissions]);
 
   // keep the active sidebar item in view and flag items hidden below the fold
@@ -188,7 +205,7 @@ export default function App() {
     const ro = new ResizeObserver(sync);
     ro.observe(nav);
     return () => { nav.removeEventListener('scroll', sync); ro.disconnect(); };
-  }, [view, openGroup, settingsOpen, sideCollapsed, staff?.id]);
+  }, [view, openGroup, settingsOpen, sideCollapsed, staff?.id, narrow, navFolded]);
 
   const reload = useCallback(async () => {
     try {
@@ -364,6 +381,14 @@ export default function App() {
   const navItems = navFor(staff.role, rolePermissions);
   const navGroups = groupsFor(staff.role, rolePermissions);
   const toggleGroup = (gKey) => {
+    if (narrow) {
+      setNavFolded(prev => {
+        const next = new Set(prev);
+        if (next.has(gKey)) next.delete(gKey); else next.add(gKey);
+        return next;
+      });
+      return;
+    }
     const next = openGroup === gKey ? '' : gKey;
     setOpenGroup(next);
     if (next !== 'system') setSettingsOpen(false);
@@ -475,9 +500,10 @@ export default function App() {
 
         <nav id="sidebar-nav" ref={navRef}>
           {navGroups.map((g, i) => {
-            const isGroupOpen = sideCollapsed || openGroup === g.key;
+            const isGroupOpen = sideCollapsed || (narrow ? !navFolded.has(g.key) : openGroup === g.key);
+            const isCurrent = g.items.some(n => isActive(view, n.key, inSettings));
             return (
-            <div id={`nav-group-${g.key}`} className={`nav-group ${g.key} ${i === navGroups.length - 1 ? 'nav-group-last' : ''} ${isGroupOpen ? 'is-open' : ''}`} key={g.key}>
+            <div id={`nav-group-${g.key}`} className={`nav-group ${g.key} ${i === navGroups.length - 1 ? 'nav-group-last' : ''} ${isGroupOpen ? 'is-open' : ''} ${isCurrent ? 'is-current' : ''}`} key={g.key}>
               <button type="button" className="nav-cap-btn" aria-expanded={isGroupOpen}
                 aria-controls={`nav-group-${g.key}`} onClick={() => toggleGroup(g.key)}>
                 <span>{t(g.title)}</span>
