@@ -3,7 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { DATA_DIR, db } from './db.js';
-import { runtimeTimezone, YANGON_OFFSET_MINUTES } from './utils/helpers.js';
+import { timezoneReport, YANGON_OFFSET_MINUTES } from './utils/helpers.js';
 
 // Middleware & Services
 import { authMiddleware } from './middleware/auth.js';
@@ -130,11 +130,13 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   }
   console.log(`POS server: http://localhost:${PORT}`);
   for (const ip of ips) console.log(`  Network:  http://${ip}:${PORT}`);
-  const tz = runtimeTimezone();
+  const tz = timezoneReport();
   if (tz.offsetMinutes !== YANGON_OFFSET_MINUTES) {
     const abs = Math.abs(tz.offsetMinutes) / 60;
     const label = `${tz.offsetMinutes >= 0 ? '+' : '-'}${abs}`;
     console.warn(`[tz] process timezone is ${tz.timeZone} (UTC${label}) — daily cutoffs will not match Myanmar midnight. Start with TZ=Asia/Yangon`);
+  } else if (!tz.consistent) {
+    console.warn(`[tz] Node sees UTC+6.5 but SQLite reports ${tz.sqliteOffsetMinutes ?? 'unknown'} — rows are written in the SQLite zone, so daily cutoffs stay wrong. Install tzdata or set TZ to a fixed offset (TZ='<-0630>+6:30')`);
   }
 });
 

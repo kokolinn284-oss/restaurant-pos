@@ -3,7 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { db, DATA_DIR, getSettings, setSettings, tableStatus, hashPin, verifyPin, createSnapshot, removeSnapshot } from '../db.js';
-import { ymdLocal, getStations, getUnits, resolveStation, readSettingsList, saveSettingsList, pageParams, sendPaged, runtimeTimezone } from '../utils/helpers.js';
+import { ymdLocal, getStations, getUnits, resolveStation, readSettingsList, saveSettingsList, pageParams, sendPaged, timezoneReport, sqliteTimezone } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { buildReceiptText, buildKitchenText, runPrinter } from '../services/printer.js';
 import { currentShift } from './finance.js';
@@ -64,10 +64,11 @@ settingsRouter.get('/api/health', (req, res) => {
   try {
     db.exec('BEGIN IMMEDIATE');
     db.exec('ROLLBACK');
-    const tz = runtimeTimezone();
+    const tz = timezoneReport();
     res.json({
       ok: true, db: 'up', uptime: Math.round(process.uptime()),
-      timezone: tz.timeZone, tzOffsetMinutes: tz.offsetMinutes
+      timezone: tz.timeZone, tzOffsetMinutes: tz.offsetMinutes,
+      sqliteTzOffsetMinutes: tz.sqliteOffsetMinutes, tzConsistent: tz.consistent
     });
   } catch (e) {
     res.status(503).json({ ok: false, error: 'database မဖတ်ရနိုင်ပါ' });
@@ -115,8 +116,9 @@ settingsRouter.get('/api/bootstrap', (req, res) => {
     `).all(),
     me: req.staff,
     role_permissions: getRolePermissions(),
-    // stored timestamps are server-local wall time; the client needs this to show shop time
-    server_tz_offset_minutes: -new Date().getTimezoneOffset()
+    // stored timestamps are server-local wall time; the client needs this to show shop time.
+    // The offset comes from SQLite itself, because SQLite is what stamped the rows.
+    server_tz_offset_minutes: sqliteTimezone().offsetMinutes ?? -new Date().getTimezoneOffset()
   });
 });
 

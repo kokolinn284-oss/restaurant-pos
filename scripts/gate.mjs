@@ -165,6 +165,7 @@ try {
   const plan = [
     ['smoke', 'API + flow smoke', process.execPath, ['scripts/smoke.mjs'], {}, 5 * 60_000],
     ['offline', 'offline draft sync smoke', process.execPath, ['scripts/smoke-offline.mjs'], {}, 5 * 60_000],
+    ['tz', 'timezone default + cutoff clock', process.execPath, ['scripts/verify-tz.mjs'], {}, 5 * 60_000],
     ['nav', 'nav / page-chunk', process.execPath, ['scripts/verify-nav.mjs'],
       { NAV_APP: `${origin}/`, NAV_API: origin }, 10 * 60_000],
     ['roles', 'role permissions + ui-kit', process.execPath, ['scripts/verify-roles.mjs'], {}, 10 * 60_000],
@@ -173,7 +174,7 @@ try {
     ['overflow', 'overflow sweep', process.execPath, ['scripts/verify-overflow.mjs'],
       { OV_APP: `${origin}/`, OV_API: origin, OV_ROLES: process.env.OV_ROLES || 'owner,waiter' }, 10 * 60_000],
     ['imgupload', 'image upload + CSP', process.execPath, ['scripts/verify-image-upload.mjs'], {}, 10 * 60_000],
-    ['pagination', 'server paging + totals + tz guard', process.execPath, ['scripts/verify-pagination.mjs'], {}, 10 * 60_000],
+    ['pagination', 'server paging + totals', process.execPath, ['scripts/verify-pagination.mjs'], {}, 10 * 60_000],
   ];
   for (const [key, label, cmd, args, env, ms] of plan) {
     if (!wanted(key)) continue;

@@ -42,6 +42,9 @@ export function nowLocal() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
+/* The naive string is what the ledger stores, but it is only right if this device shares the shop's
+   zone. Every stamp therefore carries its epoch too, and the server renders the instant itself. */
+
 export function getDrafts() {
   const list = readJson(DRAFT_KEY, []);
   return Array.isArray(list) ? list : [];
@@ -99,6 +102,8 @@ function withTotals(draft) {
 
 export function createDraft({ type = 'takeaway', tableId = null, guests = 1, staff = null, data = {} }) {
   const key = uid('offline');
+  const stamp = nowLocal();
+  const epoch = Date.now();
   const draft = withTotals({
     key,
     client_ref: uid('ref'),
@@ -112,9 +117,11 @@ export function createDraft({ type = 'takeaway', tableId = null, guests = 1, sta
     staff_id: staff?.id || null,
     staff_name: staff?.name || '',
     settings: taxRates(data.settings),
-    opened_at: nowLocal(),
-    created_at: nowLocal(),
-    updated_at: nowLocal(),
+    opened_at: stamp,
+    opened_at_epoch: epoch,
+    created_at: stamp,
+    created_at_epoch: epoch,
+    updated_at: stamp,
     status: 'open',
     sync: 'pending',
     error: '',
@@ -155,7 +162,8 @@ export function addDraftItem(key, menuItem) {
         modifiers: [],
         is_alcohol: menuItem.is_alcohol ? 1 : 0,
         station: menuItem.station || 'kitchen',
-        created_at: nowLocal()
+        created_at: nowLocal(),
+        created_at_epoch: Date.now()
       }];
     return withTotals({ ...d, items });
   });
@@ -189,10 +197,11 @@ export function sendDraftKitchen(key) {
   updateDraft(key, d => {
     if (d.status !== 'open') return d;
     const stamp = nowLocal();
+    const epoch = Date.now();
     const items = d.items.map(i => {
       if (i.status !== 'new') return i;
       sent++;
-      return { ...i, status: 'cooking', sent_at: stamp, stock_deducted: 1 };
+      return { ...i, status: 'cooking', sent_at: stamp, sent_at_epoch: epoch, stock_deducted: 1 };
     });
     return { ...d, items, updated_at: stamp };
   });
@@ -204,12 +213,14 @@ export function payDraft(key, { discount = 0, promotionId = null, customerId = n
     if (d.status !== 'open') return d;
     const totals = computeTotals(d, discount);
     const stamp = nowLocal();
+    const epoch = Date.now();
     const rows = payments.map(p => ({
       ...p,
       amount: Math.max(0, Math.round(Number(p.amount) || 0)),
       tendered: Math.max(0, Math.round(Number(p.amount) || 0)),
       id: uid('pay'),
-      paid_at: stamp
+      paid_at: stamp,
+      paid_at_epoch: epoch
     }));
     const handed = rows.reduce((s, p) => s + p.tendered, 0);
     return {
@@ -217,6 +228,7 @@ export function payDraft(key, { discount = 0, promotionId = null, customerId = n
       ...totals,
       status: 'paid',
       paid_at: stamp,
+      paid_at_epoch: epoch,
       updated_at: stamp,
       change_amount: Math.max(0, handed - totals.total),
       promotion_id: promotionId || null,
@@ -283,6 +295,7 @@ export async function syncDrafts(apiFn) {
             guests: d.guests,
             note: d.note,
             openedAt: d.opened_at,
+            openedAtEpoch: d.opened_at_epoch || null,
             staffId: d.staff_id,
             customerId: d.customer_id,
             items: d.items.map(i => ({
@@ -293,7 +306,9 @@ export async function syncDrafts(apiFn) {
               note: i.note,
               status: i.status,
               sentAt: i.sent_at,
+              sentAtEpoch: i.sent_at_epoch || null,
               createdAt: i.created_at,
+              createdAtEpoch: i.created_at_epoch || null,
               modifiers: i.modifiers || []
             })),
             paid: d.status === 'paid' ? {
@@ -301,7 +316,8 @@ export async function syncDrafts(apiFn) {
               promotionId: d.promotion_id,
               customerId: d.customer_id,
               payments: d.payments.map(p => ({ method: p.method, amount: p.amount, ref: p.ref || '' })),
-              paidAt: d.paid_at
+              paidAt: d.paid_at,
+              paidAtEpoch: d.paid_at_epoch || null
             } : null
           })
         });

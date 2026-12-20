@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db, getSettings, insertOrderWithNo, orderTotals, orderWithItems, tableStatus, verifyPin } from '../db.js';
-import { ymdLocal, normalizeTs, roundQty, HttpError, pageParams, sendPaged } from '../utils/helpers.js';
+import { ymdLocal, normalizeTs, naiveShopTs, roundQty, HttpError, pageParams, sendPaged } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { applyRecipe } from '../services/stock.js';
 import { logAudit } from '../services/audit-trail.js';
@@ -639,7 +639,10 @@ ordersRouter.post('/api/sync/order', (req, res) => {
   let staffId = Number(d.staffId) || req.staff.id;
   if (!db.prepare('SELECT id FROM staff WHERE id = ? AND active = 1').get(staffId)) staffId = req.staff.id;
   const guests = Math.max(1, Math.round(Number(d.guests) || 1));
-  const openedAt = normalizeTs(d.openedAt);
+  /* Drafts are written on the till, sometimes hours before they sync, so the instant comes from the
+   * client and the shop zone is applied here. The naive string is only a fallback for drafts that an
+   * older build stored before epochs existed. */
+  const openedAt = naiveShopTs(d.openedAtEpoch) || normalizeTs(d.openedAt);
 
   db.exec('BEGIN');
   try {
@@ -664,9 +667,10 @@ ordersRouter.post('/api/sync/order', (req, res) => {
         throw new HttpError(400, 'ဟင်း အချက်အလက် မမှန်ပါ');
       }
       const status = ['cooking', 'served'].includes(it.status) ? it.status : 'new';
-      const sentAt = status === 'new' ? null : (normalizeTs(it.sentAt) || openedAt);
+      const sentAt = status === 'new' ? null : (naiveShopTs(it.sentAtEpoch) || normalizeTs(it.sentAt) || openedAt);
       const oiId = insItem.run(orderId, menu ? menu.id : null, name, price, qty,
-        String(it.note || '').slice(0, 300), status, sentAt, status === 'new' ? 0 : 1, normalizeTs(it.createdAt)).lastInsertRowid;
+        String(it.note || '').slice(0, 300), status, sentAt, status === 'new' ? 0 : 1,
+        naiveShopTs(it.createdAtEpoch) || normalizeTs(it.createdAt)).lastInsertRowid;
       for (const m of (Array.isArray(it.modifiers) ? it.modifiers : []).slice(0, 20)) {
         insMod.run(oiId, String(m.name || '').slice(0, 100), Math.min(MAX_LINE_PRICE, Math.max(0, Math.round(Number(m.price) || 0))));
       }
@@ -689,7 +693,7 @@ ordersRouter.post('/api/sync/order', (req, res) => {
         promotionId: paidDraft.promotionId,
         payments: paidDraft.payments,
         staffId,
-        paidAt: normalizeTs(paidDraft.paidAt),
+        paidAt: naiveShopTs(paidDraft.paidAtEpoch) || normalizeTs(paidDraft.paidAt),
         /* An offline bill was paid before the kitchen ever saw it — keep the dishes on the display. */
         closeKitchen: false
       });

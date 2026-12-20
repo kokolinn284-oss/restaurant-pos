@@ -4,6 +4,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { runMigrations } from './migrations/index.js';
 
+/* SQLite's 'localtime' — and every daily cutoff built on it — follows the process zone, which
+ * glibc resolves once at the first conversion. Hosts that launch `node server/index.js` straight
+ * (the Hostinger entry file skips `npm start`, so --env-file never runs) arrive here in UTC, and
+ * the ledger would roll at 06:30 Myanmar time. An explicit TZ from the operator still wins. */
+if (!process.env.TZ) process.env.TZ = 'Asia/Yangon';
+
 export const DATA_DIR = process.env.POS_DATA_DIR
   ? path.resolve(process.env.POS_DATA_DIR)
   : path.resolve(process.cwd(), 'data');

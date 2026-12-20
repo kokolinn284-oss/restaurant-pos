@@ -47,7 +47,7 @@ const login = async (pin) => {
 const ymd = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-function draftFor({ staffId, tableId, items, discount = 0, paid, clientRef, openedAt, paidAt }) {
+function draftFor({ staffId, tableId, items, discount = 0, paid, clientRef, openedAt, paidAt, openedAtEpoch, paidAtEpoch }) {
   return {
     clientRef,
     type: 'dine_in',
@@ -55,9 +55,10 @@ function draftFor({ staffId, tableId, items, discount = 0, paid, clientRef, open
     guests: 2,
     note: 'offline smoke',
     openedAt,
+    ...(openedAtEpoch ? { openedAtEpoch } : {}),
     staffId,
     items,
-    paid: paid ? { discount, payments: paid, paidAt } : null
+    paid: paid ? { discount, payments: paid, paidAt, ...(paidAtEpoch ? { paidAtEpoch } : {}) } : null
   };
 }
 
@@ -116,6 +117,40 @@ try {
   const retry = await req('/api/sync/order', { method: 'POST', token: owner.token, body });
   assert(retry.status === 200 && retry.data.duplicate === true && retry.data.id === synced.data.id, 'retry not idempotent');
 
+  /* A till whose device zone is not Yangon must not move a bill: the epoch is the authority and the
+     naive string is only for drafts an older build had already stored. The decoys below are the
+     device-local rendering of the same instants, so ignoring the epoch would file 23:30. */
+  const epochRef = `smoke_${Date.now()}_epoch`;
+  const epochSub = Math.round(Number(menu[0].price));
+  const epochTotal = epochSub + Math.round(epochSub * taxRate / 100) + Math.round(epochSub * serviceRate / 100);
+  const epochBody = draftFor({
+    staffId: boot.data.me.id,
+    tableId: table.id,
+    clientRef: epochRef,
+    openedAt: '2026-01-03 23:30:00',
+    openedAtEpoch: Date.UTC(2026, 0, 3, 4, 0, 0),
+    paidAt: '2026-01-03 23:35:00',
+    paidAtEpoch: Date.UTC(2026, 0, 3, 4, 30, 0),
+    items: [{
+      itemId: menu[0].id, name: menu[0].name, price: menu[0].price, qty: 1, note: '', status: 'cooking',
+      sentAt: '2026-01-03 23:31:00', sentAtEpoch: Date.UTC(2026, 0, 3, 4, 1, 0),
+      createdAt: '2026-01-03 23:30:30', createdAtEpoch: Date.UTC(2026, 0, 3, 4, 0, 30), modifiers: []
+    }],
+    paid: [{ method: 'cash', amount: epochTotal }]
+  });
+  const epochSync = await req('/api/sync/order', { method: 'POST', token: owner.token, body: epochBody });
+  assert(epochSync.status === 200, `epoch sync failed: ${epochSync.status} ${JSON.stringify(epochSync.data)}`);
+  const epochOrder = await req(`/api/orders/${epochSync.data.id}`, { token: owner.token });
+  assert(epochOrder.data.opened_at === '2026-01-03 10:30:00',
+    `opened_at must come from the epoch in shop time, got ${epochOrder.data.opened_at}`);
+  assert(String(epochOrder.data.closed_at).startsWith('2026-01-03 11:00:00'),
+    `closed_at must come from paidAtEpoch, got ${epochOrder.data.closed_at}`);
+  const epochItem = epochOrder.data.items[0];
+  assert(epochItem.sent_at === '2026-01-03 10:31:00', `sent_at must come from sentAtEpoch, got ${epochItem.sent_at}`);
+  assert(epochItem.created_at === '2026-01-03 10:30:30', `created_at must come from createdAtEpoch, got ${epochItem.created_at}`);
+  assert(epochOrder.data.payments[0].paid_at === '2026-01-03 11:00:00',
+    `payment paid_at must come from paidAtEpoch, got ${epochOrder.data.payments[0].paid_at}`);
+
   const history = await req(`/api/orders/history?from=2026-01-02&to=2026-01-02&q=${order.data.order_no}`, { token: owner.token });
   assert(history.data.length === 1, 'duplicate order created on retry');
 
@@ -157,7 +192,7 @@ try {
   });
   assert(empty.status === 400, 'empty draft should be rejected');
 
-  console.log('SYNC OK — offline draft create, items/modifiers, offline timestamps, idempotent retry, role guard, validation');
+  console.log('SYNC OK — offline draft create, items/modifiers, epoch-stamped timestamps, idempotent retry, role guard, validation');
 } finally {
   server.kill('SIGTERM');
   await new Promise(r => setTimeout(r, 300));
