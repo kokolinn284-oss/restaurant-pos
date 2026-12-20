@@ -2,12 +2,13 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { db, getSettings, verifyPinAsync } from '../db.js';
 import { sha256, bearer, SESSION_DAYS, loginBlocked, noteLoginFailure, loginAttempts } from '../middleware/auth.js';
+import { isDemo, demoHint } from '../utils/demo.js';
 
 export const authRouter = Router();
 
 authRouter.get('/api/shop', (req, res) => {
   const s = getSettings();
-  res.json({ shop_name: s.shop_name, shop_name_en: s.shop_name_en, address: s.address, phone: s.phone, logo_url: s.logo_url || '' });
+  res.json({ shop_name: s.shop_name, shop_name_en: s.shop_name_en, address: s.address, phone: s.phone, logo_url: s.logo_url || '', demo: isDemo(), demo_hint: demoHint() });
 });
 
 authRouter.post('/api/auth/login', async (req, res, next) => {

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { DATA_DIR, db } from './db.js';
 import { timezoneReport, YANGON_OFFSET_MINUTES } from './utils/helpers.js';
+import { isDemo, demoGuard } from './utils/demo.js';
 
 // Middleware & Services
 import { authMiddleware } from './middleware/auth.js';
@@ -82,6 +83,9 @@ app.use(catalogRouter);
 // Authentication & Role-based Authorization Middleware for protected API
 app.use('/api', authMiddleware);
 
+// Demo instances freeze master data and configuration (POS_DEMO=1, inert otherwise).
+app.use('/api', demoGuard);
+
 // Mount modular feature routers
 app.use(tablesRouter);
 app.use(menuRouter);
@@ -129,6 +133,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     for (const n of list || []) if (n.family === 'IPv4' && !n.internal) ips.push(n.address);
   }
   console.log(`POS server: http://localhost:${PORT}`);
+  if (isDemo()) console.log('[demo] POS_DEMO=1 — showcase mode: master data deletion, settings, staff, role grants and backup download are frozen');
   for (const ip of ips) console.log(`  Network:  http://${ip}:${PORT}`);
   const tz = timezoneReport();
   if (tz.offsetMinutes !== YANGON_OFFSET_MINUTES) {

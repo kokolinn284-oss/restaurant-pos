@@ -7,6 +7,7 @@ import { ymdLocal, getStations, getUnits, resolveStation, readSettingsList, save
 import { broadcast } from '../services/sse.js';
 import { buildReceiptText, buildKitchenText, runPrinter } from '../services/printer.js';
 import { currentShift } from './finance.js';
+import { isDemo } from '../utils/demo.js';
 import { logAudit } from '../services/audit-trail.js';
 import { PERMISSION_MODULES, DEFAULT_ROLE_PERMISSIONS, getRolePermissions, saveRolePermissions, resetRolePermissions } from '../services/permissions.js';
 
@@ -68,7 +69,8 @@ settingsRouter.get('/api/health', (req, res) => {
     res.json({
       ok: true, db: 'up', uptime: Math.round(process.uptime()),
       timezone: tz.timeZone, tzOffsetMinutes: tz.offsetMinutes,
-      sqliteTzOffsetMinutes: tz.sqliteOffsetMinutes, tzConsistent: tz.consistent
+      sqliteTzOffsetMinutes: tz.sqliteOffsetMinutes, tzConsistent: tz.consistent,
+      demo: isDemo()
     });
   } catch (e) {
     res.status(503).json({ ok: false, error: 'database မဖတ်ရနိုင်ပါ' });
@@ -118,7 +120,8 @@ settingsRouter.get('/api/bootstrap', (req, res) => {
     role_permissions: getRolePermissions(),
     // stored timestamps are server-local wall time; the client needs this to show shop time.
     // The offset comes from SQLite itself, because SQLite is what stamped the rows.
-    server_tz_offset_minutes: sqliteTimezone().offsetMinutes ?? -new Date().getTimezoneOffset()
+    server_tz_offset_minutes: sqliteTimezone().offsetMinutes ?? -new Date().getTimezoneOffset(),
+    demo: isDemo()
   });
 });
 
