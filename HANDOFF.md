@@ -71,6 +71,7 @@ next loopback address, which still reaches our bind: `POS_API_TARGET=http://127.
 | `POS_DATA_DIR` | absolute dir for `pos.db`, `pos.db-wal`, `uploads/` — must live **outside** the build/release folder |
 | `POS_BACKUP_DIR` | absolute dir for automatic `.db` backups |
 | `POS_TRUST_PROXY` | set `1` behind Nginx / hoster TLS termination |
+| `TZ` | `Asia/Yangon` — required, daily cutoffs use SQL `localtime` (§9.1); a push cannot set this, only the host environment |
 | `NODE_ENV` | runtime only — do **not** set it during `npm run build` |
 
 First boot seeds a fresh DB (staff, menu, tables, inventory). Seeded login PINs:
@@ -486,10 +487,15 @@ reset, and each new chunk should return `200` at
 with a timeout of at least 10 seconds. `POS_DATA_DIR` stays outside `hbuilds/current` so
 releases never touch live data.
 
-### 9.1 Production VPS checklist (self-hosted Nginx + Node)
+### 9.1 Production checklist — timezone and reverse proxy
 
 Every daily cutoff in SQL is `date(..., 'localtime')`, which follows the **process** timezone, so a
 UTC box rolls the ledger over at 06:30 Myanmar time and the day's reports split in two.
+
+`TZ` is not read from the repository — `.env` is gitignored and the server never sets it in code — so
+a `git push` redeploys the same build with the same environment and the UTC cutoff stays. On the
+Hostinger Web Application panel, add it once under **Application → Add a variable** (`TZ`,
+`Asia/Yangon`), then **Restart**; a deploy is not needed for env changes to land.
 
 ```bash
 # 1. run the Node process in Myanmar time (systemd unit shown; Docker: TZ in Environment/ENV)
