@@ -60,3 +60,48 @@ export async function compressImage(file, { maxEdge = 800, quality = 0.82 } = {}
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }
+
+/* Center-crop a square and rasterize it to exact-size PNG data URLs. Chrome/Android
+   and iOS need clean 192x192 / 512x512 PNGs for a reliable home-screen install icon.
+   Done in the browser with <canvas> so the server needs no image-processing deps. */
+export async function makePwaIcons(file, sizes = [192, 512]) {
+  let bmp = null;
+  let img = null;
+  let objectUrl = '';
+  try {
+    if (typeof createImageBitmap === 'function') {
+      bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } else {
+      objectUrl = URL.createObjectURL(file);
+      img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('decode'));
+        el.src = objectUrl;
+      });
+    }
+    const w = bmp ? bmp.width : img.naturalWidth;
+    const h = bmp ? bmp.height : img.naturalHeight;
+    if (!w || !h) throw new Error('decode');
+    const side = Math.min(w, h);
+    const sx = Math.floor((w - side) / 2);
+    const sy = Math.floor((h - side) / 2);
+    const out = {};
+    for (const size of sizes) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(bmp || img, sx, sy, side, side, 0, 0, size, size);
+      const dataUrl = canvas.toDataURL('image/png');
+      if (!dataUrl.startsWith('data:image/png;base64,')) throw new Error('encode');
+      out[`png${size}`] = dataUrl;
+    }
+    return { png192: out.png192, png512: out.png512 };
+  } finally {
+    bmp?.close?.();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}

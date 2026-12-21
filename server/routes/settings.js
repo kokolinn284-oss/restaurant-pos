@@ -88,6 +88,32 @@ settingsRouter.post('/api/upload', (req, res) => {
   res.json({ url: `/uploads/${safeName}` });
 });
 
+/* Square 192/512 PNG install icons, generated client-side (no native image deps).
+   Written under fixed names so the dynamic manifest can reference them with a
+   cache-busting version; the owner's logo upload carries the version into settings. */
+settingsRouter.post('/api/settings/pwa-icons', (req, res) => {
+  const decodePng = (du) => {
+    const m = String(du || '').match(/^data:image\/png;base64,([A-Za-z0-9+/=\r\n]+)$/);
+    if (!m) return null;
+    const buf = Buffer.from(m[1], 'base64');
+    const png = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    return buf.length && buf.length <= MAX_UPLOAD_BYTES && png ? buf : null;
+  };
+  const a = decodePng(req.body?.png192);
+  const b = decodePng(req.body?.png512);
+  if (!a || !b) return res.status(400).json({ error: 'PNG icon ဒေတာ မမှန်ပါ' });
+  try {
+    fs.writeFileSync(path.join(UPLOADS_DIR, 'pwa-icon-192.png'), a);
+    fs.writeFileSync(path.join(UPLOADS_DIR, 'pwa-icon-512.png'), b);
+  } catch {
+    return res.status(500).json({ error: 'Icon ဖိုင် မသိမ်းနိုင်ပါ' });
+  }
+  const version = String(Date.now());
+  setSettings({ pwa_icon_version: version });
+  broadcast('settings');
+  res.json({ ok: true, version });
+});
+
 settingsRouter.get('/api/health', (req, res) => {
   // a probe that only proves Express is listening reports "healthy" while the till cannot
   // save a single bill. BEGIN IMMEDIATE takes the write lock (rolled back at once, so it

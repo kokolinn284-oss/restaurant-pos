@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 
 import { api, money, setAuth, setUnauthorizedHandler } from './api.js';
 import { setServerOffsetMinutes, shopTime } from './time.js';
 import { useI18n } from './i18n.jsx';
+import { applyBranding, brandIconUrl } from './branding.js';
 // Hot path (login + selling) loads eagerly; management/book-keeping screens are
 // split into per-screen chunks through lazy() so the first paint stays small.
 import Login from './screens/Login.jsx';
@@ -349,7 +350,14 @@ export default function App() {
   useEffect(() => {
     if (!data) return;
     if (route === 'catalog' || view === 'catalog') return;
-    document.title = `${data.settings.shop_name} · POS`;
+    const s = data.settings || {};
+    applyBranding({
+      title: s.shop_name ? `${s.shop_name} · POS` : undefined,
+      iconUrl: brandIconUrl({ version: s.pwa_icon_version, logo: s.logo_url }),
+      appleIconUrl: brandIconUrl({ version: s.pwa_icon_version, logo: s.logo_url }),
+      webAppTitle: s.shop_name || undefined,
+      themeColor: s.theme_color || undefined,
+    });
   }, [data, route, view]);
 
   if (route === 'catalog') {

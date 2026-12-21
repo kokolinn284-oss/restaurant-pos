@@ -41,7 +41,7 @@ const FROZEN = [
   },
   {
     why: 'shop configuration: name, tax and service rates, footer, printer target',
-    writ: /^settings$/,
+    writ: /^settings(\/|$)/,
   },
   {
     why: 'staff accounts and PINs — a stranger could lock the demo owner out of their own screen',

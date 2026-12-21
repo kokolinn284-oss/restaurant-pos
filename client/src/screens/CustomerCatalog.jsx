@@ -3,6 +3,7 @@ import { getFoodImage } from '../foodPresets.js';
 import { Icon, ThemeToggle, LangToggle, ModalFrame, stationLabel, ConfirmDialog } from '../components/ui.jsx';
 import { AlinnThitCredit } from '../components/AlinnThitPromo.jsx';
 import { useI18n } from '../i18n.jsx';
+import { applyBranding, brandIconUrl } from '../branding.js';
 
 const QUICK_NOTES = [
   { my: 'အစပ်လျှော့ပါ', en: 'Less spicy' },
@@ -242,7 +243,14 @@ export default function CustomerCatalog({ onBackToPos = null }) {
   useEffect(() => {
     if (!shop.name) return;
     const title = isEn ? (shop.name_en || shop.name) : (shop.name || shop.name_en);
-    document.title = `${title} · ${isEn ? 'Menu' : 'မီနူး'}`;
+    const icon = brandIconUrl({ version: shop.icon_version, logo: shop.logo });
+    applyBranding({
+      title: `${title} · ${isEn ? 'Menu' : 'မီနူး'}`,
+      iconUrl: icon,
+      appleIconUrl: icon,
+      webAppTitle: title,
+      themeColor: shop.theme_color || undefined,
+    });
   }, [shop, isEn]);
 
   // Category map

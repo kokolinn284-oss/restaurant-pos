@@ -23,6 +23,7 @@ import { inventoryRouter } from './routes/inventory.js';
 import { productSettingsRouter } from './routes/productsettings.js';
 import { financeRouter } from './routes/finance.js';
 import { settingsRouter } from './routes/settings.js';
+import { manifestRouter } from './routes/manifest.js';
 import { purchasingRouter } from './routes/purchasing.js';
 import { analyticsRouter } from './routes/analytics.js';
 import { auditRouter } from './routes/audit.js';
@@ -102,6 +103,10 @@ app.use(auditRouter);
 
 /* Empty bills left behind (table tapped, nothing ordered) go back to the floor. */
 startHousekeeping();
+
+// Dynamic PWA manifests must be served before the static SPA so live shop branding
+// (name / theme colour / logo icons) wins over the copies baked into dist/.
+app.use(manifestRouter);
 
 // Static frontend SPA serving
 const dist = path.resolve(process.cwd(), 'dist');

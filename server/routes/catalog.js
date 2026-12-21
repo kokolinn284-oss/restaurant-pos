@@ -37,6 +37,8 @@ catalogRouter.get('/api/catalog/menu', (req, res) => {
       phone: settings.phone || '',
       address: settings.address || '',
       logo: settings.logo_url || '',
+      icon_version: String(settings.pwa_icon_version || ''),
+      theme_color: String(settings.theme_color || '#0e9f6e'),
       tax_rate: Number(settings.tax_rate || 0),
       service_rate: Number(settings.service_rate || 0)
     },

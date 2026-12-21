@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { api, getToken, today } from '../api.js';
+import { makePwaIcons } from '../imageCompress.js';
 import { useI18n } from '../i18n.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { Icon, Field } from '../components/ui.jsx';
@@ -60,7 +61,13 @@ export default function SettingsShop({ data, reload, showToast, onLogout }) {
         fr.readAsDataURL(file);
       });
       const { url } = await api('/upload', { method: 'POST', body: JSON.stringify({ data: dataUrl }) });
-      setForm(f => ({ ...f, logo_url: url }));
+      let version = '';
+      try {
+        const icons = await makePwaIcons(file);
+        const r = await api('/settings/pwa-icons', { method: 'POST', body: JSON.stringify(icons) });
+        version = r.version || '';
+      } catch { /* icon raster is best-effort — the logo itself still saves */ }
+      setForm(f => ({ ...f, logo_url: url, ...(version ? { pwa_icon_version: version } : {}) }));
       showToast(t('လိုဂို တင်ပြီး — သိမ်းမည် ကို နှိပ်ပါ'));
     } catch (err) { showToast(String(err?.message || err)); }
     setLogoBusy(false);
@@ -85,6 +92,7 @@ export default function SettingsShop({ data, reload, showToast, onLogout }) {
         <div className="logo-meta">
           <div className="logo-title"><Icon name="image" size={16} /> {t('ဆိုင် လိုဂို')}</div>
           <p className="hint">{t('PNG, JPG, WebP · အများဆုံး ၅ MB · စတုရန်းပုံ အကြံပြု')}</p>
+          <p className="hint">{t('App အဖြစ် တင်ထားပြီးသား ဖုန်းများတွင် ပုံအသစ် မြင်ရန် Home screen app ကို ဖျက်ပြန်တင်ရန် (သို့) ဘရောက်ဇာက icon ကို အလိုအလျောက် ပြောင်းလည်လာသည်အထိ စောင့်ရနိုင်ပါသည်')}</p>
           <div className="row gap">
             <button className="btn ghost" disabled={logoBusy} onClick={() => logoInput.current?.click()}>
               <Icon name="upload" size={16} /> {logoBusy ? '…' : t(form.logo_url ? 'လိုဂို ပြောင်းမည်' : 'လိုဂို တင်မည်')}

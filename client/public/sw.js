@@ -1,4 +1,4 @@
-const CACHE = 'pos-v4'; // bumped: app is now code-split, stale v3 chunk names would mix old screens
+const CACHE = 'pos-v5'; // bumped: shop branding is now dynamic — manifests/icons must not serve stale copies
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
@@ -18,6 +18,20 @@ self.addEventListener('fetch', (e) => {
         caches.open(CACHE).then(c => c.put('/index.html', copy));
         return resp;
       }).catch(() => caches.match('/index.html'))
+    );
+    return;
+  }
+  // Manifests and generated shop icons must always be fresh so branding edits land
+  // immediately — network-first (fall back to cache only when offline).
+  if (/\.webmanifest(\?|$)/i.test(req.url) || /\/uploads\/pwa-icon-\d+\.png/i.test(req.url)) {
+    e.respondWith(
+      fetch(req).then(resp => {
+        if (resp.ok) {
+          const copy = resp.clone();
+          caches.open(CACHE).then(c => c.put(req, copy));
+        }
+        return resp;
+      }).catch(() => caches.match(req))
     );
     return;
   }
