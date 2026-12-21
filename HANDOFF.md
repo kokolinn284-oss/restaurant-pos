@@ -3,7 +3,7 @@
 ဒီဖိုင်က project ကို လွှဲပြောင်းရရှိသူ developer / agent အတွက် quick start + verification guide ဖြစ်ပါတယ်။
 Handoff zip (`restaurant-pos-clean-*.zip`) တွင် **source only** ပါဝင်ပြီး `node_modules/`, `dist/`, `data/` (live DB + uploads), `backups/`, `.env`, `.git/` တို့ကို ထည့်လေ့မထားပါ။
 
-Snapshot: commit `2ae0ae3` — *feat: dynamic role permissions, full-width borderless ui-kit & 2px mobile bleed*
+Snapshot: commit `62cc204` — *feat(sidebar): flatten settings into nine single-click groups*
 
 ---
 
@@ -157,10 +157,14 @@ Playwright run instead of wedging the suite.
 The individual sections below stay useful when you only want one gate against servers you already have
 running.
 
-Measured on this machine: `≈12 min` total — build 1.4s, `smoke` 3.1s, `smoke-offline` 1.2s,
-`verify-tz` 6.9s, `verify-demo` 2.4s, `verify-pagination` 5.4s, `verify-nav` 258s,
-`verify-toolbars` 204s, `verify-overflow` 112s, `verify-image-upload` 36s, `verify-roles` (the run
-below aborted at 19.7s on the MySQL port collision described in §5.4; `0/96` on a standalone retry).
+Measured on this machine at `62cc204`: **≈18 min** total — build 1.4s, `smoke` 2.9s,
+`smoke-offline` 1.2s, `verify-tz` 6.5s (`0/22`), `verify-demo` 2.3s (`0/48`), `verify-nav` 341.3s
+(`0/428`), `verify-roles` 112.5s (`0/118`), `verify-toolbars` 273.8s (`0/274`),
+`verify-summary-density` 192.5s (`0 failing`), `verify-overflow` 113.0s (`0/76`),
+`verify-image-upload` 40.1s (`0/56`), `verify-pagination` 6.8s (`0/183`) — `=== GATE: 0/12 steps
+failing ===`. The nine-group sidebar is what pushed `verify-nav` and `verify-roles` up: the roles
+gate now also walks a `800×393` drawer and the five-row system group, and the nav gate sweeps nine
+group headers per language.
 
 ### 5.1 Build
 
@@ -206,12 +210,14 @@ exit $RC
 Expect the last line:
 
 ```
-=== NAV VERIFY: 0/419 failing ===
+=== NAV VERIFY: 0/428 failing ===
 ```
 
-What it asserts: sidebar group order, RBAC key lists per role (owner / cashier / waiter),
-mobile menu-sheet tiles, `h2 == sidebar label == topbar title` in MY/EN/ZH, no Burmese
-leak into EN/ZH chrome, Light + Dark, Desktop `1280×800` / Tablet `768×1024` / Phone
+What it asserts: sidebar group order (nine groups, three to five rows each, every key placed
+exactly once), RBAC key lists per role (owner / cashier / waiter), mobile menu-sheet tiles,
+`h2 == sidebar label == topbar title` in MY/EN/ZH, no Burmese leak into EN/ZH chrome — including
+the nine group headers, which are swept from `snapshot().caps` and were not covered before,
+Light + Dark, Desktop `1280×800` / Tablet `768×1024` / Phone
 `390×844`, zero horizontal overflow, zero console/page/network errors, plus content parity
 between each extracted page and its API (`/api/goods-receipts`,
 `/api/product-categories`, `/api/product-units`, `/api/stock-moves`, `/api/inventory/suggestions`,
@@ -220,11 +226,13 @@ and the removal checks proving old tabs/panels are gone from `Purchasing`, `Perf
 `Inventory`, `Members`, `MenuAdmin`, `Reports`, `Analytics`.
 
 If you add / move a page, update `scripts/verify-nav.mjs` lists in the same commit:
-`NEW_KEYS`, `OWNER_KEYS`, `OWNER_ONLY_KEYS` (modules hidden from Cashier until granted),
-`SETTINGS_EXTRA` (mobile-tile allow-list), and the parity/removal notes. The sidebar is an
-exclusive accordion now (the phone drawer is the one exception — every group renders open), so the
-gate expands the group header it needs through `revealCap()`
-instead of seeding every group open.
+`NEW_KEYS`, `OWNER_KEYS` (the whole rail in group order — the nine settings rows are part of it now),
+`OWNER_ONLY_KEYS` (modules hidden from Cashier until granted, which includes every
+`settings`-module key), `SETTINGS_EXTRA` (mobile-tile allow-list), and the parity/removal notes.
+The sidebar is an exclusive accordion now (the phone drawer is the one exception — every group renders
+open), so the gate expands the group header it needs through `revealCap()`
+instead of seeding every group open. `revealCap()` must never click a nav row to reveal one: the
+settings rows are leaves, so a stray click navigates and poisons the accordion assertions.
 
 ### 5.4 Dynamic role permissions + UI-kit Playwright gate
 
@@ -236,19 +244,24 @@ gate aborted with `ROLES VERIFY ABORT: server did not start` while the code was 
 
 ```bash
 node scripts/verify-roles.mjs
-# expect the last line: === ROLES VERIFY: 0/115 failing ===
+# expect the last line: === ROLES VERIFY: 0/118 failing ===
 ```
 
 What it asserts: desktop `.content` renders full width (`max-width: none`) and the phone shell is a
 2 px full-bleed (`padding-left/right: 2px`) with zero horizontal overflow; the sidebar renders one
-`.nav-cap-btn` per group as an exclusive accordion — open one header closes the previous one, the
+`.nav-cap-btn` per group (nine) as an exclusive accordion — open one header closes the previous one, the
 open group follows the route, `localStorage.pos_nav_group` holds that single key, the collapsed
 rail intentionally shows every icon (which is why `sideCollapsed ||` stays in the open predicate),
-and at ≤980 px the drawer renders all five groups open with only the route's group plated; `ဖောက်သည်များ / Customers / 客户管理` and
+one click on the shop-settings header mounts all five settings rows with **zero** `.nav-sub-btn`
+left in the DOM, the five-row group still fits `1280×800` without `#sidebar-nav` scrolling, and the
+group owning the route is the one that reopens when the rail is expanded again; at ≤980 px the drawer
+renders all nine groups open with only the route's group plated, and at `800×393` it keeps nine
+40 px-tall caps reachable with the list scrollable and no horizontal bleed;
+`ဖောက်သည်များ / Customers / 客户管理` and
 `လုပ်ဆောင်မှုမှတ်တမ်း / Audit Log / 操作日志` match across sidebar, `<h2>` and topbar in all three
 languages; the Role Permissions screen renders 60 toggles on desktop and 15 full-bleed cards on phone
 across `1280×800` / `768×1024` / `390×844` × Light + Dark × MY/EN/ZH; a grant survives reload, unlocks
-the API for that role and appears in that role's sidebar (and the Settings flyout keeps
+the API for that role and appears in that role's sidebar (and the flat `system_shop` group keeps
 `settings-roles` / `settings-staff` owner-only); Reset Defaults revokes it again; the Trusted Cashier
 preset grants Reports + Analytics but not Audit; AuditLog header/cell text is not clipped at 1280;
 the Order screen exposes the `အမျိုးအစားမသတ်မှတ်` (Uncategorized) chip in all three languages; the
@@ -508,7 +521,7 @@ still means what it says.
 
 | Task | Files |
 |---|---|
-| Add / rename a sidebar page | `client/src/nav.js` (`NAV`, `NAV_GROUPS`, `SETTINGS_LINKS`, `NAV_TO_MODULE`, `OWNER_DEFAULT_ONLY`) + lazy import & `switch` case in `client/src/App.jsx` |
+| Add / rename a sidebar page | `client/src/nav.js` (`NAV`, `NAV_GROUPS`, `SETTINGS_LINKS`, `NAV_TO_MODULE`, `OWNER_DEFAULT_ONLY`) + lazy import & `switch` case in `client/src/App.jsx`. A new key must be placed in **exactly one** `NAV_GROUPS` entry — the dev-only guard in `nav.js` throws on an unknown key, a key in two groups, a key in none, or a group with fewer than three / more than five rows |
 | Page implementation | `client/src/screens/<Page>.jsx` (one job per screen — keep it lazily loaded so it becomes its own chunk) |
 | Grant / change what a role may open | `server/services/permissions.js` (`PERMISSION_MODULES`, `DEFAULT_ROLE_PERMISSIONS`, `pathToModule`, `STRICT_OWNER_ONLY`) + the screen `client/src/screens/SettingsRoles.jsx` |
 | Translation | `client/src/i18n.jsx` — every new Burmese source string needs an `EN` and `ZH` entry; `MY` maps to natural Burmese or falls back to the key. Pick a **unique** source string: these are object literals, so a repeated key silently overrides every screen that uses it |
@@ -525,7 +538,10 @@ Rules that the verification gate enforces:
 - `<h2>` equals the sidebar label in all three languages;
 - RBAC stays owner ⊃ cashier ⊃ waiter, and every screen belongs to exactly one permission module
   (`NAV_TO_MODULE` on the client, `pathToModule` on the server) — the two must agree;
-- never reorder `NAV_GROUPS` so that the `system` group is not last (CSS depends on `.nav-group-last`).
+- keep a settings group last in `NAV_GROUPS`: `App.jsx` tags the final rendered group with
+  `.nav-group-last`, and `margin-top: auto` on it is what pins the settings block to the rail bottom.
+  The `system` class is an **alias** both settings groups carry (`.nav-group.system` soft panel), not
+  a group key — `GROUP_KEYS` holds `system_shop` and `system_master`.
 - one screen renders exactly one `.data-toolbar.qbar` row (§5.6): nothing in `.page-head`, no stacked
   toolbar rows, no `.toolbar-row.page-toolbar` / `.cmp-presets` leftovers — and the screen is listed
   in `scripts/verify-toolbars.mjs` with the right `bar` kind;
@@ -562,9 +578,19 @@ Behaviour worth knowing before you touch it:
   `PATCH /api/settings` strips `role_permissions`, so the generic settings screen can never
   rewrite it by accident. Every write is audited as `settings_edit`.
 - **The client mirrors the server.** `/api/bootstrap` returns the matrix as `role_permissions`;
-  `keyAllowed()` / `navFor()` in `client/src/nav.js` filter the sidebar, bottom bar, Settings flyout
-  and menu sheet, and the guard in `App.jsx` bounces a revoked screen back to `tables`. Screens whose
+  `keyAllowed()` / `navFor()` in `client/src/nav.js` filter the sidebar and the menu sheet, and the
+  guard in `App.jsx` bounces a revoked screen back to `tables`. Screens whose
   endpoint is in `STRICT_OWNER_ONLY` are pinned in `OWNER_ONLY_KEYS` and never appear for other roles.
+- **Sidebar grouping is a separate taxonomy from the server's.** `NAV_GROUPS` (nine groups, 35 keys,
+  three to five rows each) only decides rail order and headers; `PERMISSION_MODULES[].group` in
+  `server/services/permissions.js` is the permissions-screen grouping and must not be coupled to it.
+  `groupItems()` is the single builder behind the rail, the drawer and `MenuSheet`, and it filters
+  empty groups out — so a Cashier with nothing granted in `ဘဏ္ဍာရေး အစီရင်ခံစာ` never sees that header.
+  The nine settings links are **flat rows** inside `system_shop` / `system_master`: the old
+  `settings` parent entry was removed from `NAV`, so `findNav('settings')` resolves
+  `SETTINGS_LINKS[0]` and the sidebar label, `<h2>` and `.pt-full` all read `ဆိုင် အချက်အလက်`
+  from one source string. `isActive(view, key)` is a plain equality (plus `order` → `tables`),
+  which is what keeps exactly one row plated.
 - **Fail-open families** are `/api/order-items/*`, `/api/print/*`, `/api/sync/order` (plus any route
   nobody mapped). They were equally open under the previous model; if you need to gate one, add the
   rule to `pathToModule` *and* a case to `scripts/verify-roles.mjs`.
@@ -578,13 +604,19 @@ Behaviour worth knowing before you touch it:
   open predicate is deliberate — the 76 px rail must still expose every page as an icon, so never
   turn it into "only one group mounted".
 - The **phone drawer is deliberately not exclusive**: `narrow` (`matchMedia('(max-width: 980px)')`)
-  switches `isGroupOpen` to `!navFolded.has(g.key)`, so all five groups render their rows at once and
+  switches `isGroupOpen` to `!navFolded.has(g.key)`, so all nine groups render their rows at once and
   a header tap only folds that one group in memory (`navFolded` is a `Set`, never persisted, and is
   cleared when the drawer opens and on navigation). `openGroup` keeps following the route anyway so
   rotating back to desktop restores the right plate. Each group also carries `is-current` (it owns the
   active route) and the last `@media (max-width: 980px)` block in `styles.css` uses it to keep exactly
-  one accent plate — five accented cards read as noise. Keep that block **after** the desktop rules:
+  one accent plate — nine accented cards read as noise. Keep that block **after** the desktop rules:
   it wins ties by order, and moving it above them silently re-tints every header.
+- **Row height lives in a cascade, not one rule.** `styles.css` carries ~40 `.nav-btn` `min-height`
+  declarations from the stacked SIDEBAR v2–v5 passes, so the *last* matching one wins and a
+  breakpoint-sized tweak elsewhere does nothing. The eleven `.nav-group.system .nav-btn` overrides
+  (23–38 px) were deleted rather than retuned — they existed to squeeze the old nested flyout and only
+  fought the base row height once the settings rows became top-level. Effective desktop rows are
+  40 px, 37 px at `max-height: 880px`, 30 px at `max-height: 780px`, 40 px in the phone drawer.
 
 ---
 
@@ -745,3 +777,11 @@ and would leave it `false` while you believe the demo is locked down.
 - Product categories/units master data is intentionally split from `Inventory`; both pages read
   `/api/product-categories` and `/api/product-units` (rename cascades to products automatically,
   deletion is blocked while a name is still in use).
+- **Dead sidebar CSS is still in `styles.css`.** The flat settings rewrite removed the `.nav-sub*`
+  markup from the client, but 34 `.nav-sub*` rules remain in `styles.css` (plus older `.nav-cap`
+  rules that no element matches). They are inert, not load-bearing — delete them in a dedicated
+  CSS pass and re-run `npm run gate`, never mixed into a feature commit.
+- **The showcase box reports `demo:false`.** `restaurant.dataitm.com` should answer
+  `{"demo":true}` per §9.2; both live instances currently answer `false`, so `POS_DEMO` is missing or
+  was added without a **Redeploy** (a Restart reuses the old environment). This is a panel setting,
+  not code — check hPanel → Environment Variables, then Redeploy and re-read `/api/health`.
