@@ -136,22 +136,30 @@ try {
   });
   assert(added.status === 200, 'add item failed');
 
-  // ---- a caller-supplied price must never beat the menu price ----
+  // ---- a till tap is a quantity, not a line: same dish + same note folds into one row ----
+  // ---- a caller-supplied price must never beat the menu price (and still merges) ----
   const tampered = await req(`/api/orders/${orderId}/items`, {
     method: 'POST', token: owner, body: { itemId: item.id, qty: 1, price: 1 }
   });
-  assert(tampered.status === 200 && tampered.data.price === item.price && tampered.data.adjusted === true,
-    'client price must be replaced by the menu price');
+  assert(tampered.status === 200 && tampered.data.price === item.price && tampered.data.adjusted === true
+      && tampered.data.merged === true && tampered.data.qty === 3,
+    `same dish + same note must merge into the qty-2 row: ${JSON.stringify(tampered.data)}`);
   const tamperDetail = await req(`/api/orders/${orderId}`, { token: owner });
-  const tamperLine = tamperDetail.data.items.find(i => i.qty === 1 && i.price === item.price);
-  assert(tamperLine, 'stored line must carry the menu price');
+  const tamperLine = tamperDetail.data.items.find(i => i.id === tampered.data.id);
+  assert(tamperLine && tamperLine.qty === 3 && tamperLine.price === item.price, 'stored line must carry the menu price');
+  const noted = await req(`/api/orders/${orderId}/items`, {
+    method: 'POST', token: owner, body: { itemId: item.id, qty: 1, note: 'အစပ်နည်း' }
+  });
+  assert(noted.status === 200 && noted.data.merged === false, 'a different note must stay its own row');
+  const afterNote = await req(`/api/orders/${orderId}`, { token: owner });
+  assert(afterNote.data.items.filter(i => i.status !== 'cancelled').length === 2, 'merge must keep differing lines apart');
   const auditDb = new DatabaseSync(dbPath, { readOnly: true });
   const audited = auditDb.prepare("SELECT * FROM audit_logs WHERE action = 'price_override' ORDER BY id DESC LIMIT 1").get();
   auditDb.close();
   assert(audited && audited.amount === 1, 'an ignored client price must be written to the audit log');
   assert((await req(`/api/order-items/${tamperLine.id}`, { method: 'PATCH', token: owner, body: { qty: 5000 } })).status === 400,
     'line qty must be bounded on patch');
-  assert((await req(`/api/order-items/${tamperLine.id}`, { method: 'DELETE', token: owner })).status === 200, 'cleanup tampered line');
+  assert((await req(`/api/order-items/${noted.data.id}`, { method: 'DELETE', token: owner })).status === 200, 'cleanup noted line');
   assert((await req(`/api/orders/${orderId}/items`, { method: 'POST', token: owner, body: { itemId: item.id, qty: 5000 } })).status === 400,
     'absurd qty must be rejected');
   // ---- audit log screen API ----
@@ -479,6 +487,118 @@ try {
     body: { discount: small, payments: [{ method: 'cash', amount: payable(sub3, small) }] }
   });
   assert(smallPay.status === 200, 'a discount inside the ceiling must pass without a PIN');
+
+  // ---- paid bills: amend/void need owner, a grant, or an owner PIN; the ceiling still applies ----
+  const d1Before = await req(`/api/orders/${d1}`, { token: owner });
+  const d1Line = d1Before.data.items.find(i => i.status !== 'cancelled');
+  const d1ClosedAt = d1Before.data.closed_at;
+  assert((await req(`/api/orders/${d1}/amend`, { method: 'POST', token: cashier, body: { reason: 'x' } })).status === 403,
+    'a cashier without sales.edit must not amend a paid bill');
+  assert((await req(`/api/orders/${d1}/amend`, { method: 'POST', token: cashier, body: { reason: 'x', ownerPin: '9999' } })).status === 403,
+    'a wrong owner PIN must not amend a paid bill');
+  assert((await req(`/api/orders/${d1}/amend`, { method: 'POST', token: owner, body: {} })).status === 400,
+    'an amend needs a reason');
+  assert((await req(`/api/orders/${d1}/amend`, { method: 'POST', token: owner, body: { reason: 'x', items: [{ id: d1Line.id + 99999, qty: 1 }] } })).status === 400,
+    'an amend must refuse lines outside the bill');
+  assert((await req(`/api/orders/${d1}/amend`, { method: 'POST', token: owner, body: { reason: 'x', items: [{ id: d1Line.id, qty: 0 }] } })).status === 400,
+    'an amend must not empty a line');
+  assert((await req(`/api/orders/${d1}/amend`, { method: 'POST', token: waiter, body: { reason: 'x' } })).status === 403,
+    'a waiter must not amend a paid bill');
+
+  // happy path: the owner trims a kitchen-sent qty-3 line — stock follows the delta, not a restore/re-deduct pair
+  const mainBefore = await req(`/api/orders/${orderId}`, { token: owner });
+  const mainLine = mainBefore.data.items.find(i => i.status !== 'cancelled');
+  const mainClosedAt = mainBefore.data.closed_at;
+  const mainNo = mainBefore.data.order_no;
+  const mainNewSub = beforePay.data.total - item.price;
+  const mainNewTotal = payable(mainNewSub, 0);
+  const roLedger1 = new DatabaseSync(dbPath, { readOnly: true });
+  const ingCount = roLedger1.prepare('SELECT COUNT(*) AS n FROM recipe_items WHERE menu_item_id = ?').get(item.id).n;
+  const cancelMovesBefore = roLedger1.prepare("SELECT COUNT(*) AS n FROM stock_moves WHERE ref_type = 'order' AND ref_id = ? AND type = 'sale_cancel'").get(orderId).n;
+  roLedger1.close();
+  const amendOwner = await req(`/api/orders/${orderId}/amend`, {
+    method: 'POST', token: owner,
+    body: { reason: 'one dish was never served', items: [{ id: mainLine.id, qty: 2 }],
+            payments: [{ method: 'cash', amount: mainNewTotal }] }
+  });
+  assert(amendOwner.status === 200 && amendOwner.data.total === mainNewTotal, `owner amend failed: ${JSON.stringify(amendOwner.data)}`);
+  assert(amendOwner.data.change_amount === 0 && amendOwner.data.closed_at === mainClosedAt,
+    'an amend must settle exactly and keep the day bucket');
+  const mainAfter = await req(`/api/orders/${orderId}`, { token: owner });
+  assert(mainAfter.data.payments.length === 1 && mainAfter.data.payments[0].method === 'cash', 'an amend must rewrite payments');
+  const roLedger2 = new DatabaseSync(dbPath, { readOnly: true });
+  const cancelMovesAfter = roLedger2.prepare("SELECT COUNT(*) AS n FROM stock_moves WHERE ref_type = 'order' AND ref_id = ? AND type = 'sale_cancel'").get(orderId).n;
+  roLedger2.close();
+  assert(cancelMovesAfter - cancelMovesBefore === ingCount,
+    `a qty amend must post exactly the recipe's counter moves (${cancelMovesBefore} -> ${cancelMovesAfter}, recipe ${ingCount})`);
+  const billAmendAudit = (await req('/api/audit-logs?from=2000-01-01&to=2100-01-01&action=bill_amend', { token: owner })).data;
+  assert(billAmendAudit.rows.some(r => r.order_no === mainNo), 'a bill amend must be audited');
+
+  const d1NewDisc = Math.round(sub1 * 0.05);
+  const d1NewTotal = payable(sub1, d1NewDisc);
+  assert((await req(`/api/orders/${d1}/amend`, { method: 'POST', token: cashier, body: { reason: 'no pin', discount: d1NewDisc } })).status === 403,
+    'without the grant a cashier amends only with an owner PIN');
+  const amendPin = await req(`/api/orders/${d1}/amend`, {
+    method: 'POST', token: cashier,
+    body: { reason: 'PIN-confirmed correction', discount: d1NewDisc, payments: [{ method: 'cash', amount: d1NewTotal }], ownerPin: '1234' }
+  });
+  assert(amendPin.status === 200 && amendPin.data.total === d1NewTotal, `an owner PIN must unlock an amend: ${JSON.stringify(amendPin.data)}`);
+
+  const d2No = (await req(`/api/orders/${d2}`, { token: owner })).data.order_no;
+  assert((await req(`/api/orders/${d2}/void`, { method: 'POST', token: cashier, body: { reason: 'x' } })).status === 403,
+    'a cashier without sales.delete must not void a paid bill');
+  const d2VoidPin = await req(`/api/orders/${d2}/void`, { method: 'POST', token: cashier, body: { reason: 'guest left', ownerPin: '1234' } });
+  assert(d2VoidPin.status === 200, 'an owner PIN must let a cashier void a paid bill');
+  const paidVoidAudit = (await req('/api/audit-logs?from=2000-01-01&to=2100-01-01&action=paid_void', { token: owner })).data;
+  assert(paidVoidAudit.rows.some(r => r.order_no === d2No && r.reason.includes('အတည်ပြု')),
+    'the paid-void audit must name the approving owner');
+  const openVoid = await mkDiscOrder(1);
+  assert((await req(`/api/orders/${openVoid}/void`, { method: 'POST', token: cashier, body: { reason: 'open bill void still works' } })).status === 200,
+    'a cashier voiding an open bill must keep working');
+
+  const permsBefore = (await req('/api/role-permissions', { token: owner })).data.permissions;
+  const grantedPerms = JSON.parse(JSON.stringify(permsBefore));
+  grantedPerms.cashier.sales = { view: true, add: false, edit: true, delete: true };
+  assert((await req('/api/role-permissions', { method: 'PUT', token: owner, body: { permissions: grantedPerms } })).status === 200,
+    'granting sales.edit/delete failed');
+  const amendGrant = await req(`/api/orders/${d1}/amend`, {
+    method: 'POST', token: cashier, body: { reason: 'granted fix', payments: [{ method: 'kbzpay', amount: d1NewTotal }] }
+  });
+  assert(amendGrant.status === 200 && amendGrant.data.total === d1NewTotal, `a granted cashier must amend without a PIN: ${JSON.stringify(amendGrant.data)}`);
+  assert((await req(`/api/orders/${d1}/amend`, { method: 'POST', token: cashier, body: { reason: 'over ceiling', discount: Math.round(sub1 / 2) } })).status === 403,
+    'the discount ceiling must still demand an owner PIN on amend');
+  const d3 = await mkDiscOrder(1);
+  const subD3 = (await req(`/api/orders/${d3}`, { token: owner })).data.total;
+  await req(`/api/orders/${d3}/pay`, { method: 'POST', token: cashier, body: { payments: [{ method: 'cash', amount: payable(subD3, 0) }] } });
+  assert((await req(`/api/orders/${d3}/void`, { method: 'POST', token: cashier, body: { reason: 'granted void' } })).status === 200,
+    'a granted cashier must void a paid bill without a PIN');
+  assert((await req('/api/role-permissions/reset', { method: 'POST', token: owner })).status === 200, 'role permission reset failed');
+  assert(((await req('/api/role-permissions', { token: owner })).data.permissions).cashier.sales.edit === false,
+    'a reset must restore the default sales matrix');
+
+  // ---- partial-quantity split: a merged qty-3 row can still go 1+2 ----
+  const splitOrder = await req('/api/orders', { method: 'POST', token: owner, body: { type: 'dine_in', tableId: freeA.id, guests: 2 } });
+  const splitAdd = await req(`/api/orders/${splitOrder.data.id}/items`, { method: 'POST', token: owner, body: { itemId: item.id, qty: 3 } });
+  assert(splitAdd.status === 200 && splitAdd.data.qty === 3, 'qty-3 add must be one merged row');
+  const splitBad = await req(`/api/orders/${splitOrder.data.id}/split`, {
+    method: 'POST', token: owner, body: { items: [{ id: splitAdd.data.id, qty: 0 }] }
+  });
+  assert(splitBad.status === 400, 'a split qty below 1 must be rejected');
+  const splitAll = await req(`/api/orders/${splitOrder.data.id}/split`, {
+    method: 'POST', token: owner, body: { items: [{ id: splitAdd.data.id, qty: 3 }] }
+  });
+  assert(splitAll.status === 400, 'splitting the whole quantity must be refused like moving every row');
+  const splitPartial = await req(`/api/orders/${splitOrder.data.id}/split`, {
+    method: 'POST', token: owner, body: { items: [{ id: splitAdd.data.id, qty: 2 }] }
+  });
+  assert(splitPartial.status === 200, `partial split failed: ${JSON.stringify(splitPartial.data)}`);
+  const splitDetail = await req(`/api/orders/${splitOrder.data.id}`, { token: owner });
+  const splitKept = splitDetail.data.items.find(i => i.status !== 'cancelled');
+  const splitNew = (await req(`/api/orders/${splitPartial.data.id}`, { token: owner })).data.items.find(i => i.status !== 'cancelled');
+  assert(splitKept && splitKept.qty === 1 && splitNew && splitNew.qty === 2, 'a partial split must carve the quantity, not clone the row');
+  assert((await req(`/api/orders/${splitPartial.data.id}/void`, { method: 'POST', token: owner, body: { reason: 'cleanup' } })).status === 200
+      && (await req(`/api/orders/${splitOrder.data.id}/void`, { method: 'POST', token: owner, body: { reason: 'cleanup' } })).status === 200,
+    'cleanup split bills');
 
   const shiftBefore = await req('/api/shifts/current', { token: cashier });
   const exp = await req('/api/expenses', {

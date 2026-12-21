@@ -16,6 +16,7 @@ export const RQ = {
   QTY_REDUCED: 'audit.qty_reduced',
   DISCOUNT_APPLIED: 'audit.discount_applied',
   BILL_VOIDED: 'audit.bill_voided',
+  BILL_AMENDED: 'audit.bill_amended',
   CREDIT_REPAID: 'audit.credit_repaid',
   STOCK_MOVE: 'audit.stock_move',
   STOCK_COUNT_SAVED: 'audit.stock_count_saved',

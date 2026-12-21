@@ -5,6 +5,7 @@ import { broadcast } from '../services/sse.js';
 import { applyRecipe } from '../services/stock.js';
 import { logAudit } from '../services/audit-trail.js';
 import { RQ } from '../services/audit-reasons.js';
+import { getRolePermissions } from '../services/permissions.js';
 
 export const ordersRouter = Router();
 
@@ -132,6 +133,38 @@ function orderLine(body) {
   return { item: null, name, price, qty, note, modifiers, sentPrice: price };
 }
 
+/* A till tap is a quantity, not a new line: the same dish tapped twice folds into one
+   row with qty 2 (တူတာပေါင်း၊ ကွာတာခွဲ). The key mirrors the offline draft merge in
+   client/src/offline.js so an online bill and a synced offline bill look identical.
+   Only untouched lines merge — never a line the kitchen has taken, or one whose stock
+   already moved, and a different note/price/add-on set stays its own row. */
+function addOrderItemTx(orderId, line) {
+  const incomingMods = line.modifiers.map(m => `${m.name}#${m.price}`).sort().join('|');
+  const candidates = db.prepare(`
+    SELECT oi.*, IFNULL((SELECT group_concat(m.name || '#' || m.price, '|')
+      FROM order_item_modifiers m WHERE m.order_item_id = oi.id), '') AS mods_key
+    FROM order_items oi
+    WHERE oi.order_id = ? AND oi.item_id IS ?
+      AND oi.name = ? AND oi.price = ? AND IFNULL(oi.note, '') = ?
+      AND oi.status = 'new' AND oi.stock_deducted = 0
+    ORDER BY oi.id DESC
+  `).all(orderId, line.item?.id ?? null, line.name, line.price, line.note);
+  const norm = s => (s ? s.split('|').sort().join('|') : '');
+  const existing = candidates.find(r => norm(r.mods_key) === incomingMods);
+  if (existing) {
+    const qty = existing.qty + line.qty;
+    if (qty > MAX_LINE_QTY) throw new HttpError(400, `အရေအတွက် ၁ မှ ${MAX_LINE_QTY} အတွင်း ဖြစ်ရမည်`);
+    db.prepare('UPDATE order_items SET qty = ? WHERE id = ?').run(qty, existing.id);
+    return { id: existing.id, qty, merged: true };
+  }
+  const r = db.prepare('INSERT INTO order_items (order_id, item_id, name, price, qty, note) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(orderId, line.item?.id ?? null, line.name, line.price, line.qty, line.note);
+  const oiId = r.lastInsertRowid;
+  const insMod = db.prepare('INSERT INTO order_item_modifiers (order_item_id, name, price) VALUES (?, ?, ?)');
+  for (const m of line.modifiers) insMod.run(oiId, m.name, m.price);
+  return { id: oiId, qty: line.qty, merged: false };
+}
+
 ordersRouter.post('/api/orders/:id/items', (req, res) => {
   const orderId = Number(req.params.id);
   const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
@@ -142,29 +175,32 @@ ordersRouter.post('/api/orders/:id/items', (req, res) => {
   } catch (e) {
     return res.status(e.status || 400).json({ error: e.message });
   }
-  const r = db.prepare('INSERT INTO order_items (order_id, item_id, name, price, qty, note) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(orderId, line.item?.id ?? null, line.name, line.price, line.qty, line.note);
-  const oiId = r.lastInsertRowid;
-  const insMod = db.prepare('INSERT INTO order_item_modifiers (order_item_id, name, price) VALUES (?, ?, ?)');
-  for (const m of line.modifiers) insMod.run(oiId, m.name, m.price);
   const adjusted = line.item != null && line.sentPrice != null && line.sentPrice !== line.price;
-  if (adjusted) {
-    logAudit({
-      action: 'price_override',
-      orderId,
-      orderNo: order.order_no,
-      itemName: line.name,
-      qty: line.qty,
-      amount: line.sentPrice,
-      reason: `ပို့လာသည့် ဈေး ${line.sentPrice} → သိမ်းသည့် ဈေး ${line.price}`,
-      reasonKey: RQ.PRICE_OVERRIDDEN, reasonArgs: { from: line.sentPrice, to: line.price },
-      staff: req.staff
-    });
+  db.exec('BEGIN');
+  try {
+    const added = addOrderItemTx(orderId, line);
+    if (adjusted) {
+      logAudit({
+        action: 'price_override',
+        orderId,
+        orderNo: order.order_no,
+        itemName: line.name,
+        qty: added.qty,
+        amount: line.sentPrice,
+        reason: `ပို့လာသည့် ဈေး ${line.sentPrice} → သိမ်းသည့် ဈေး ${line.price}`,
+        reasonKey: RQ.PRICE_OVERRIDDEN, reasonArgs: { from: line.sentPrice, to: line.price },
+        staff: req.staff
+      });
+    }
+    const { subtotal } = orderTotals(orderId);
+    db.prepare('UPDATE orders SET subtotal = ?, total = ? WHERE id = ?').run(subtotal, subtotal, orderId);
+    db.exec('COMMIT');
+    broadcast('orders', { id: orderId });
+    res.json({ id: added.id, price: line.price, qty: added.qty, adjusted, merged: added.merged });
+  } catch (e) {
+    db.exec('ROLLBACK');
+    res.status(e.status || 500).json({ error: e.status ? e.message : 'ဟင်း ထည့်သွင်းမှု မအောင်မြင်ပါ: ' + e.message });
   }
-  const { subtotal } = orderTotals(orderId);
-  db.prepare('UPDATE orders SET subtotal = ?, total = ? WHERE id = ?').run(subtotal, subtotal, orderId);
-  broadcast('orders', { id: orderId });
-  res.json({ id: oiId, price: line.price, qty: line.qty, adjusted });
 });
 
 ordersRouter.patch('/api/order-items/:id', (req, res) => {
@@ -277,11 +313,26 @@ ordersRouter.post('/api/orders/:id/split', (req, res) => {
   const id = Number(req.params.id);
   const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
   if (!order || order.status !== 'open') return res.status(400).json({ error: 'Order မဖွင့်ထားပါ' });
-  const ids = (req.body.itemIds || []).map(Number);
+  /* itemIds moves whole rows (older clients, probes); items [{id, qty}] may carve a
+     quantity out of an untouched new line so a merged "3×" row can still be split 1+2. */
+  const parts = (Array.isArray(req.body.items) && req.body.items.length
+    ? req.body.items.map(x => ({ id: Number(x?.id), qty: x?.qty == null ? null : Math.round(Number(x.qty)) }))
+    : (req.body.itemIds || []).map(Number).map(itemId => ({ id: itemId, qty: null })));
   const all = db.prepare("SELECT * FROM order_items WHERE order_id = ? AND status != 'cancelled'").all(id);
-  const move = all.filter(it => ids.includes(it.id));
-  if (!move.length) return res.status(400).json({ error: 'ခွဲမည့် ဟင်း ရွေးပါ' });
-  if (move.length === all.length) return res.status(400).json({ error: 'အနည်းဆုံး တစ်ခု မူလဘီလ်တွင် ချန်ထားပါ' });
+  const fullMove = [];
+  const partial = [];
+  for (const p of parts) {
+    const row = all.find(it => it.id === p.id);
+    if (!row) return res.status(400).json({ error: 'ခွဲမည့် ဟင်း ရွေးပါ' });
+    if (p.qty == null || p.qty >= row.qty) { fullMove.push(row); continue; }
+    if (p.qty < 1) return res.status(400).json({ error: 'ခွဲမည့် အရေအတွက် မမှန်ပါ' });
+    if (row.status !== 'new' || row.stock_deducted) return res.status(400).json({ error: 'မီးဖိုပို့ပြီး ဟင်းကို တစ်ဝက်စီ ခွဲလို့ မရပါ' });
+    const modCount = db.prepare('SELECT COUNT(*) AS c FROM order_item_modifiers WHERE order_item_id = ?').get(row.id).c;
+    if (modCount > 0) return res.status(400).json({ error: 'အပို ရွေးချယ်မှုပါသော ဟင်းကို တစ်ဝက်စီ ခွဲလို့ မရပါ' });
+    partial.push({ row, qty: p.qty });
+  }
+  if (!fullMove.length && !partial.length) return res.status(400).json({ error: 'ခွဲမည့် ဟင်း ရွေးပါ' });
+  if (fullMove.length === all.length && !partial.length) return res.status(400).json({ error: 'အနည်းဆုံး တစ်ခု မူလဘီလ်တွင် ချန်ထားပါ' });
   db.exec('BEGIN');
   try {
     const { result: r } = insertOrderWithNo(no => db.prepare(`INSERT INTO orders (order_no, table_id, type, guests, staff_id, customer_id, note)
@@ -289,7 +340,13 @@ ordersRouter.post('/api/orders/:id/split', (req, res) => {
       .run(no, order.table_id, order.type, 1, req.staff.id, order.customer_id, order.note ? `${order.note} (split)` : ''));
     const newId = r.lastInsertRowid;
     const upd = db.prepare('UPDATE order_items SET order_id = ? WHERE id = ?');
-    for (const it of move) upd.run(newId, it.id);
+    for (const it of fullMove) upd.run(newId, it.id);
+    for (const { row, qty } of partial) {
+      db.prepare(`INSERT INTO order_items (order_id, item_id, name, price, qty, note, status, sent_at, stock_deducted, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(newId, row.item_id, row.name, row.price, qty, row.note, row.status, row.sent_at, row.stock_deducted, row.created_at);
+      db.prepare('UPDATE order_items SET qty = qty - ? WHERE id = ?').run(qty, row.id);
+    }
     for (const oid of [id, newId]) {
       const { subtotal } = orderTotals(oid);
       db.prepare('UPDATE orders SET subtotal = ?, total = ? WHERE id = ?').run(subtotal, subtotal, oid);
@@ -467,6 +524,23 @@ function logDiscount({ order, result, approval, staff }) {
     reasonArgs: { pct, approver: approval?.approvedBy || '' },
     staff
   });
+}
+
+/* Changing a bill that already holds money is owner business (နေ့စဉ် အရောင်းစာရင်း module):
+   the owner always may, a role granted sales.edit/sales.delete may, and anyone else
+   only with an owner PIN keyed at confirm time — which is then named in the audit row.
+   The PIN is never stored. */
+function billAuthority({ staff, ownerPin, action }) {
+  if (staff?.role === 'owner') return { approvedBy: null };
+  const perms = getRolePermissions();
+  if (perms[staff?.role]?.sales?.[action]) return { approvedBy: null };
+  const pin = String(ownerPin || '').trim();
+  const owners = db.prepare("SELECT * FROM staff WHERE role = 'owner' AND active = 1").all();
+  const owner = pin ? owners.find(o => verifyPin(pin, o.pin)) : null;
+  if (!owner) {
+    throw new HttpError(403, `ငွေရှင်းပြီး ဘီလ်ကို ${action === 'delete' ? 'ပယ်ဖျက်' : 'ပြင်'}ရန် ဆိုင်ရှင် ခွင့်ပြုချက် (သို့) ဆိုင်ရှင် PIN လိုပါသည်`);
+  }
+  return { approvedBy: owner.name };
 }
 
 /* Caller must wrap this in a transaction. */
@@ -733,8 +807,13 @@ ordersRouter.post('/api/orders/:id/void', (req, res) => {
     FROM orders o LEFT JOIN tables t ON t.id = o.table_id WHERE o.id = ?`).get(id);
   if (!order) return res.status(404).json({ error: 'မတွေ့ပါ' });
   if (order.status === 'void') return res.json({ ok: true });
-  if (order.status === 'paid' && req.staff?.role !== 'owner') {
-    return res.status(403).json({ error: 'ငွေရှင်းပြီးသား ဘီလ်ကို ဆိုင်ရှင်သာ ပယ်ဖျက်နိုင်ပါသည်' });
+  let voidApproval = null;
+  if (order.status === 'paid') {
+    try {
+      voidApproval = billAuthority({ staff: req.staff, ownerPin: req.body?.ownerPin, action: 'delete' });
+    } catch (e) {
+      return res.status(e.status || 403).json({ error: e.message });
+    }
   }
   const activeItems = db.prepare("SELECT * FROM order_items WHERE order_id = ? AND status != 'cancelled'").all(id);
   const reason = String(req.body?.reason || '').trim();
@@ -781,9 +860,15 @@ ordersRouter.post('/api/orders/:id/void', (req, res) => {
         itemName: `${activeItems.length} မျိုး`,
         qty: activeItems.reduce((s, it) => s + (Number(it.qty) || 0), 0),
         amount: order.total || activeTotal,
-        reason: (reason || 'ဘီလ်ပယ်ဖျက်ခြင်း') + (refundText ? ` [ငွေပြန်အမ်း: ${refundText}]` : ''),
+        reason: (reason || 'ဘီလ်ပယ်ဖျက်ခြင်း')
+          + (voidApproval?.approvedBy ? ` · ${voidApproval.approvedBy} (ဆိုင်ရှင်) အတည်ပြု` : '')
+          + (refundText ? ` [ငွေပြန်အမ်း: ${refundText}]` : ''),
         reasonKey: RQ.BILL_VOIDED,
-        reasonArgs: { user: String(reason || '').trim(), refunds: refunded.map(r => ({ method: r.method, name: r.name, amount: Number(r.amount) })) },
+        reasonArgs: {
+          user: String(reason || '').trim(),
+          approver: voidApproval?.approvedBy || '',
+          refunds: refunded.map(r => ({ method: r.method, name: r.name, amount: Number(r.amount) }))
+        },
         staff: req.staff
       });
     }
@@ -800,6 +885,125 @@ ordersRouter.post('/api/orders/:id/void', (req, res) => {
     broadcast('shifts');
   }
   res.json({ ok: true });
+});
+
+/* A paid bill can still be wrong: one dish too many keyed, cash recorded as KBZPay,
+   a discount mistyped. Rather than inventing new money arithmetic, the amend reverses
+   what the void route reverses (payments, credit, points — never the stock, which
+   follows the qty delta through applyRecipe) and replays payOrderTx with the corrected
+   numbers, so tax/service/change/points come from the same rules the till already
+   enforces. The bill keeps its original day bucket (paidAt = closed_at) and its
+   original paying staff; the editor, the reason and any owner-PIN approval ride in the
+   audit row. Adding or removing dishes is not an amend — that is a void. */
+ordersRouter.post('/api/orders/:id/amend', (req, res) => {
+  const id = Number(req.params.id);
+  const order = db.prepare(`SELECT o.*, t.name AS table_name
+    FROM orders o LEFT JOIN tables t ON t.id = o.table_id WHERE o.id = ?`).get(id);
+  if (!order) return res.status(404).json({ error: 'မတွေ့ပါ' });
+  if (order.status !== 'paid') return res.status(400).json({ error: 'ငွေရှင်းပြီးသား ဘီလ်သာ ပြင်နိုင်ပါသည်' });
+  if (db.prepare('SELECT 1 FROM credits WHERE order_id = ? AND paid > 0').get(id)) {
+    return res.status(400).json({ error: 'ဤဘီလ်၏ အကြွေးကို ဖြတ်ပြီးသားမို့ ပြင်လို့ မရပါ — အကြွေးစာရင်းကို အရင် ပြန်ညှိပါ' });
+  }
+  const reason = String(req.body?.reason || '').trim();
+  if (!reason) return res.status(400).json({ error: 'ဘီလ်ပြင်ရသည့် အကြောင်းပြချက် ထည့်ပါ' });
+  let approval = null;
+  try {
+    approval = billAuthority({ staff: req.staff, ownerPin: req.body?.ownerPin, action: 'edit' });
+  } catch (e) {
+    return res.status(e.status || 403).json({ error: e.message });
+  }
+
+  const body = req.body || {};
+  const lines = db.prepare("SELECT * FROM order_items WHERE order_id = ? AND status != 'cancelled'").all(id);
+  const qtyChanges = [];
+  for (const ri of (Array.isArray(body.items) ? body.items : [])) {
+    const row = lines.find(it => it.id === Number(ri?.id));
+    if (!row) return res.status(400).json({ error: 'ဘီလ်တွင် မပါသော ဟင်း ပြင်ရန် ကြိုးစားထားပါသည်' });
+    const qty = Math.round(Number(ri.qty));
+    if (!Number.isFinite(qty) || qty < 1 || qty > MAX_LINE_QTY) {
+      return res.status(400).json({ error: `အရေအတွက် ၁ မှ ${MAX_LINE_QTY} အတွင်း ဖြစ်ရမည်` });
+    }
+    if (qty !== row.qty) qtyChanges.push({ row, qty });
+  }
+
+  const oldPayments = db.prepare('SELECT * FROM payments WHERE order_id = ? ORDER BY id').all(id);
+  const payments = (Array.isArray(body.payments) && body.payments.length)
+    ? body.payments
+    : oldPayments.map(p => ({ method: p.method, amount: p.tendered, ref: p.ref || '' }));
+
+  db.exec('BEGIN');
+  try {
+    for (const { row, qty } of qtyChanges) {
+      if (row.stock_deducted) applyRecipe(row.item_id, row.order_id, qty - row.qty);
+      db.prepare('UPDATE order_items SET qty = ? WHERE id = ?').run(qty, row.id);
+    }
+    /* Replaying a settlement must not smuggle a discount past the shop's ceiling:
+       approveDiscount runs against the amended subtotal, so a granted cashier still
+       needs an owner PIN for an over-ceiling discount. One PIN unlocks both gates. */
+    const discApproval = approveDiscount({
+      orderId: id, discount: body.discount != null ? body.discount : order.discount,
+      settings: getSettings(), staff: req.staff, ownerPin: body.ownerPin
+    });
+    const approver = approval.approvedBy || discApproval.approvedBy || '';
+    /* reverse the money exactly like a paid void, minus the stock side … */
+    db.prepare('DELETE FROM payments WHERE order_id = ?').run(id);
+    db.prepare('DELETE FROM credits WHERE order_id = ? AND paid = 0').run(id);
+    if (order.customer_id) {
+      const ptsPer1000 = Number(getSettings().points_per_1000 || 0);
+      const earned = ptsPer1000 > 0 ? Math.floor((Number(order.total) || 0) / 1000) * ptsPer1000 : 0;
+      db.prepare('UPDATE customers SET points = MAX(0, points + ? - ?) WHERE id = ?')
+        .run(Number(order.points_used) || 0, earned, order.customer_id);
+    }
+    /* … and replay the till's own settlement with the corrected numbers. */
+    db.prepare("UPDATE orders SET status = 'open' WHERE id = ?").run(id);
+    const open = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+    const result = payOrderTx(open, {
+      discount: body.discount != null ? body.discount : order.discount,
+      customerId: body.customerId != null ? body.customerId : order.customer_id,
+      promotionId: order.promotion_id,
+      pointsUsed: body.pointsUsed != null ? body.pointsUsed : order.points_used,
+      payments,
+      staffId: oldPayments[0]?.staff_id ?? order.staff_id,
+      paidAt: order.closed_at,
+      closeKitchen: false
+    });
+    logAudit({
+      action: 'bill_amend',
+      orderId: id,
+      orderNo: order.order_no,
+      tableName: order.table_name || '',
+      itemName: `${lines.length} မျိုး`,
+      qty: qtyChanges.reduce((s, c) => s + (c.qty - c.row.qty), 0),
+      amount: result.total,
+      reason: reason + (approver ? ` · ${approver} (ဆိုင်ရှင်) အတည်ပြု` : ''),
+      reasonKey: RQ.BILL_AMENDED,
+      reasonArgs: {
+        user: reason,
+        approver,
+        before: {
+          total: order.total, discount: order.discount,
+          payments: oldPayments.map(p => ({ method: p.method, amount: p.amount }))
+        },
+        after: {
+          total: result.total, discount: result.discount,
+          payments: payments.map(p => ({ method: String(p.method || 'cash'), amount: Math.round(Number(p.amount) || 0) }))
+        },
+        qtyChanges: qtyChanges.map(c => ({ item: c.row.name, from: c.row.qty, to: c.qty }))
+      },
+      staff: req.staff
+    });
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    return res.status(e.status || 500).json({ error: e.status ? e.message : 'ဘီလ်ပြင်ဆင်မှု မအောင်မြင်ပါ: ' + e.message });
+  }
+  broadcast('orders', { id });
+  broadcast('tables');
+  broadcast('inventory');
+  broadcast('credits');
+  broadcast('shifts');
+  const saved = db.prepare('SELECT total, discount, change_amount, closed_at FROM orders WHERE id = ?').get(id);
+  res.json({ ok: true, ...saved });
 });
 
 /* A table is taken the moment it is tapped, so backing out of an untouched bill used to

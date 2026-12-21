@@ -29,8 +29,15 @@ export const AUDIT_REASON_TPL = {
     const list = Array.isArray(a.refunds)
       ? a.refunds.map((r) => `${t(METHOD_KEY[r.method] || r.name || r.method || '')} ${Number(r.amount).toLocaleString('en-US')}`).join(', ')
       : String(a.refunds || '');
-    return (a.user || t('ဘီလ်ပယ်ဖျက်ခြင်း')) + (list ? ` [${fill(t('ငွေပြန်အမ်း: {list}'), { list })}]` : '');
+    return join([
+      (a.user || t('ဘီလ်ပယ်ဖျက်ခြင်း')) + (list ? ` [${fill(t('ငွေပြန်အမ်း: {list}'), { list })}]` : ''),
+      a.approver ? `${a.approver} ${t('(ဆိုင်ရှင်) အတည်ပြု')}` : ''
+    ]);
   },
+  'audit.bill_amended': (a, t) => join([
+    a.user || t('ဘီလ် ပြင်ဆင်'),
+    a.approver ? `${a.approver} ${t('(ဆိုင်ရှင်) အတည်ပြု')}` : ''
+  ]),
   'audit.credit_repaid': (a, t) => fill(t('အကြွေး ပြန်ရှင်း · {method}'), { method: t(METHOD_KEY[a.method] || a.method || '') }),
   'audit.stock_move': (a, t) => join([a.type && t(a.type), a.note, a.reason]),
   'audit.stock_count_saved': (a, t) => join([t(a.posted ? 'ရေတွက် တင်ပြီး' : 'ဒရာဖ် သိမ်း'), a.location, a.note]),

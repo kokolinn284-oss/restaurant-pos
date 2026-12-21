@@ -26,6 +26,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
   const [receipt, setReceipt] = useState(null);
   const [splitMode, setSplitMode] = useState(false);
   const [selected, setSelected] = useState([]);
+  const [splitQty, setSplitQty] = useState({});
   const [moveOpen, setMoveOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
@@ -58,7 +59,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     const d = drafts.find(x => x.key === orderId);
     if (d) setOrder(draftToOrder(d));
   }, [drafts, isLocal, orderId]);
-  useEffect(() => { setSplitMode(false); setSelected([]); }, [orderId]);
+  useEffect(() => { setSplitMode(false); setSelected([]); setSplitQty({}); }, [orderId]);
 
   /* Whatever route the cashier leaves by (header back, sidebar, another table), a bill with
      no dish must not keep the table occupied. Idempotent — the server ignores non-empty bills. */
@@ -172,7 +173,13 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     return Math.round((it.price + modSum) * it.qty);
   };
   const subtotal = activeItems.reduce((s, it) => s + itemAmount(it), 0);
-  const selectedTotal = activeItems.filter(it => selected.includes(it.id)).reduce((s, it) => s + itemAmount(it), 0);
+  /* Splitting carves a quantity out of untouched rows only — a kitchen-sent or
+     modifier-carrying line has already priced/moved its stock, so it moves whole. */
+  const splitCarve = (it) => it.status === 'new' && !it.stock_deducted && !(it.modifiers || []).length && it.qty > 1;
+  const splitQtyOf = (it) => Math.max(1, Math.min(it.qty, Math.round(Number(splitQty[it.id]) || it.qty)));
+  const setSplitQtyOf = (it, next) => setSplitQty(qs => ({ ...qs, [it.id]: Math.max(1, Math.min(it.qty, next)) }));
+  const splitItemAmount = (it) => Math.round((it.price + (it.modifiers || []).reduce((a, m) => a + m.price, 0)) * splitQtyOf(it));
+  const selectedTotal = activeItems.filter(it => selected.includes(it.id)).reduce((s, it) => s + splitItemAmount(it), 0);
 
   const addItem = async (item) => {
     if (!order || order.status !== 'open') return;
@@ -303,11 +310,22 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
   const splitBill = async () => {
     if (isLocal || !online) return showToast(t('အော့ဖ်လိုင်းမှာ ဘီလ်ခွဲလို့ မရပါ'));
     if (!selected.length) return showToast(t('ခွဲမည့် ဟင်း ရွေးပါ'));
-    if (selected.length === activeItems.length) return showToast(t('အနည်းဆုံး တစ်ခု မူလဘီလ်တွင် ချန်ထားပါ'));
+    /* Carving a quantity out of the last untouched line can still leave food on the
+       original bill; moving every line whole may not. */
+    const allWhole = activeItems.every(it =>
+      !selected.includes(it.id) || !splitCarve(it) || splitQtyOf(it) >= it.qty);
+    if (selected.length === activeItems.length && allWhole) {
+      return showToast(t('အနည်းဆုံး တစ်ခု မူလဘီလ်တွင် ချန်ထားပါ'));
+    }
+    const parts = selected.map(id => {
+      const it = activeItems.find(x => x.id === id);
+      return { id, qty: it && splitCarve(it) ? splitQtyOf(it) : null };
+    });
     try {
-      const r = await api(`/orders/${orderId}/split`, { method: 'POST', body: JSON.stringify({ itemIds: selected }) });
+      const r = await api(`/orders/${orderId}/split`, { method: 'POST', body: JSON.stringify({ items: parts }) });
       setSplitMode(false);
       setSelected([]);
+      setSplitQty({});
       await reload();
       showToast(`${t('ဘီလ်ခွဲပြီး')} · #${r.order_no}`);
       openOrder?.(r.id);
@@ -569,7 +587,9 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
               <strong>{t('ပစ္စည်း ရွေးချယ်ပါ')}</strong>
               <span className="cart-empty-hint">{t('ဟင်းလျာကို နှိပ်ပြီး ဘီလ်ထဲ ထည့်ပါ')}</span>
             </div>
-          ) : activeItems.map(it => (
+          ) : activeItems.map(it => {
+            const carve = splitMode && selected.includes(it.id) && splitCarve(it);
+            return (
             <div key={it.id} className="cart-item">
               {splitMode && (
                 <input type="checkbox" className="split-check" checked={selected.includes(it.id)}
@@ -578,7 +598,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
               <div className="ci-main">
                 <div className="ci-top">
                   <span className="ci-name">{t(it.name)}</span>
-                  <span className="ci-amount">{money(itemAmount(it))}</span>
+                  <span className="ci-amount">{money(carve ? splitItemAmount(it) : itemAmount(it))}</span>
                 </div>
                 {(it.is_alcohol || it.status === 'cooking' || it.status === 'served') && (
                   <div className="ci-tags">
@@ -590,20 +610,28 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
                 <div className="ci-sub">
                   <span className="ci-price">{money(it.price)}</span>
                   <div className="qty-stepper">
-                    <button className="qty-btn" onClick={() => changeQty(it, -1)}
-                      aria-label={t('အရေအတွက် လျှော့')} title={t('အရေအတွက် လျှော့')}>−</button>
-                    <span className="qty">{it.qty}</span>
-                    <button className="qty-btn" onClick={() => changeQty(it, 1)}
-                      aria-label={t('အရေအတွက် တိုး')} title={t('အရေအတွက် တိုး')}>+</button>
+                    <button className="qty-btn"
+                      onClick={() => carve ? setSplitQtyOf(it, splitQtyOf(it) - 1) : changeQty(it, -1)}
+                      disabled={carve && splitQtyOf(it) <= 1}
+                      aria-label={carve ? t('ခွဲမည့် အရေအတွက် လျှော့') : t('အရေအတွက် လျှော့')}
+                      title={carve ? t('ခွဲမည့် အရေအတွက် လျှော့') : t('အရေအတွက် လျှော့')}>−</button>
+                    <span className="qty">{carve ? splitQtyOf(it) : it.qty}</span>
+                    <button className="qty-btn"
+                      onClick={() => carve ? setSplitQtyOf(it, splitQtyOf(it) + 1) : changeQty(it, 1)}
+                      disabled={carve && splitQtyOf(it) >= it.qty}
+                      aria-label={carve ? t('ခွဲမည့် အရေအတွက် တိုး') : t('အရေအတွက် တိုး')}
+                      title={carve ? t('ခွဲမည့် အရေအတွက် တိုး') : t('အရေအတွက် တိုး')}>+</button>
                   </div>
                   <button className="link-btn ci-note-btn" onClick={() => setEditItem({ ...it })}>
                     <Icon name="edit" size={13} /> {t('မှတ်ချက်')}
                   </button>
                 </div>
                 {it.note && <div className="ci-note">{it.note}</div>}
+                {carve && <div className="ci-note muted">{t('ခွဲမည့် အရေအတွက်')} — {it.qty - splitQtyOf(it)} {t('မျိုး')} {t('မူလဘီလ်တွင် ချန်မည်')}</div>}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {voidedItems.length > 0 && (
@@ -625,7 +653,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
           </div>
           {splitMode ? (
             <div className="cart-actions">
-              <button className="btn ghost" onClick={() => { setSplitMode(false); setSelected([]); }}>{t('မလုပ်တော့')}</button>
+              <button className="btn ghost" onClick={() => { setSplitMode(false); setSelected([]); setSplitQty({}); }}>{t('မလုပ်တော့')}</button>
               <button className="btn" disabled={!selected.length} onClick={splitBill}>{t('ဘီလ်ခွဲမည်')}</button>
             </div>
           ) : (

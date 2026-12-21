@@ -515,6 +515,29 @@ killed server leaves a non-empty WAL behind. `shutdown()` checkpoints it the way
 that is also the state a `systemctl stop` leaves on the real host — the WAL guard in `reset-demo.mjs`
 still means what it says.
 
+### 5.11 Paid-bill amend + void probe (self-contained, NOT a gate step)
+
+```bash
+node scripts/verify-bill-edit.mjs
+# expect the last line: === BILL EDIT: 0/16 failing ===
+```
+
+Self-contained like the roles gate: it spawns its own server on an OS-assigned port with a throwaway
+`POS_DATA_DIR` / `POS_BACKUP_DIR` (env prefix `BE_`), seeds an open shift + one test dish, then drives
+`dist/` through four paid bills and a live till — so run it right after `npm run build`. It stays
+**outside `scripts/gate.mjs`** on purpose (same call as the printer-studio probe): registering it as a
+13th step needs a separate go-ahead.
+
+What it asserts: same item + price + add-ons + note folds into one cart row (API and UI tap), the
+receipt-modal footer shows ပြင်မည် / ဘီလ်ပယ်ဖျက် for the owner and a shield icon instead of the trash
+for an ungranted cashier, an owner amend (qty 3→2) recomputes the total with no PIN, a wrong owner PIN
+is rejected inside the modal, a PIN-keyed amend saves and the audit log names the approver, a
+`sales.edit` grant amends at the discount ceiling without a PIN but an over-ceiling discount brings
+the PIN row back, the grant resets afterwards, a wrong-PIN void leaves the dialog open with the server
+message toasted, a correct-PIN void deletes the bill and its money from the paid list, the amend/void
+buttons never leak outside a modal, and the amend modal fits `390×844` and `320×568` with ≥40 px footer
+buttons and zero horizontal overflow.
+
 ---
 
 ## 6. Where things live when you change a screen
@@ -578,6 +601,25 @@ Behaviour worth knowing before you touch it:
   takes `{ permissions: <matrix> }`, `POST /api/role-permissions/reset` restores defaults.
   `PATCH /api/settings` strips `role_permissions`, so the generic settings screen can never
   rewrite it by accident. Every write is audited as `settings_edit`.
+- **Paid bills have their own authority gate** (`billAuthority` in `server/routes/orders.js`):
+  amending (`POST /api/orders/:id/amend`) or voiding (`POST /api/orders/:id/void`) a settled bill
+  needs exactly one of — the owner themselves, a role granted `sales.edit` / `sales.delete` in the
+  matrix, or the owner PIN typed at confirm time (a wrong PIN is a plain 403). A grant never skips
+  the PIN for an over-ceiling discount: `approveDiscount` still rules. The client shows both
+  controls only in the receipt-modal footer (DailySales); a cashier without the grant sees a shield
+  icon and gets the PIN row. Every amend/void is audited and names the approver.
+  The amend contract: body `{ items: [{ id, qty }], discount, payments: [{ method, amount,
+  tendered? }], reason, ownerPin? }` (payments default to the stored `tendered`, so an untouched
+  cash row replays the same change), replays settlement through `payOrderTx` keeping the original
+  `closed_at`, refuses credit-repaid bills, and returns `{ ok, total, discount, change_amount,
+  closed_at }`.
+- **Cart rows merge; splits carve by quantity.** `POST /api/orders/:id/items` folds a tap into an
+  existing row when item + name + price + note + the whole modifier set match (`addOrderItemTx`,
+  and only `status: 'new'` / stock-not-deducted lines merge — the key mirrors the offline draft
+  merge in `client/src/offline.js`). `POST /api/orders/:id/split` moves `{ items: [{ id, qty }] }`:
+  `qty: null` moves the whole row (`itemIds` still works), a partial `qty` is only accepted on an
+  untouched line, and the Order screen's split mode exposes a per-row quantity stepper that shows
+  what stays on the original bill.
 - **The client mirrors the server.** `/api/bootstrap` returns the matrix as `role_permissions`;
   `keyAllowed()` / `navFor()` in `client/src/nav.js` filter the sidebar and the menu sheet, and the
   guard in `App.jsx` bounces a revoked screen back to `tables`. Screens whose

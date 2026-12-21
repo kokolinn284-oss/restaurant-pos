@@ -46,7 +46,7 @@ import { Icon, ThemeToggle, LangToggle, Modal, Field, Empty, ConfirmDialog } fro
 import { MenuSheet } from './components/MenuSheet.jsx';
 import {
   NAV, MOBILE_NAV, ROLE_KEY, GROUP_KEYS,
-  navFor, groupsFor, findNav, isActive, isSettingsKey, keyAllowed
+  navFor, groupsFor, findNav, isActive, isSettingsKey, keyAllowed, actionAllowed
 } from './nav.js';
 import {
   getDrafts, subscribeDrafts, pendingCount, syncDrafts, cacheBootstrap, getCachedBootstrap, removeDraft
@@ -456,7 +456,8 @@ export default function App() {
       case 'product-units': return <ProductUnits showToast={showToast} />;
       case 'expensecats': return <ExpenseCategories staff={staff} showToast={showToast} />;
       case 'payments': return <PaymentMethods staff={staff} showToast={showToast} />;
-      case 'sales': return <DailySales data={data} staff={staff} showToast={showToast} />;
+      case 'sales': return <DailySales data={data} staff={staff} showToast={showToast}
+        billPerms={{ edit: actionAllowed(staff.role, rolePermissions, 'sales', 'edit'), del: actionAllowed(staff.role, rolePermissions, 'sales', 'delete') }} />;
       case 'compare': return <Compare staff={staff} showToast={showToast} />;
       case 'costs': return <CostControl staff={staff} showToast={showToast} />;
       case 'performance': return <Performance staff={staff} showToast={showToast} />;

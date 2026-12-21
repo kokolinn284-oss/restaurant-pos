@@ -209,12 +209,14 @@ export function Field({ label, children, hint }) {
 /* Styled replacement for window.confirm/window.prompt so destructive actions
    show the exact item and amount in the app's own voice. When `reason` is
    passed, the confirm button stays disabled until the owner types why. */
-export function ConfirmDialog({ title, message, detail, confirmLabel, tone = 'danger', reason, onConfirm, onCancel }) {
+export function ConfirmDialog({ title, message, detail, confirmLabel, tone = 'danger', reason, pin, onConfirm, onCancel }) {
   const { t } = useI18n();
   const [why, setWhy] = useState('');
+  const [ownerPin, setOwnerPin] = useState('');
   const needsReason = !!reason;
-  const blocked = needsReason && !why.trim();
-  const confirm = () => { if (!blocked) onConfirm(needsReason ? why.trim() : undefined); };
+  const needsPin = !!pin;
+  const blocked = (needsReason && !why.trim()) || (needsPin && !ownerPin.trim());
+  const confirm = () => { if (!blocked) onConfirm(needsReason ? why.trim() : undefined, needsPin ? ownerPin.trim() : undefined); };
   return (
     <Modal
       title={title || t('အတည်ပြုပါ')}
@@ -231,6 +233,13 @@ export function ConfirmDialog({ title, message, detail, confirmLabel, tone = 'da
       {needsReason && (
         <Field label={reason}>
           <input autoFocus value={why} onChange={(e) => setWhy(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirm(); } }} />
+        </Field>
+      )}
+      {needsPin && (
+        <Field label={pin}>
+          <input type="password" inputMode="numeric" autoComplete="off" value={ownerPin}
+            onChange={(e) => setOwnerPin(e.target.value)} placeholder="••••"
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirm(); } }} />
         </Field>
       )}

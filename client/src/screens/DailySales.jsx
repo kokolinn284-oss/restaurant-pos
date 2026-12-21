@@ -8,13 +8,14 @@ import { DataTableToolbar, Pagination, LoadMoreBar } from '../components/DataTab
 import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
 import { useDatePreset } from '../reportRange.js';
 import Receipt from '../components/Receipt.jsx';
+import AmendBillModal from '../components/AmendBillModal.jsx';
 import { downloadCsv } from '../csv.js';
 import { shopDate, shopTime, shopDateTime } from '../time.js';
 
 const dayKey = (o) => shopDate(o.closed_at || o.opened_at) || '—';
 const HIST_PAGE = 200;
 
-export default function DailySales({ data, staff, showToast }) {
+export default function DailySales({ data, staff, showToast, billPerms }) {
   const { t } = useI18n();
   const [sumOpen, toggleSum, setSumOpen] = useSummaryToggle('sales');
   const range = useDatePreset('today');
@@ -32,6 +33,7 @@ export default function DailySales({ data, staff, showToast }) {
   const [histDaily, setHistDaily] = useState([]);
   const [receipt, setReceipt] = useState(null);
   const [voidOpen, setVoidOpen] = useState(false);
+  const [amendOpen, setAmendOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const settings = data?.settings || {};
@@ -52,13 +54,21 @@ export default function DailySales({ data, staff, showToast }) {
       const params = historyParams();
       params.set('limit', String(HIST_PAGE));
       params.set('offset', '0');
-      const [hist, days] = await Promise.all([
+      /* the summary cards need the reports module; a cashier without reports.view
+         must still get the bill list instead of an empty screen */
+      const [hist, days] = await Promise.allSettled([
         apiWithMeta(`/orders/history?${params}`),
         api(`/reports/daily?from=${from}&to=${to}`)
       ]);
-      setHistory(hist.rows || []);
-      setTotalCount(hist.totalCount);
-      setHistDaily(days);
+      if (hist.status === 'fulfilled') {
+        setHistory(hist.value.rows || []);
+        setTotalCount(hist.value.totalCount);
+      } else {
+        setHistory([]);
+        setTotalCount(null);
+        showToast(hist.reason?.message || String(hist.reason));
+      }
+      setHistDaily(days.status === 'fulfilled' ? days.value : []);
     } catch (e) { showToast(e.message); }
   };
 
@@ -99,21 +109,36 @@ export default function DailySales({ data, staff, showToast }) {
   };
 
   /* A bill already paid can still be wrong (wrong table, guest left, cashier mistyped).
-     Only the owner may take it out, and taking it out also removes its money, credit
-     and points — the reason is kept in the audit log. */
+     Taking it out also removes its money, credit and points; the reason is kept in the
+     audit log. Who may do it: the owner always, a role granted sales.delete, anyone
+     else with an owner PIN keyed at confirm time. */
   const voidPaid = () => {
     if (receipt) setVoidOpen(true);
   };
 
-  const confirmVoidPaid = async (why) => {
+  const confirmVoidPaid = async (why, ownerPin) => {
     if (!receipt) return;
     try {
-      await api(`/orders/${receipt.id}/void`, { method: 'POST', body: JSON.stringify({ reason: why }) });
+      await api(`/orders/${receipt.id}/void`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: why, ownerPin })
+      });
       setVoidOpen(false);
       setReceipt(null);
       await loadHistory();
       showToast(t('အော်ဒါ ပယ်ဖျက်ပြီးပါပြီ'));
     } catch (e) { showToast(e.message); }
+  };
+
+  /* The amend modal re-sells the bill with corrected numbers; the receipt behind it is
+     stale the moment it saves, so refetch it and hand the staff a fresh bill to reprint. */
+  const applyAmend = async () => {
+    setAmendOpen(false);
+    const id = receipt?.id;
+    try {
+      if (id) setReceipt(await api(`/orders/${id}`));
+    } catch { setReceipt(null); }
+    await loadHistory();
   };
 
   const exportHistory = async () => {
@@ -270,27 +295,22 @@ export default function DailySales({ data, staff, showToast }) {
         </>
       )}
 
-      {voidOpen && receipt && (
-        <ConfirmDialog
-          title={t('ငွေရှင်းပြီး ဘီလ်ပယ်ဖျက်မည်')}
-          message={t('ငွေရှင်းပြီးသား ဘီလ်ပါ — ပယ်ဖျက်လျှင် ရောင်းငွေ၊ အကြွေးနှင့် အမှတ်မှ ပြန်ဖျက်ပါမည်')}
-          detail={<><strong>#{receipt.order_no}</strong><span>{money(receipt.total)}</span></>}
-          reason={t('ပယ်ဖျက်ရသည့် အကြောင်းပြချက်')}
-          confirmLabel={t('ဘီလ်ပယ်ဖျက်')}
-          onConfirm={confirmVoidPaid}
-          onCancel={() => setVoidOpen(false)}
-        />
-      )}
-
       {receipt && (
         <Modal title={t('ဘောက်ချာ')} wide onClose={() => setReceipt(null)}
           footer={<>
             <button className="btn ghost" onClick={() => setReceipt(null)}>{t('ပိတ်')}</button>
             <button className="btn ghost" onClick={() => printReceiptSheet(settings)}><Icon name="print" size={16} /> {t('ပရင့်ထုတ်')}</button>
-            {staff?.role === 'owner' && receipt.status === 'paid' && (
-              <button className="btn danger" onClick={voidPaid}>
-                <Icon name="trash" size={16} /> {t('ဘီလ်ပယ်ဖျက်')}
-              </button>
+            {receipt.status === 'paid' && (
+              <>
+                <button className="btn" onClick={() => setAmendOpen(true)}>
+                  <Icon name="edit" size={16} /> {t('ပြင်မည်')}
+                </button>
+                <button className="btn danger" onClick={voidPaid}>
+                  {staff?.role !== 'owner' && !billPerms?.del
+                    ? <Icon name="shield" size={16} />
+                    : <Icon name="trash" size={16} />} {t('ဘီလ်ပယ်ဖျက်')}
+                </button>
+              </>
             )}
             {(settings.printer_mode || 'browser') !== 'browser' && (
               <button className="btn" onClick={printReceipt}><Icon name="print" size={16} /> {t('တိုက်ရိုက် ပရင့်')}</button>
@@ -299,6 +319,34 @@ export default function DailySales({ data, staff, showToast }) {
           <Receipt order={receipt} settings={settings}
             tableName={data?.tables?.find(tb => tb.id === receipt.table_id)?.name} />
         </Modal>
+      )}
+
+      {/* the confirm dialog and the amend modal both come after the receipt modal in
+         the DOM — equal z-index paints later markup on top, so they stay clickable */}
+      {voidOpen && receipt && (
+        <ConfirmDialog
+          title={t('ငွေရှင်းပြီး ဘီလ်ပယ်ဖျက်မည်')}
+          message={t('ငွေရှင်းပြီးသား ဘီလ်ပါ — ပယ်ဖျက်လျှင် ရောင်းငွေ၊ အကြွေးနှင့် အမှတ်မှ ပြန်ဖျက်ပါမည်')}
+          detail={<><strong>#{receipt.order_no}</strong><span>{money(receipt.total)}</span></>}
+          reason={t('ပယ်ဖျက်ရသည့် အကြောင်းပြချက်')}
+          pin={staff?.role !== 'owner' && !billPerms?.del ? t('ဆိုင်ရှင် PIN') : undefined}
+          confirmLabel={t('ဘီလ်ပယ်ဖျက်')}
+          onConfirm={confirmVoidPaid}
+          onCancel={() => setVoidOpen(false)}
+        />
+      )}
+
+      {/* later in the DOM so the amend modal stacks above the receipt modal */}
+      {receipt && amendOpen && (
+        <AmendBillModal
+          receipt={receipt}
+          settings={settings}
+          staff={staff}
+          billPerms={billPerms}
+          showToast={showToast}
+          onClose={() => setAmendOpen(false)}
+          onDone={applyAmend}
+        />
       )}
     </div>
   );

@@ -136,6 +136,7 @@ function methodToAction(method, reqPath) {
   const m = String(method || 'GET').toUpperCase();
   if (/\/bulk-delete(\/|$)/.test(reqPath)) return 'delete';
   if (/^\/orders\/\d+\/void(\/|$)/.test(reqPath)) return 'delete';
+  if (/^\/orders\/\d+\/amend(\/|$)/.test(reqPath)) return 'edit';
   if (/^\/orders\/\d+\/pay(\/|$)/.test(reqPath)) return 'edit';
   if (/^\/shifts\/close(\/|$)/.test(reqPath)) return 'edit';
   if (m === 'GET' || m === 'HEAD') return 'view';

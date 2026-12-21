@@ -183,6 +183,13 @@ export function navFor(role, rolePermissions = null) {
   return ALL_NAV.filter(n => keyAllowed(role, rolePermissions, n.key));
 }
 
+/* Action-level grants for screens that expose owner-gated mutations (e.g. a paid bill's
+   edit/void in the sales screen). The server re-checks with an owner-PIN fallback. */
+export function actionAllowed(role, rolePermissions, module, action) {
+  if (role === 'owner') return true;
+  return Boolean(rolePermissions?.[role]?.[module]?.[action]);
+}
+
 export function groupItems(items) {
   const byKey = new Map(items.map(n => [n.key, n]));
   return NAV_GROUPS
