@@ -1,6 +1,7 @@
 # HANDOFF — Restaurant POS (Si Daw Gyi / DataPOS)
 
 ဒီဖိုင်က project ကို လွှဲပြောင်းရရှိသူ developer / agent အတွက် quick start + verification guide ဖြစ်ပါတယ်။
+ဆိုင်ရှင် ဖတ်ရန် မြန်မာလို ခရီးလမ်းစာအုပ်ကို `RESTAURANT_POS_JOURNEY_MY.md` မှာ ကြည့်ပါ (technical source of truth = ဒီဖိုင်)။
 Handoff zip (`restaurant-pos-clean-*.zip`) တွင် **source only** ပါဝင်ပြီး `node_modules/`, `dist/`, `data/` (live DB + uploads), `backups/`, `.env`, `.git/` တို့ကို ထည့်လေ့မထားပါ။
 
 Snapshot: commit `62cc204` — *feat(sidebar): flatten settings into nine single-click groups*
