@@ -1,6 +1,7 @@
 /* One-shot release gate: vite build, the self-contained API gates (smoke / offline / timezone /
    demo mode / image upload / paging + totals), then the five Playwright gates (nav / roles /
-   toolbar standard / summary density / overflow). Every UI gate is driven against
+   toolbar standard / summary density / overflow), then one combined probe step (printer studio +
+   bill edit, run back-to-back by scripts/verify-probes.mjs). Every UI gate is driven against
    a throwaway server on a free port with its own POS_DATA_DIR, so the live database
    is never touched and the temp folder is deleted on the way out.
 
@@ -178,6 +179,7 @@ try {
       { OV_APP: `${origin}/`, OV_API: origin, OV_ROLES: process.env.OV_ROLES || 'owner,waiter' }, 10 * 60_000],
     ['imgupload', 'image upload + CSP', process.execPath, ['scripts/verify-image-upload.mjs'], {}, 10 * 60_000],
     ['pagination', 'server paging + totals', process.execPath, ['scripts/verify-pagination.mjs'], {}, 10 * 60_000],
+    ['probes', 'printer studio + bill edit probes', process.execPath, ['scripts/verify-probes.mjs'], {}, 25 * 60_000],
   ];
   for (const [key, label, cmd, args, env, ms] of plan) {
     if (!wanted(key)) continue;

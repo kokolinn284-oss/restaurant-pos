@@ -140,13 +140,15 @@ npm run gate
 `scripts/gate.mjs` runs the whole suite in order — `vite build` → `smoke` → `smoke-offline` →
 `verify-tz` → `verify-demo` → `verify-nav` → `verify-roles` → `verify-toolbars` → `verify-summary-density` →
 `verify-overflow` →
-`verify-image-upload` → `verify-pagination` — and
-prints a per-step summary ending with `=== GATE: 0/12 steps failing ===` (exit code 0 only when every
+`verify-image-upload` → `verify-pagination` → the probe step (`verify-probes` runs
+`verify-printer-studio` + `verify-bill-edit` back-to-back) — and
+prints a per-step summary ending with `=== GATE: 0/13 steps failing ===` (exit code 0 only when every
 step is clean). Nothing has
 to be started by hand: after the build it spawns **its own** `server/index.js` on a free port with
 `POS_DATA_DIR` / `POS_BACKUP_DIR` inside a fresh `mkdtemp` folder, serves `dist/` from it, points every
 UI gate at that origin, then kills the server and deletes the temp folder (`GATE_KEEP=1` keeps it and
-prints the path). The live `data/pos.db` is therefore never opened by a gate run.
+prints the path). The live `data/pos.db` is therefore never opened by a gate run. The two probes do
+not use that shared server — each boots its own throwaway one with its own temp dir.
 
 `PASS` spam is swallowed; `FAIL` lines stream through so you can see what broke. Gate env passes
 straight through: `GATE_ONLY=nav,toolbars` picks a subset (the build always runs), and `TB_SCREENS`,
@@ -158,11 +160,12 @@ Playwright run instead of wedging the suite.
 The individual sections below stay useful when you only want one gate against servers you already have
 running.
 
-Measured on this machine at `62cc204`: **≈18 min** total — build 1.4s, `smoke` 2.9s,
+Measured on this machine at `62cc204`: **≈22 min** total — build 1.4s, `smoke` 2.9s,
 `smoke-offline` 1.2s, `verify-tz` 6.5s (`0/22`), `verify-demo` 2.3s (`0/48`), `verify-nav` 341.3s
 (`0/428`), `verify-roles` 112.5s (`0/118`), `verify-toolbars` 273.8s (`0/274`),
 `verify-summary-density` 192.5s (`0 failing`), `verify-overflow` 113.0s (`0/76`),
-`verify-image-upload` 40.1s (`0/56`), `verify-pagination` 6.8s (`0/183`) — `=== GATE: 0/12 steps
+`verify-image-upload` 40.1s (`0/56`), `verify-pagination` 6.8s (`0/183`), `verify-probes` ≈4m9s
+(printer studio 3m12s `0/40` + bill edit 56s `0/16` = `0/56`) — `=== GATE: 0/13 steps
 failing ===`. The nine-group sidebar is what pushed `verify-nav` and `verify-roles` up: the roles
 gate now also walks a `800×393` drawer and the five-row system group, and the nav gate sweeps nine
 group headers per language.
@@ -516,7 +519,7 @@ killed server leaves a non-empty WAL behind. `shutdown()` checkpoints it the way
 that is also the state a `systemctl stop` leaves on the real host — the WAL guard in `reset-demo.mjs`
 still means what it says.
 
-### 5.11 Paid-bill amend + void probe (self-contained, NOT a gate step)
+### 5.11 Paid-bill amend + void probe (gate step 13)
 
 ```bash
 node scripts/verify-bill-edit.mjs
@@ -525,9 +528,10 @@ node scripts/verify-bill-edit.mjs
 
 Self-contained like the roles gate: it spawns its own server on an OS-assigned port with a throwaway
 `POS_DATA_DIR` / `POS_BACKUP_DIR` (env prefix `BE_`), seeds an open shift + one test dish, then drives
-`dist/` through four paid bills and a live till — so run it right after `npm run build`. It stays
-**outside `scripts/gate.mjs`** on purpose (same call as the printer-studio probe): registering it as a
-13th step needs a separate go-ahead.
+`dist/` through four paid bills and a live till — so run it right after `npm run build`. It runs in
+the release gate as **step 13** together with the printer-studio probe (`verify-printer-studio`,
+env prefix `PS_`): `scripts/verify-probes.mjs` runs both back-to-back, forwards their output, and
+sums the two `=== N failing ===` lines into one `=== PROBES: 0/N failing ===` step summary.
 
 What it asserts: same item + price + add-ons + note folds into one cart row (API and UI tap), the
 receipt-modal footer shows ပြင်မည် / ဘီလ်ပယ်ဖျက် for the owner and a shield icon instead of the trash
