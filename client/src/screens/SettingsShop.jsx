@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { api, getToken, today } from '../api.js';
 import { makePwaIcons } from '../imageCompress.js';
+import { ensurePwaIcons } from '../branding.js';
 import { useI18n } from '../i18n.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { Icon, Field } from '../components/ui.jsx';
@@ -14,7 +15,6 @@ export default function SettingsShop({ data, reload, showToast, onLogout }) {
   const [backupBusy, setBackupBusy] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
   const logoInput = useRef(null);
-  const healed = useRef(false);
 
   const saveSettings = async () => {
     try {
@@ -74,44 +74,24 @@ export default function SettingsShop({ data, reload, showToast, onLogout }) {
     setLogoBusy(false);
   };
 
-  /* A logo uploaded before this feature shipped has no square install PNG on the
-     server, so the manifest keeps falling back to the generic app icon. Rebuild it
-     from the saved logo_url: the image is same-origin, so a canvas can rasterize it
-     without a new file pick. Shared by the manual button and the one-time auto-heal. */
-  const buildIconsFromLogo = async (logoUrl) => {
-    const res = await fetch(logoUrl);
-    const ct = res.headers.get('content-type') || '';
-    if (!res.ok || !/^image\//.test(ct)) throw new Error(t('လိုဂိုပုံကို မဖတ်နိုင်ပါ'));
-    const icons = await makePwaIcons(await res.blob());
-    const r = await api('/settings/pwa-icons', { method: 'POST', body: JSON.stringify(icons) });
-    return r.version || '';
-  };
-
+  /* Force a rebuild of the square install PNGs from the already-saved logo. The one-time
+     auto-heal lives in App.jsx (runs for owner/manager on boot); this button is for the
+     case where the owner swapped the logo image and wants the install icon refreshed now. */
   const regenIcons = async () => {
     if (!form.logo_url) return showToast(t('အရင်ဆုံး ဆိုင် လိုဂို တင်ပါ'));
     setLogoBusy(true);
     try {
-      const version = await buildIconsFromLogo(form.logo_url);
+      const version = await ensurePwaIcons(form.logo_url);
       setForm(f => ({ ...f, pwa_icon_version: version }));
       await reload();
       showToast(version
         ? t('Install icon ပြန်ဖန်တီးပြီး — ဖုန်းမှာ app ကို ဖျက်ပြန်တင်ရင် လိုဂိုပေါ်မယ်')
         : t('Install icon ဖန်တီး၍ မရပါ'));
-    } catch (e) { showToast(String(e?.message || e)); }
+    } catch (e) {
+      showToast(e?.message === 'logo-not-image' ? t('လိုဂိုပုံကို မဖတ်နိုင်ပါ') : String(e?.message || e));
+    }
     setLogoBusy(false);
   };
-
-  /* Self-heal the install icon the first time Shop settings opens with a saved logo
-     but no generated PNGs (the pre-feature case). Runs once per mount; the manual
-     button remains for re-picking the same logo file. */
-  useEffect(() => {
-    if (healed.current) return;
-    const s = data.settings || {};
-    if (s.logo_url && !s.pwa_icon_version) {
-      healed.current = true;
-      buildIconsFromLogo(s.logo_url).then((v) => { if (v) reload(); }).catch(() => {});
-    }
-  }, [data]);
 
   return (
     <div className="stack">

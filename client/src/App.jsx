@@ -2,7 +2,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 
 import { api, money, setAuth, setUnauthorizedHandler } from './api.js';
 import { setServerOffsetMinutes, shopTime } from './time.js';
 import { useI18n } from './i18n.jsx';
-import { applyBranding, brandIconUrl } from './branding.js';
+import { applyBranding, brandIconUrl, ensurePwaIcons } from './branding.js';
 // Hot path (login + selling) loads eagerly; management/book-keeping screens are
 // split into per-screen chunks through lazy() so the first paint stays small.
 import Login from './screens/Login.jsx';
@@ -359,6 +359,22 @@ export default function App() {
       themeColor: s.theme_color || undefined,
     });
   }, [data, route, view]);
+
+  /* Owner/manager only: if a logo is saved but the square install PNGs were never
+     generated (uploaded before the branding feature, or the upload-time POST failed),
+     rebuild them once on boot so the manifest starts serving the shop logo without the
+     owner having to open Settings. Best-effort and silent; the phone PWA still needs a
+     remove + re-add to pick up the refreshed icon. */
+  const iconHealed = useRef(false);
+  useEffect(() => {
+    if (iconHealed.current || !staff) return;
+    if (staff.role !== 'owner' && staff.role !== 'manager') return;
+    const s = data?.settings || {};
+    if (s.logo_url && !s.pwa_icon_version) {
+      iconHealed.current = true;
+      ensurePwaIcons(s.logo_url).then((v) => { if (v) reload(); }).catch(() => {});
+    }
+  }, [staff, data]);
 
   if (route === 'catalog') {
     return (
