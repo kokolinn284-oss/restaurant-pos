@@ -7568,7 +7568,6 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
   background: var(--sidebar-glass);
 }
 .nav-group.system .nav-cap { margin: 0 6px 6px; }
-.nav-group.system .nav-btn { min-height: 32px; }
 .nav-group.system .nav-btn.active { background: color-mix(in srgb, var(--sky) 15%, transparent); }
 .nav-group.system.is-open { padding-bottom: 8px; }
 .nav-group.system .nav-sub { padding-left: 30px; margin-top: 4px; }
@@ -7584,14 +7583,12 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
   .nav-group + .nav-group { padding-top: 7px; margin-top: 2px; }
   .brand-sub { display: flex; }
   .brand { height: 54px; flex: 0 0 54px; }
-  .nav-group.system .nav-btn { min-height: 36px; }
   .app.side-collapsed .nav-btn { min-height: 32px; }
   .app.side-collapsed .nav-btn .ni { width: 29px; height: 29px; flex-basis: 29px; }
 }
 @media (max-height: 780px) {
   .nav-btn { min-height: 36px; }
   .nav-btn .ni { width: 25px; height: 25px; flex-basis: 25px; }
-  .nav-group.system .nav-btn { min-height: 34px; }
   .app.side-collapsed .nav-btn { min-height: 30px; }
   .app.side-collapsed .nav-btn .ni { width: 27px; height: 27px; flex-basis: 27px; }
 }
@@ -7662,7 +7659,6 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
   background: color-mix(in srgb, var(--sky) 5%, transparent);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6);
 }
-.nav-group.system .nav-btn { min-height: 38px; }
 .nav-group.system .nav-btn:not(.active) { background: linear-gradient(180deg, rgba(255, 255, 255, .92), rgba(255, 255, 255, .58)); }
 .nav-group.system .nav-cap { margin: 0 6px 6px; }
 .nav-group.system .nav-sub { padding-left: 34px; }
@@ -7793,7 +7789,6 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
 .nav-group + .nav-group { padding-top: 7px; margin-top: 2px; }
 .nav-cap { margin: 0 10px 5px; }
 .nav-group.system { padding: 6px 6px 5px; }
-.nav-group.system .nav-btn { min-height: 34px; }
 @media (max-height: 1000px) {
   .sidebar { padding-bottom: 8px; }
   .brand { height: 50px; flex: 0 0 50px; margin-bottom: 6px; }
@@ -7819,7 +7814,6 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
   .nav-cap { font-size: 9.5px; margin-bottom: 3px; }
   .nav-group + .nav-group { padding-top: 4px; margin-top: 0; }
   .nav-group.system { padding: 4px 5px 4px; }
-  .nav-group.system .nav-btn { min-height: 30px; }
   .sidebar-tools { padding: 6px 2px; gap: 5px; }
 }
 /* ---- v3 final density: rows are compact, gaps carry the rhythm ---- */
@@ -7831,7 +7825,6 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
 .nav-group + .nav-group { padding-top: 4px; margin-top: 1px; }
 .nav-cap { margin: 0 9px 3px; font-size: 9.5px; letter-spacing: 1px; }
 .nav-group.system { padding: 4px 5px 4px; border-radius: 12px; }
-.nav-group.system .nav-btn { min-height: 30px; }
 @media (max-height: 1000px) {
   .sidebar { padding: 0 9px 8px; }
   .brand { height: 46px; flex: 0 0 46px; margin-bottom: 4px; padding: 0 12px; }
@@ -7929,7 +7922,6 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
   .nav-cap { font-size: 9px; letter-spacing: .8px; margin-bottom: 2px; }
   .nav-group + .nav-group { padding-top: 4px; margin-top: 1px; }
   .nav-group.system { padding: 4px 5px; }
-  .nav-group.system .nav-btn { min-height: 27px; }
 }
 @media (max-height: 780px) and (min-width: 981px) {
   .nav-btn { min-height: 26px; }
@@ -7938,7 +7930,6 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
   .sidebar-tools { padding: 4px 2px; }
   .sidebar-foot { padding: 5px 2px 0; }
   .nav-group.system { padding: 3px 5px; }
-  .nav-group.system .nav-btn { min-height: 25px; }
 }
 /* mobile drawer: 16 rows must fit a 844px screen */
 @media (max-width: 980px) {
@@ -7950,7 +7941,6 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
   .nav-group + .nav-group { padding-top: 5px; margin-top: 1px; }
   .nav-cap { margin-bottom: 3px; }
   .nav-group.system { padding: 4px 5px; }
-  .nav-group.system .nav-btn { min-height: 34px; }
   .sidebar-tools { padding: 5px 2px; gap: 5px; }
   .sidebar-tools .icon-btn.side-toggle, .sidebar-tools .lang-toggle-btn { height: 36px; min-height: 36px; }
   .sidebar-tools .icon-btn.side-toggle { width: 36px; flex-basis: 36px; }
@@ -7966,7 +7956,6 @@ button.link-btn.loadmore-cust { align-self: flex-start; min-height: 38px; }
   .nav-cap { font-size: 8.5px; margin-bottom: 1px; }
   .nav-group + .nav-group { padding-top: 3px; margin-top: 0; }
   .nav-group.system { padding: 3px 5px; }
-  .nav-group.system .nav-btn { min-height: 23px; }
   .nav-group.system .nav-cap { margin-bottom: 2px; }
   .sidebar-tools .icon-btn.side-toggle, .sidebar-tools .lang-toggle-btn { height: 30px; min-height: 30px; }
   .sidebar-tools .icon-btn.side-toggle { width: 30px; flex-basis: 30px; }

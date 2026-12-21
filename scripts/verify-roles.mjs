@@ -106,8 +106,8 @@ async function sidebarKeys(page) {
   return page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-btn[data-nav]')].map(b => b.dataset.nav));
 }
 // desktop: a row exists in the DOM only while its own group header is expanded, so open
-// caps in order until this key becomes reachable. In the phone drawer every group renders
-// open, which makes this a no-op apart from the settings flyout.
+// caps in order until this key becomes reachable. One click on a header mounts its rows,
+// including the flat settings rows. In the phone drawer every group renders open already.
 async function revealCap(page, key) {
   const sel = `.sidebar [data-nav="${key}"]`;
   if (await page.locator(sel).count()) return;
@@ -118,11 +118,6 @@ async function revealCap(page, key) {
       await cap.click();
       await page.waitForTimeout(110);
     }
-    const parent = page.locator('.sidebar .nav-btn[data-nav="settings"]');
-    if (await parent.count() && await parent.getAttribute('aria-expanded') !== 'true') {
-      await parent.click();
-      await page.waitForTimeout(110);
-    }
     if (await page.locator(sel).count()) return;
   }
 }
@@ -130,13 +125,8 @@ const capState = (page) => page.evaluate(() => [...document.querySelectorAll('.s
   .map((b) => ({ id: b.closest('.nav-group')?.id, expanded: b.getAttribute('aria-expanded') === 'true' })));
 async function openDesktopKey(page, key) {
   await revealCap(page, key);
-  const sub = page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
-  if (await sub.count()) { await sub.first().click(); await page.waitForTimeout(400); return; }
   const btn = page.locator(`.sidebar .nav-btn[data-nav="${key}"]`);
-  if (await btn.count()) { await btn.first().click(); await page.waitForTimeout(400); return; }
-  await page.locator('.sidebar .nav-btn[data-nav="settings"]').click();
-  await page.waitForSelector(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
-  await page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`).click();
+  await btn.first().click();
   await page.waitForTimeout(400);
 }
 // mobile: bottom bar → menu sheet, with the topbar hamburger as a fallback
@@ -162,11 +152,10 @@ async function openKey(page, width, key) {
 const chrome = (page) => page.evaluate(() => {
   const txt = (el) => (el?.textContent || '').trim();
   const active = document.querySelector('.sidebar .nav-btn.active .nav-label');
-  const activeSub = document.querySelector('.sidebar .nav-sub-btn.active .nav-sub-label');
   return {
     h2: txt(document.querySelector('main h2')),
     ptFull: txt(document.querySelector('.pt-full')),
-    label: txt(activeSub) || txt(active)
+    label: txt(active)
   };
 });
 
@@ -213,7 +202,7 @@ try {
       controls: b.getAttribute('aria-controls')
     })));
     const keysDefault = await sidebarKeys(page);
-    note('all 5 groups render a toggle header', caps.length === 5, JSON.stringify(caps.map(c => c.title)));
+    note('all 9 groups render a toggle header', caps.length === 9, JSON.stringify(caps.map(c => c.title)));
     note('toggle headers expose aria-expanded + aria-controls',
       caps.every(c => ['true', 'false'].includes(c.expanded) && /^nav-group-/.test(c.controls || '')),
       JSON.stringify(caps.map(c => `${c.controls}=${c.expanded}`)));
@@ -258,7 +247,7 @@ try {
     note('clicking the open header closes it and leaves no rows',
       closedState.every(s => !s.expanded) && (await sidebarKeys(page)).length === 0,
       JSON.stringify(closedState.map(s => `${s.id}:${s.expanded}`)));
-    await page.locator('#nav-group-books > .nav-cap-btn').click();
+    await page.locator('#nav-group-reports > .nav-cap-btn').click();
     await page.waitForTimeout(200);
     await page.locator('.sidebar .nav-btn[data-nav="reports"]').click();
     await page.waitForTimeout(600);
@@ -268,19 +257,33 @@ try {
       return { sh: n.scrollHeight, ch: n.clientHeight, over: document.documentElement.scrollWidth - innerWidth };
     });
     note('navigation keeps the active group open and one only',
-      navState.filter(s => s.expanded).length === 1 && navState.find(s => s.id === 'nav-group-books')?.expanded === true &&
+      navState.filter(s => s.expanded).length === 1 && navState.find(s => s.id === 'nav-group-reports')?.expanded === true &&
       await page.locator('.sidebar .nav-btn[data-nav="reports"].active').count() === 1,
       JSON.stringify(navState.map(s => `${s.id}:${s.expanded}`)));
-    note('the 10-row group fits 1280×800 without scrolling', fit.sh <= fit.ch + 1 && fit.over <= 0, JSON.stringify(fit));
-    await page.locator('#nav-group-system > .nav-cap-btn').click();
-    await page.waitForTimeout(200);
-    await page.locator('.sidebar .nav-btn[data-nav="settings"]').click();
-    await page.waitForTimeout(500);
-    const subs = await page.locator('.sidebar .nav-sub-btn').count();
-    await page.locator('#nav-group-books > .nav-cap-btn').click();
+    note('the open finance group fits 1280×800 without scrolling', fit.sh <= fit.ch + 1 && fit.over <= 0, JSON.stringify(fit));
+    await page.locator('#nav-group-system_shop > .nav-cap-btn').click();
     await page.waitForTimeout(250);
-    note('leaving system folds the settings submenu', subs > 0 && await page.locator('.sidebar .nav-sub-btn').count() === 0,
-      `subs=${subs}`);
+    const shopRows = await page.locator('#nav-group-system_shop .nav-btn[data-nav]').count();
+    const nested = await page.locator('.sidebar .nav-sub-btn').count();
+    const sysFit = await page.evaluate(() => {
+      const n = document.querySelector('#sidebar-nav');
+      return { sh: n.scrollHeight, ch: n.clientHeight, over: document.documentElement.scrollWidth - innerWidth };
+    });
+    note('one click on shop settings mounts all five rows flat',
+      shopRows === 5 && nested === 0, `rows=${shopRows} nested=${nested}`);
+    note('the five-row system group fits 1280×800 without scrolling',
+      sysFit.sh <= sysFit.ch + 1 && sysFit.over <= 0, JSON.stringify(sysFit));
+    await page.locator('#nav-group-system_master > .nav-cap-btn').click();
+    await page.waitForTimeout(250);
+    const masterState = await capState(page);
+    const masterRows = await page.locator('#nav-group-system_master .nav-btn[data-nav]').count();
+    note('opening master data folds shop settings and shows four rows',
+      masterRows === 4 &&
+      masterState.find(s => s.id === 'nav-group-system_master')?.expanded === true &&
+      masterState.find(s => s.id === 'nav-group-system_shop')?.expanded === false,
+      JSON.stringify(masterState.map(s => `${s.id}:${s.expanded}`)));
+    await page.locator('#nav-group-reports > .nav-cap-btn').click();
+    await page.waitForTimeout(250);
     const stored = await page.evaluate(() => ({
       group: localStorage.getItem('pos_nav_group'), legacy: localStorage.getItem('pos_nav_groups')
     }));
@@ -289,7 +292,7 @@ try {
     await page.waitForTimeout(600);
     const afterReload = await capState(page);
     note('open group persists as pos_nav_group and the legacy map is gone',
-      stored.group === 'books' && stored.legacy === null, JSON.stringify(stored));
+      stored.group === 'reports' && stored.legacy === null, JSON.stringify(stored));
     note('reload reopens the group owning the landing page',
       afterReload.filter(s => s.expanded).length === 1 && afterReload[0].id === 'nav-group-work' &&
       (await sidebarKeys(page)).includes('tables'),
@@ -321,8 +324,9 @@ try {
     await page.locator('.side-collapse').click();
     await page.waitForTimeout(400);
     const backState = await capState(page);
-    note('expanding the rail restores the accordion',
-      !backState.some(s => s.expanded && s.id !== 'nav-group-stock') &&
+    note('expanding the rail restores one accordion group for the route',
+      backState.filter(s => s.expanded).length === 1 &&
+      !backState.some(s => s.expanded && s.id !== 'nav-group-purchasing') &&
       await page.locator('.sidebar .nav-btn[data-nav="suppliers"].active').count() === 1,
       JSON.stringify(backState.map(s => `${s.id}:${s.expanded}`)));
 
@@ -345,8 +349,8 @@ try {
         brand: Math.round(document.querySelector('.brand').getBoundingClientRect().height),
       };
     });
-    note('phone drawer opens all 5 groups at once',
-      drawerCaps.length === 5 && drawerCaps.every((c) => c.expanded) &&
+    note('phone drawer opens all 9 groups at once',
+      drawerCaps.length === 9 && drawerCaps.every((c) => c.expanded) &&
       JSON.stringify(drawerKeys) === JSON.stringify(allKeys),
       JSON.stringify(drawerCaps.map((c) => `${c.id}:${c.expanded}`)) + ' keys=' + drawerKeys.join(','));
     note('phone drawer shows owner-only pages without a tap',
@@ -361,7 +365,7 @@ try {
     const foldedCaps = await capState(page);
     const foldedKeys = await sidebarKeys(page);
     note('folding a phone group closes only that group',
-      foldedCaps.filter((c) => c.expanded).length === 4 &&
+      foldedCaps.filter((c) => c.expanded).length === 8 &&
       foldedCaps.find((c) => c.id === 'nav-group-stock')?.expanded === false &&
       !foldedKeys.includes('inventory') && foldedKeys.includes('reports'),
       JSON.stringify(foldedCaps.map((c) => `${c.id}:${c.expanded}`)) + ' keys=' + foldedKeys.length);
@@ -370,7 +374,7 @@ try {
     note('re-tapping a phone header reopens just that group',
       (await capState(page)).every((c) => c.expanded) && (await sidebarKeys(page)).includes('inventory'),
       JSON.stringify((await capState(page)).map((c) => `${c.id}:${c.expanded}`)));
-    await page.locator('#nav-group-books > .nav-cap-btn').click();
+    await page.locator('#nav-group-reports > .nav-cap-btn').click();
     await page.waitForTimeout(250);
     await page.locator('.sidebar .nav-btn[data-nav="dashboard"]').click();
     await page.waitForTimeout(700);
@@ -379,9 +383,33 @@ try {
     const drawerReopen = await capState(page);
     const reopenKeys = await sidebarKeys(page);
     note('phone drawer reopens with every group expanded',
-      drawerReopen.length === 5 && drawerReopen.every((c) => c.expanded) &&
+      drawerReopen.length === 9 && drawerReopen.every((c) => c.expanded) &&
       JSON.stringify(reopenKeys) === JSON.stringify(allKeys) && reopenKeys.includes('reports'),
       JSON.stringify(drawerReopen.map((c) => `${c.id}:${c.expanded}`)) + ' keys=' + reopenKeys.length);
+    // nine caps must still be reachable on a short landscape phone (800×393)
+    await page.setViewportSize({ width: 800, height: 393 });
+    await page.waitForTimeout(400);
+    if (!(await page.evaluate(() => document.querySelector('.app').classList.contains('nav-open')))) {
+      await page.locator('.menu-btn').click();
+      await page.waitForTimeout(450);
+    }
+    const landscape = await page.evaluate(() => {
+      const caps = [...document.querySelectorAll('.sidebar .nav-cap-btn')].filter(b => b.offsetParent !== null);
+      const nav = document.querySelector('#sidebar-nav');
+      const rows = [...document.querySelectorAll('.sidebar .nav-btn')].map(b => Math.round(b.getBoundingClientRect().height));
+      return {
+        caps: caps.length,
+        minCap: Math.min(...caps.map(b => Math.round(b.getBoundingClientRect().height))),
+        minRow: Math.min(...rows),
+        firstTop: Math.round(caps[0]?.getBoundingClientRect().top ?? -1),
+        canScroll: nav.scrollHeight > nav.clientHeight,
+        over: document.documentElement.scrollWidth - innerWidth
+      };
+    });
+    note('landscape phone drawer keeps nine 40px caps reachable',
+      landscape.caps === 9 && landscape.minCap >= 40 && landscape.minRow >= 40 &&
+      landscape.firstTop >= 0 && landscape.firstTop < 393 && landscape.canScroll && landscape.over <= 0,
+      JSON.stringify(landscape));
     // drawers fold in memory only; the persisted single key still follows the route
     note('phone folds never clobber pos_nav_group',
       await page.evaluate(() => localStorage.getItem('pos_nav_group')) === 'work',
@@ -486,10 +514,10 @@ try {
     await api('owner', '/api/role-permissions', 'PUT', { permissions: perms });
     const sCtx = await newPage({ width: 1280, height: 800, role: 'cashier' });
     await openDesktopKey(sCtx.page, 'settings');
-    const flyout = await sCtx.page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-sub-btn[data-nav]')].map(b => b.dataset.nav));
-    note('cashier with settings.view hides owner-only sub-pages',
-      flyout.length > 0 && !flyout.includes('settings-roles') && !flyout.includes('settings-staff'), flyout.join(','));
-    note('cashier settings flyout console clean', sCtx.errs.length === 0, sCtx.errs.slice(0, 2).join(' ; '));
+    const shopRows = await sCtx.page.evaluate(() => [...document.querySelectorAll('#nav-group-system_shop .nav-btn[data-nav]')].map(b => b.dataset.nav));
+    note('cashier with settings.view sees the granted row but not owner-only settings pages',
+      shopRows.includes('settings') && !shopRows.includes('settings-roles') && !shopRows.includes('settings-staff'), shopRows.join(','));
+    note('cashier shop-settings group console clean', sCtx.errs.length === 0, sCtx.errs.slice(0, 2).join(' ; '));
     await sCtx.ctx.close();
 
     // reset defaults from the screen

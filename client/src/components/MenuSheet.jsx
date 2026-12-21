@@ -3,7 +3,7 @@ import { Icon } from './ui.jsx';
 import { useI18n } from '../i18n.jsx';
 import { groupItems, isActive } from '../nav.js';
 
-export function MenuSheet({ items, view, inSettings, badge, onPick, onClose }) {
+export function MenuSheet({ items, view, badge, onPick, onClose }) {
   const { t } = useI18n();
 
   useEffect(() => {
@@ -12,7 +12,7 @@ export function MenuSheet({ items, view, inSettings, badge, onPick, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const groups = groupItems(items, { expandSystem: true });
+  const groups = groupItems(items);
 
   return (
     <div className="overlay ms-layer"
@@ -32,7 +32,7 @@ export function MenuSheet({ items, view, inSettings, badge, onPick, onClose }) {
               <div className="ms-grid">
                 {g.items.map(n => {
                   const count = badge(n.key);
-                  const active = isActive(view, n.key, inSettings);
+                  const active = isActive(view, n.key);
                   return (
                     <button key={n.key} data-ms={n.key} className={`ms-tile ${active ? 'active' : ''}`} onClick={() => onPick(n.key)}>
                       <span className={`ms-ico t-${n.tone}`}><Icon name={n.icon} size={19} /></span>

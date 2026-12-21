@@ -146,7 +146,10 @@ try {
     await dismissOverlays();
     // The sidebar exists in the DOM below 981px but sits off-canvas, so branch on width.
     if (page.viewportSize().width >= 981) {
-      await page.locator('.sidebar .nav-btn[data-nav="menu"], .sidebar .nav-sub-btn[data-nav="menu"]').first().click();
+      const cap = page.locator('#nav-group-menu_cust > .nav-cap-btn');
+      if (await cap.getAttribute('aria-expanded') !== 'true') await cap.click();
+      await page.waitForSelector('.sidebar .nav-btn[data-nav="menu"]');
+      await page.locator('.sidebar .nav-btn[data-nav="menu"]').first().click();
     } else {
       await page.locator('.bottom-nav .bn-item[data-bn="more"][aria-haspopup="dialog"]').tap();
       await page.waitForSelector('.ms-tile[data-ms="menu"]');

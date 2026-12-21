@@ -1,13 +1,20 @@
 // Single source of truth for the sidebar rail, mobile bottom bar and menu sheet.
 // Labels are Burmese source strings; i18n.jsx translates them by key.
 
+// Sidebar grouping only. server/services/permissions.js owns PERMISSION_MODULES[].group, which is a
+// separate server-side taxonomy — do not couple the two.
 export const NAV_GROUPS = [
-  { key: 'work', title: 'အလုပ်ခွင်', items: ['tables', 'dashboard', 'kitchen', 'catalog'] },
-  { key: 'menu_cust', title: 'မီနူးနှင့် ဖောက်သည်', items: ['menu', 'menu-categories', 'promotions', 'members', 'credits'] },
-  { key: 'stock', title: 'စတော့နှင့် အဝယ်', items: ['inventory', 'stock-moves', 'reorder', 'expiring', 'purchasing', 'purchase-history', 'suppliers'] },
-  { key: 'books', title: 'အရောင်းနှင့် စာရင်း', items: ['sales', 'shifts', 'expenses', 'reports', 'compare', 'costs', 'performance', 'alcohol', 'analytics', 'audit'] },
-  { key: 'system', title: 'ဆက်တင်', items: ['settings'] }
+  { key: 'work', title: 'နေ့စဉ် အလုပ်', items: ['tables', 'dashboard', 'kitchen', 'catalog'] },
+  { key: 'menu_cust', title: 'မီနူး & ဖောက်သည်', items: ['menu', 'menu-categories', 'promotions', 'members', 'credits'] },
+  { key: 'stock', title: 'စတော့ & ဂိုဒေါင်း', items: ['inventory', 'stock-moves', 'reorder', 'expiring'] },
+  { key: 'purchasing', title: 'အဝယ် & ကုန်သည်', items: ['purchasing', 'purchase-history', 'suppliers'] },
+  { key: 'sales_cash', title: 'အရောင်း & ငွေစာရင်း', items: ['sales', 'shifts', 'expenses'] },
+  { key: 'reports', title: 'ဘဏ္ဍာရေး အစီရင်ခံစာ', items: ['reports', 'compare', 'costs', 'alcohol'] },
+  { key: 'insights', title: 'စွမ်းဆောင်ရည် & မှတ်တမ်း', items: ['performance', 'analytics', 'audit'] },
+  { key: 'system_shop', title: 'ဆိုင်ဆက်တင်', items: ['settings', 'settings-tables', 'settings-staff', 'settings-roles', 'settings-printer'], system: true },
+  { key: 'system_master', title: 'အခြေခံ သတ်မှတ်ချက်', items: ['product-categories', 'product-units', 'expensecats', 'payments'], system: true }
 ];
+export const GROUP_KEYS = new Set(NAV_GROUPS.map(g => g.key));
 
 export const NAV = [
   // work
@@ -39,9 +46,7 @@ export const NAV = [
   { key: 'performance', label: 'စွမ်းဆောင်ရည်', short: 'စွမ်း', icon: 'users', tone: 'cyan' },
   { key: 'alcohol', label: 'အရက်/ဘီယာ အစီရင်ခံစာ', short: 'အရက်/ဘီယာ', icon: 'beer', tone: 'amber' },
   { key: 'analytics', label: 'ခွဲခြမ်းစိတ်ဖြာ', short: 'ခွဲခြမ်း', icon: 'chart', tone: 'violet' },
-  { key: 'audit', label: 'လုပ်ဆောင်မှုမှတ်တမ်း', short: 'မှတ်တမ်း', icon: 'shield', tone: 'rose' },
-  // settings (flyout parent; SETTINGS_LINKS[0] is shop info)
-  { key: 'settings', label: 'ဆက်တင်', short: 'ဆက်တင်', icon: 'gear', tone: 'slate' }
+  { key: 'audit', label: 'လုပ်ဆောင်မှုမှတ်တမ်း', short: 'မှတ်တမ်း', icon: 'shield', tone: 'rose' }
 ];
 
 export const SETTINGS_LINKS = [
@@ -116,18 +121,30 @@ export const ROLE_NAV = {
   waiter: ['tables', 'kitchen']
 };
 
-if (import.meta.env?.DEV) {
-  const known = new Set(NAV.map(n => n.key));
-  for (const g of NAV_GROUPS) {
-    for (const k of g.items) {
-      if (!known.has(k)) throw new Error(`nav.js: group "${g.key}" references unknown nav key "${k}"`);
-    }
-  }
-}
-
 export function dedupeFirst(items) {
   const seen = new Set();
   return items.filter(n => (seen.has(n.key) ? false : (seen.add(n.key), true)));
+}
+
+// every reachable screen, in sidebar group order: NAV plus the nine settings rows
+export const ALL_NAV = dedupeFirst([...NAV, ...SETTINGS_LINKS]);
+
+if (import.meta.env?.DEV) {
+  const known = new Set(ALL_NAV.map(n => n.key));
+  const placed = new Map();
+  for (const g of NAV_GROUPS) {
+    for (const k of g.items) {
+      if (!known.has(k)) throw new Error(`nav.js: group "${g.key}" references unknown nav key "${k}"`);
+      if (placed.has(k)) throw new Error(`nav.js: "${k}" is in both "${placed.get(k)}" and "${g.key}"`);
+      placed.set(k, g.key);
+    }
+  }
+  for (const k of known) {
+    if (!placed.has(k)) throw new Error(`nav.js: "${k}" is not placed in any NAV_GROUPS entry`);
+  }
+  for (const g of NAV_GROUPS) {
+    if (g.items.length < 3 || g.items.length > 5) throw new Error(`nav.js: group "${g.key}" has ${g.items.length} items (want 3-5)`);
+  }
 }
 
 export function findNav(key) {
@@ -138,9 +155,8 @@ export function isSettingsKey(key) {
   return SETTINGS_KEYS.has(key);
 }
 
-export function isActive(view, key, inSettings = false) {
+export function isActive(view, key) {
   if (key === 'tables') return view === 'tables' || view === 'order';
-  if (key === 'settings') return view === 'settings' || inSettings;
   return view === key;
 }
 
@@ -163,19 +179,19 @@ export function keyAllowed(role, rolePermissions, key) {
 }
 
 export function navFor(role, rolePermissions = null) {
-  if (role === 'owner') return NAV;
-  return NAV.filter(n => keyAllowed(role, rolePermissions, n.key));
+  if (role === 'owner') return ALL_NAV;
+  return ALL_NAV.filter(n => keyAllowed(role, rolePermissions, n.key));
 }
 
-export function groupItems(items, { expandSystem = false } = {}) {
+export function groupItems(items) {
   const byKey = new Map(items.map(n => [n.key, n]));
   return NAV_GROUPS
-    .map(g => {
-      const list = g.key === 'system' && expandSystem
-        ? dedupeFirst([...g.items.map(k => byKey.get(k)), ...SETTINGS_LINKS.map(s => byKey.get(s.key))].filter(Boolean))
-        : g.items.map(k => byKey.get(k)).filter(Boolean);
-      return { key: g.key, title: g.title, items: list };
-    })
+    .map(g => ({
+      key: g.key,
+      title: g.title,
+      system: Boolean(g.system),
+      items: g.items.map(k => byKey.get(k)).filter(Boolean)
+    }))
     .filter(g => g.items.length);
 }
 

@@ -128,8 +128,8 @@ const signature = () => {
 };
 
 // desktop sidebar groups are an exclusive accordion, so a row only exists once its own
-// group header is expanded; open caps in order until this key is reachable
-// (the phone drawer renders every group open, so it needs nothing there)
+// group header is expanded; open caps in order until this key is reachable. One click on a
+// header mounts its rows, settings included. The phone drawer renders every group open.
 async function revealCap(page, key) {
   const sel = `.sidebar [data-nav="${key}"]`;
   if (await page.locator(sel).count()) return;
@@ -140,11 +140,6 @@ async function revealCap(page, key) {
       await cap.click();
       await page.waitForTimeout(110);
     }
-    const parent = page.locator('.sidebar .nav-btn[data-nav="settings"]');
-    if (await parent.count() && await parent.getAttribute('aria-expanded') !== 'true') {
-      await parent.click();
-      await page.waitForTimeout(110);
-    }
     if (await page.locator(sel).count()) return;
   }
 }
@@ -153,15 +148,7 @@ async function gotoKey(page, key, width) {
   const before = await page.evaluate(signature);
   if (width > 980) {
     await revealCap(page, key);
-    const sub = page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
-    const main = page.locator(`.sidebar .nav-btn[data-nav="${key}"]`);
-    if (await sub.count()) await sub.first().click();
-    else if (await main.count()) await main.first().click();
-    else {
-      await page.locator('.sidebar .nav-btn[data-nav="settings"]').click();
-      await page.waitForSelector(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
-      await page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`).click();
-    }
+    await page.locator(`.sidebar .nav-btn[data-nav="${key}"]`).first().click();
   } else {
     const direct = page.locator(`.bottom-nav .bn-item[data-bn="${key}"]`);
     const more = page.locator('.bottom-nav .bn-item[data-bn="more"]');
@@ -182,7 +169,7 @@ async function gotoKey(page, key, width) {
   // the POS screens are the default view: a nav click keeps the same screen,
   // so prove the landing instead of trusting a signature change
   const active = await page.locator(
-    `.sidebar .nav-btn[data-nav="${key}"].active, .sidebar .nav-sub-btn[data-nav="${key}"].active, .bottom-nav .bn-item[data-bn="${key}"].active`
+    `.sidebar .nav-btn[data-nav="${key}"].active, .bottom-nav .bn-item[data-bn="${key}"].active`
   ).count();
   return active ? after.split('|')[0] : 'NAV-FAIL';
 }

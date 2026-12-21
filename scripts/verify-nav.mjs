@@ -8,15 +8,22 @@ const NEW_KEYS = [
   'purchase-history', 'alcohol', 'product-categories', 'product-units',
   'settings-tables', 'settings-staff', 'settings-printer', 'settings-roles'
 ];
+// sidebar rail order: the nine settings rows are flat now, so they are part of the rail
 const OWNER_KEYS = [
   'tables', 'dashboard', 'kitchen', 'catalog',
   'menu', 'menu-categories', 'promotions', 'members', 'credits',
-  'inventory', 'stock-moves', 'reorder', 'expiring', 'purchasing', 'purchase-history', 'suppliers',
-  'sales', 'shifts', 'expenses', 'reports', 'compare', 'costs', 'performance', 'alcohol', 'analytics', 'audit',
-  'settings'
+  'inventory', 'stock-moves', 'reorder', 'expiring',
+  'purchasing', 'purchase-history', 'suppliers',
+  'sales', 'shifts', 'expenses',
+  'reports', 'compare', 'costs', 'alcohol',
+  'performance', 'analytics', 'audit',
+  'settings', 'settings-tables', 'settings-staff', 'settings-roles', 'settings-printer',
+  'product-categories', 'product-units', 'expensecats', 'payments'
 ];
 // Dynamic Role Permissions: these modules are owner-only until granted on the Role Permissions screen
-const OWNER_ONLY_KEYS = ['reports', 'compare', 'costs', 'performance', 'alcohol', 'analytics', 'audit', 'settings'];
+const OWNER_ONLY_KEYS = ['reports', 'compare', 'costs', 'performance', 'alcohol', 'analytics', 'audit',
+  'settings', 'settings-tables', 'settings-staff', 'settings-roles', 'settings-printer',
+  'product-categories', 'product-units', 'expensecats', 'payments'];
 const CASHIER_KEYS = OWNER_KEYS.filter(k => !OWNER_ONLY_KEYS.includes(k));
 const WAITER_KEYS = ['tables', 'kitchen'];
 const SETTINGS_EXTRA = ['settings-tables', 'settings-staff', 'settings-roles', 'settings-printer',
@@ -100,9 +107,9 @@ async function newPage({ width, height, role = 'owner', lang = 'my', theme = 'li
 }
 
 // Desktop groups form an exclusive accordion, so a page is only in the DOM once its own
-// group header has been expanded. Opens caps in order until this key shows up (the
-// settings flyout row counts as reaching a settings sub-link). The phone drawer already
-// renders every group open, so this is a no-op there.
+// group header has been expanded. One click on a group header mounts its rows directly —
+// settings links are flat rows now, there is no intermediate flyout. The phone drawer
+// already renders every group open, so this is a no-op there.
 async function revealCap(page, key) {
   const sel = `.sidebar [data-nav="${key}"]`;
   if (await page.locator(sel).count()) return;
@@ -113,11 +120,6 @@ async function revealCap(page, key) {
       await cap.click();
       await page.waitForTimeout(110);
     }
-    const parent = page.locator('.sidebar .nav-btn[data-nav="settings"]');
-    if (await parent.count() && await parent.getAttribute('aria-expanded') !== 'true') {
-      await parent.click();
-      await page.waitForTimeout(110);
-    }
     if (await page.locator(sel).count()) return;
   }
 }
@@ -125,18 +127,7 @@ async function revealCap(page, key) {
 async function gotoKey(page, key, width) {
   if (width > 980) {
     await revealCap(page, key);
-    const sub = page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
-    const navBtn = page.locator(`.sidebar .nav-btn[data-nav="${key}"]`);
-    if (await sub.count() && await sub.first().isVisible()) {
-      await sub.first().click();
-    } else if (!(await navBtn.count())) {
-      // settings sub-link: open the settings flyout first
-      await page.locator('.sidebar .nav-btn[data-nav="settings"]').click();
-      await page.waitForSelector(`.sidebar .nav-sub-btn[data-nav="${key}"]`);
-      await page.locator(`.sidebar .nav-sub-btn[data-nav="${key}"]`).click();
-    } else {
-      await navBtn.first().click();
-    }
+    await page.locator(`.sidebar .nav-btn[data-nav="${key}"]`).first().click();
   } else {
     const more = page.locator('.bottom-nav .bn-item[data-bn="more"]');
     if (await more.count() && await more.isVisible()) {
@@ -157,14 +148,14 @@ async function snapshot(page) {
     const txt = (el) => (el?.textContent || '').trim();
     const h2 = document.querySelector('main h2');
     const active = document.querySelector('.sidebar .nav-btn.active');
-    const activeSub = document.querySelector('.sidebar .nav-sub-btn.active');
     const ptFull = txt(document.querySelector('.pt-full'));
-    const label = txt(activeSub?.querySelector('.nav-sub-label')) ||
-      (active?.dataset.nav === 'settings' ? ptFull : txt(active?.querySelector('.nav-label') || active));
+    const label = txt(active?.querySelector('.nav-label') || active);
     return {
       h2: txt(h2),
       label,
       ptFull,
+      // sidebar group titles are the only chrome text outside the active row
+      caps: [...document.querySelectorAll('.sidebar .nav-cap-btn')].map(b => txt(b.querySelector('span'))),
       panelHeads: [...document.querySelectorAll('main .panel-head h3')].map(e => txt(e)),
       over: document.documentElement.scrollWidth - innerWidth,
       len: (document.querySelector('main')?.innerText || '').trim().length,
@@ -204,11 +195,15 @@ async function snapshot(page) {
     note(`RBAC ${role} sidebar keys`, JSON.stringify(info.keys) === JSON.stringify(expected[role]),
       `got ${info.keys.length}: ${info.keys.join(',')}`);
     if (role === 'owner') {
-      note('owner sidebar has 5 groups', info.groups.length === 5 && info.groups.map(g => g.cap).join('|').length > 0,
+      note('owner sidebar has 9 groups of at most five rows',
+        info.groups.length === 9 && info.groups.every(g => g.n >= 3 && g.n <= 5) && info.groups.map(g => g.cap).join('|').length > 0,
+        info.groups.map(g => `${g.cap}(${g.n})`).join(' | '));
+      note('owner settings groups are flat single-click rows',
+        info.groups.filter(g => /ဆိုင်ဆက်တင်|အခြေခံ/.test(g.cap)).every(g => g.n >= 4),
         info.groups.map(g => `${g.cap}(${g.n})`).join(' | '));
     }
     if (role === 'waiter') {
-      note('waiter sidebar shows only work group', info.groups.length === 1 && info.groups[0].cap === 'အလုပ်ခွင်',
+      note('waiter sidebar shows only the daily-work group', info.groups.length === 1 && info.groups[0].cap === 'နေ့စဉ် အလုပ်',
         info.groups.map(g => g.cap).join(','));
     }
     if (role === 'cashier') {
@@ -257,8 +252,10 @@ for (const vp of viewports) {
         if (s.h2 !== s.label || !s.h2) checks.push(`h2("${s.h2}")!=label("${s.label}")`);
         if (s.ptFull !== s.label) checks.push(`pt-full("${s.ptFull}")!=label("${s.label}")`);
         if (s.theme !== theme) checks.push(`theme="${s.theme}" expected="${theme}"`);
+        if (s.caps.length !== 9) checks.push(`group caps=${s.caps.length}`);
         if (lang !== 'my') {
-          for (const [name, val] of [['h2', s.h2], ['pt-full', s.ptFull], ['label', s.label], ...s.panelHeads.map((h, i) => [`head${i}`, h])]) {
+          for (const [name, val] of [['h2', s.h2], ['pt-full', s.ptFull], ['label', s.label],
+            ...s.caps.map((c, i) => [`cap${i}`, c]), ...s.panelHeads.map((h, i) => [`head${i}`, h])]) {
             if (MY_RE.test(val)) checks.push(`myanmar leak in ${name}: ${val}`);
           }
         }

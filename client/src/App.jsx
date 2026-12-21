@@ -45,8 +45,8 @@ import CalculatorModal from './components/CalculatorModal.jsx';
 import { Icon, ThemeToggle, LangToggle, Modal, Field, Empty, ConfirmDialog } from './components/ui.jsx';
 import { MenuSheet } from './components/MenuSheet.jsx';
 import {
-  NAV, SETTINGS_LINKS, MOBILE_NAV, ROLE_KEY,
-  navFor, groupsFor, findNav, isActive, isSettingsKey, dedupeFirst, keyAllowed
+  NAV, MOBILE_NAV, ROLE_KEY, GROUP_KEYS,
+  navFor, groupsFor, findNav, isActive, isSettingsKey, keyAllowed
 } from './nav.js';
 import {
   getDrafts, subscribeDrafts, pendingCount, syncDrafts, cacheBootstrap, getCachedBootstrap, removeDraft
@@ -67,8 +67,10 @@ export default function App() {
   const [pendingDiscard, setPendingDiscard] = useState(null);
   const [navOpen, setNavOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [openGroup, setOpenGroup] = useState(() => localStorage.getItem('pos_nav_group') || 'work');
+  const [openGroup, setOpenGroup] = useState(() => {
+    const stored = localStorage.getItem('pos_nav_group');
+    return GROUP_KEYS.has(stored) ? stored : 'work';
+  });
   const [navFolded, setNavFolded] = useState(() => new Set());
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 980px)').matches);
   const [sideCollapsed, setSideCollapsed] = useState(() => localStorage.getItem('pos_side_collapsed') === '1');
@@ -177,8 +179,7 @@ export default function App() {
     if (!staff || navGroupView.current === view) return;
     navGroupView.current = view;
     const groups = groupsFor(staff.role, data?.role_permissions || null);
-    const inSet = isSettingsKey(view);
-    const owner = groups.find((g) => g.items.some((n) => isActive(view, n.key, inSet)));
+    const owner = groups.find((g) => g.items.some((n) => isActive(view, n.key)));
     setOpenGroup(owner ? owner.key : 'work');
     setNavFolded((prev) => (prev.size ? new Set() : prev));
   }, [view, staff, data?.role_permissions]);
@@ -194,7 +195,7 @@ export default function App() {
       if (r.top < box.top) nav.scrollTop -= box.top - r.top + pad;
       else if (r.bottom > box.bottom) nav.scrollTop += r.bottom - box.bottom + pad;
     };
-    reveal(nav.querySelector('.nav-btn.active, .nav-sub-btn.active'));
+    reveal(nav.querySelector('.nav-btn.active'));
     const sync = () => setNavEdges(prev => {
       const above = nav.scrollTop > 4;
       const more = nav.scrollHeight - nav.clientHeight - nav.scrollTop > 6;
@@ -205,7 +206,7 @@ export default function App() {
     const ro = new ResizeObserver(sync);
     ro.observe(nav);
     return () => { nav.removeEventListener('scroll', sync); ro.disconnect(); };
-  }, [view, openGroup, settingsOpen, sideCollapsed, staff?.id, narrow, navFolded]);
+  }, [view, openGroup, sideCollapsed, staff?.id, narrow, navFolded]);
 
   const reload = useCallback(async () => {
     try {
@@ -365,7 +366,6 @@ export default function App() {
   const goto = (key) => {
     setView(key);
     if (key !== 'order') setOrderId(null);
-    if (!isSettingsKey(key)) setSettingsOpen(false);
     setNavOpen(false);
     setMenuOpen(false);
     setUserOpen(false);
@@ -391,12 +391,11 @@ export default function App() {
     }
     const next = openGroup === gKey ? '' : gKey;
     setOpenGroup(next);
-    if (next !== 'system') setSettingsOpen(false);
   };
   const shopName = isEn ? (settings.shop_name_en || 'Si Daw Gyi Restaurant') : (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်');
   const shopSub = isEn ? (settings.shop_name || 'စည်တော်ကြီး စားသောက်ဆိုင်') : (settings.shop_name_en || 'Si Daw Gyi Restaurant');
   const pageNav = view === 'order' ? NAV[0] : (findNav(view) || NAV[0]);
-  const inSettings = SETTINGS_LINKS.some(s => s.key === view);
+  const inSettings = isSettingsKey(view);
   const roleLabel = t(ROLE_KEY[staff.role] || 'ကောင်တာ');
   const badge = (key) => {
     if (!data) return 0;
@@ -501,48 +500,27 @@ export default function App() {
         <nav id="sidebar-nav" ref={navRef}>
           {navGroups.map((g, i) => {
             const isGroupOpen = sideCollapsed || (narrow ? !navFolded.has(g.key) : openGroup === g.key);
-            const isCurrent = g.items.some(n => isActive(view, n.key, inSettings));
+            const isCurrent = g.items.some(n => isActive(view, n.key));
             return (
-            <div id={`nav-group-${g.key}`} className={`nav-group ${g.key} ${i === navGroups.length - 1 ? 'nav-group-last' : ''} ${isGroupOpen ? 'is-open' : ''} ${isCurrent ? 'is-current' : ''}`} key={g.key}>
+            <div id={`nav-group-${g.key}`} className={`nav-group ${g.key}${g.system ? ' system' : ''} ${i === navGroups.length - 1 ? 'nav-group-last' : ''} ${isGroupOpen ? 'is-open' : ''} ${isCurrent ? 'is-current' : ''}`} key={g.key}>
               <button type="button" className="nav-cap-btn" aria-expanded={isGroupOpen}
                 aria-controls={`nav-group-${g.key}`} onClick={() => toggleGroup(g.key)}>
                 <span>{t(g.title)}</span>
                 <span className="nav-cap-chev" aria-hidden="true"><Icon name="chevronRight" size={12} /></span>
               </button>
-              {isGroupOpen && g.items.map(n => (
-                <React.Fragment key={n.key}>
-                  <button data-nav={n.key}
-                    className={`nav-btn ${isActive(view, n.key, inSettings) ? 'active' : ''}`}
-                    aria-expanded={n.key === 'settings' ? settingsOpen : undefined}
-                    aria-controls={n.key === 'settings' ? 'nav-sub-settings' : undefined}
-                    onClick={() => {
-                      if (n.key === 'settings') {
-                        if (view === 'settings' || inSettings) { setSettingsOpen(v => !v); return; }
-                        setSettingsOpen(true);
-                        goto('settings');
-                        return;
-                      }
-                      goto(n.key);
-                    }} title={t(n.label)}>
+              {isGroupOpen && g.items.map(n => {
+                const active = isActive(view, n.key);
+                return (
+                  <button key={n.key} data-nav={n.key}
+                    className={`nav-btn ${active ? 'active' : ''}`}
+                    onClick={() => goto(n.key)} title={t(n.label)}
+                    aria-current={active ? 'page' : undefined}>
                     <span className={`ni t-${n.tone}`}><Icon name={n.icon} size={17} /></span>
                     <span className="nav-label">{t(n.label)}</span>
                     {badge(n.key) > 0 && <span className={`nav-count ${n.key === 'sales' ? 'is-info' : ''}`}>{badge(n.key)}</span>}
-                    {n.key === 'settings' && <span className={`nav-chev ${settingsOpen ? 'chev-open' : ''}`} aria-hidden="true">›</span>}
                   </button>
-                  {n.key === 'settings' && settingsOpen && (
-                    <div className="nav-sub" id="nav-sub-settings">
-                      {SETTINGS_LINKS.filter(s => keyAllowed(staff.role, rolePermissions, s.key)).map(s => (
-                        <button key={s.key} data-nav={s.key}
-                          className={`nav-sub-btn ${view === s.key ? 'active' : ''}`}
-                          onClick={() => goto(s.key)} title={t(s.label)}>
-                          <span className="nav-sub-dot" aria-hidden="true" />
-                          <span className="nav-sub-label">{t(s.label)}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </React.Fragment>
-              ))}
+                );
+              })}
             </div>
             );
           })}
@@ -710,9 +688,8 @@ export default function App() {
 
       {menuOpen && (
         <MenuSheet
-          items={dedupeFirst([...NAV, ...SETTINGS_LINKS]).filter(n => keyAllowed(staff.role, rolePermissions, n.key))}
+          items={navItems}
           view={view}
-          inSettings={inSettings}
           badge={badge}
           onPick={goto}
           onClose={() => setMenuOpen(false)}
