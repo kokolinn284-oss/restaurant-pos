@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api, money, today, apiWithMeta } from '../api.js';
-import { printViaBluetooth } from '../ble.js';
+import { printReceiptViaBluetooth } from '../ble.js';
 import { printReceiptSheet } from '../receipt.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, ConfirmDialog } from '../components/ui.jsx';
@@ -102,7 +102,7 @@ export default function DailySales({ data, staff, showToast, billPerms }) {
   const printReceipt = async () => {
     if (!receipt) return;
     try {
-      if ((settings.printer_mode || 'browser') === 'bluetooth') await printViaBluetooth(`/print/receipt/${receipt.id}`);
+      if ((settings.printer_mode || 'browser') === 'bluetooth') await printReceiptViaBluetooth(receipt, settings, t);
       else await api(`/print/receipt/${receipt.id}`, { method: 'POST' });
       showToast(t('ပရင့် ပို့ပြီးပါပြီ'));
     } catch (e) { showToast(`${t('ပရင့် မအောင်မြင်ပါ')} — ${e.message}`); }

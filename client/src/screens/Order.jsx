@@ -4,7 +4,7 @@ import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, Field, Empty, stationLabel, ConfirmDialog } from '../components/ui.jsx';
 import Receipt from '../components/Receipt.jsx';
 import { getFoodImage } from '../foodPresets.js';
-import { printViaBluetooth } from '../ble.js';
+import { printReceiptViaBluetooth } from '../ble.js';
 import { printReceiptSheet } from '../receipt.js';
 import {
   getDraft, draftToOrder, addDraftItem, changeDraftQty, saveDraftItem,
@@ -396,7 +396,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     if (!id) return;
     if (isLocal || !online) return showToast(t('အော့ဖ်လိုင်းမှာ တိုက်ရိုက် ပရင့် မရပါ — ဘရောက်ဇာ ပရင့် သုံးပါ'));
     try {
-      if ((settings.printer_mode || 'browser') === 'bluetooth') await printViaBluetooth(`/print/receipt/${id}`);
+      if ((settings.printer_mode || 'browser') === 'bluetooth') await printReceiptViaBluetooth(receipt, settings, t);
       else await api(`/print/receipt/${id}`, { method: 'POST' });
       showToast(t('ပရင့် ပို့ပြီးပါပြီ'));
     } catch (e) {

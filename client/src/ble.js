@@ -1,8 +1,10 @@
-import { api } from './api.js';
+import { renderReceiptRaster } from './receiptImage.js';
 
 /* Bluetooth thermal printer via the Web Bluetooth API (BLE only).
    Classic Bluetooth / SPP printers cannot be reached from a browser —
-   only BLE printers (most modern 58/80mm ESC/POS units) work. */
+   only BLE printers (most modern 58/80mm ESC/POS units) work.
+   Burmese text cannot be sent as ESC/POS bytes (the printer has no Myanmar
+   font / shaping), so receipts render to a canvas raster image instead. */
 
 const KEY = 'pos_ble_printer';
 const SERVICES = [
@@ -159,16 +161,6 @@ async function ensureConnected() {
   }
 }
 
-function escposBytes(text) {
-  /* the server text already carries its own trailing feed lines */
-  const body = new TextEncoder().encode(String(text ?? ''));
-  const out = new Uint8Array(2 + body.length + 3);
-  out.set([0x1b, 0x40], 0);                    // ESC @ — initialize
-  out.set(body, 2);
-  out.set([0x1d, 0x56, 0x00], 2 + body.length); // GS V 0 — full cut
-  return out;
-}
-
 async function writeAll(bytes) {
   const noResp = !!ch.properties.writeWithoutResponse && typeof ch.writeValueWithoutResponse === 'function';
   const withResp = !!ch.properties.write && typeof ch.writeValue === 'function';
@@ -190,16 +182,12 @@ async function writeAll(bytes) {
   }
 }
 
-/** Send receipt/kitchen text to the paired BLE printer. */
-export async function blePrint(text) {
-  await ensureConnected();
-  await writeAll(escposBytes(String(text ?? '')));
-}
-
-/** Fetch print text from the server, then send it over Bluetooth.
-    The click that calls this counts as the user gesture for the first-time chooser. */
-export async function printViaBluetooth(path) {
-  const { text } = await api(path);
+/** Print a receipt/kitchen ticket as a raster image over Bluetooth, so Burmese and
+    column alignment come out exactly as on screen. `order` is the client order object
+    (or pass `ticket` with kind='kitchen'). Pairing happens on this click (user gesture). */
+export async function printReceiptViaBluetooth(order, settings, t, kind = 'receipt', ticket) {
   if (!savedBle()) await blePair();
-  await blePrint(text);
+  else await ensureConnected();
+  const bytes = await renderReceiptRaster({ order, settings, t, kind, ticket });
+  await writeAll(bytes);
 }

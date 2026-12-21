@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { bleSupported, blePair, bleForget, bleConnected, savedBle, printViaBluetooth } from '../ble.js';
+import { bleSupported, blePair, bleForget, bleConnected, savedBle, printReceiptViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { Icon, Modal } from '../components/ui.jsx';
@@ -88,8 +88,7 @@ export default function SettingsPrinter({ data, reload, showToast, go }) {
     setTesting(true);
     try {
       if (mode === 'bluetooth') {
-        const qs = new URLSearchParams(changed).toString();
-        await printViaBluetooth(`/print/test${qs ? `?${qs}` : ''}`);
+        await printReceiptViaBluetooth(sample, draft, t);
       } else {
         await api('/print/test', { method: 'POST', body: JSON.stringify({ options: changed }) });
       }
