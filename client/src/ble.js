@@ -6,10 +6,28 @@ import { api } from './api.js';
 
 const KEY = 'pos_ble_printer';
 const SERVICES = [
+  '000018f0-0000-1000-8000-00805f9b34fb', // standard thermal printer BLE service (18f0)
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2', // common 58/80mm mobile ESC/POS
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455', // ISSC / Microchip transparent UART (dual-mode)
   '0000ff00-0000-1000-8000-00805f9b34fb', // generic ESC/POS BLE printers (ff00)
   '0000ffe0-0000-1000-8000-00805f9b34fb', // HM-10 style UART bridge (ffe0)
-  '49530001-79aa-488f-b682-1d4b1c3c2d0f'  // Epson ESC/POS BLE service
+  '49530001-79aa-488f-b682-1d4b1c3c2d0f', // Epson ESC/POS BLE service
+  '0000fff0-0000-1000-8000-00805f9b34fb', // OEM BLE UART
+  '0000fee7-0000-1000-8000-00805f9b34fb', // OEM / WeChat BLE bridge
+  '0000ae00-0000-1000-8000-00805f9b34fb', // JieLi / OEM BLE printer
+  '0000ae30-0000-1000-8000-00805f9b34fb', // JieLi / OEM BLE printer variant
+  'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', // POS BLE printer UART
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e', // Nordic UART Service
+  '0000af30-0000-1000-8000-00805f9b34fb'  // alternative OEM printer service
 ];
+
+/* GAP / GATT / Device-Info services never carry a writable print channel —
+   skip them in the fallback scan so we do not mistake them for the printer. */
+const SKIP_SERVICES = new Set([
+  '00001800-0000-1000-8000-00805f9b34fb',
+  '00001801-0000-1000-8000-00805f9b34fb',
+  '0000180a-0000-1000-8000-00805f9b34fb'
+]);
 
 let dev = null; // live BluetoothDevice
 let ch = null;  // writable GATT characteristic
@@ -24,25 +42,59 @@ const saveBle = d => localStorage.setItem(KEY, JSON.stringify(d));
 
 export const bleConnected = () => !!(ch && dev?.gatt?.connected);
 
-async function pickWritable(server) {
+function firstWritable(svc) {
+  return svc.getCharacteristics().then(chars =>
+    chars.find(c => c.properties.writeWithoutResponse && typeof c.writeValueWithoutResponse === 'function')
+    || chars.find(c => c.properties.write && typeof c.writeValue === 'function')
+    || null);
+}
+
+/* Known thermal/OEM services first (in order); when none match, scan every
+   permitted service for any writable characteristic — catches unusual vendor
+   UUIDs such as the YCP-801's print channel. */
+export async function pickWritable(server) {
   for (const uuid of SERVICES) {
     try {
       const svc = await server.getPrimaryService(uuid);
-      const chars = await svc.getCharacteristics();
-      const w = chars.find(c => c.properties.writeWithoutResponse && typeof c.writeValueWithoutResponse === 'function')
-        || chars.find(c => c.properties.write && typeof c.writeValue === 'function');
+      const w = await firstWritable(svc);
       if (w) return w;
     } catch { /* service not offered by this device */ }
   }
+  try {
+    const services = await server.getPrimaryServices();
+    for (const svc of services) {
+      if (SKIP_SERVICES.has(svc.uuid)) continue;
+      const w = await firstWritable(svc);
+      if (w) return w;
+    }
+  } catch { /* getPrimaryServices unavailable or none permitted */ }
   return null;
 }
 
+async function connectWithRetry(device) {
+  try {
+    return await device.gatt.connect();
+  } catch {
+    await new Promise(r => setTimeout(r, 350)); // Android / dual-mode printers often drop the very first GATT attempt
+    try {
+      return await device.gatt.connect();
+    } catch (e2) {
+      throw new Error(`ချိတ်ဆက်၍ မရပါ — ${e2?.message || e2?.name || e2}`);
+    }
+  }
+}
+
 async function attach(device) {
-  const server = await device.gatt.connect();
+  const server = await connectWithRetry(device);
   const writable = await pickWritable(server);
   if (!writable) {
+    let diag = '';
+    try {
+      const uuids = (await server.getPrimaryServices()).map(s => s.uuid);
+      diag = ` [services: ${uuids.length ? uuids.join(', ') : 'none'}]`;
+    } catch { /* cannot enumerate — fall back to the plain message */ }
     try { device.gatt.disconnect(); } catch {}
-    throw new Error('Bluetooth ပရင့်တာနှင့် ကိုက်ညီသော ESC/POS service မတွေ့ပါ');
+    throw new Error(`Bluetooth ပရင့်တာနှင့် ကိုက်ညီသော ESC/POS service မတွေ့ပါ${diag}`);
   }
   device.addEventListener('gattserverdisconnected', () => {
     if (dev === device) { dev = null; ch = null; }
@@ -67,6 +119,24 @@ export async function blePair() {
   return device;
 }
 
+/** Forget / unpair: disconnect, drop the browser pairing record, clear storage.
+    Lets the user clear a stuck pairing (e.g. a printer still bound to another
+    phone) and re-pair cleanly. Works even when the live BLE API is momentarily
+    unavailable because the saved record is always removed. */
+export async function bleForget() {
+  try { if (dev?.gatt?.connected) dev.gatt.disconnect(); } catch { /* already gone */ }
+  try {
+    const saved = savedBle();
+    if (saved && typeof navigator !== 'undefined' && navigator?.bluetooth?.getDevices) {
+      const found = (await navigator.bluetooth.getDevices()).find(d => d.id === saved.id);
+      if (found?.forget) await found.forget();
+    }
+  } catch { /* forget() unavailable — removing the saved record is enough */ }
+  dev = null;
+  ch = null;
+  try { localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
+}
+
 /** Reconnect to the previously paired device without the chooser. */
 async function ensureConnected() {
   if (bleConnected()) return;
@@ -82,8 +152,10 @@ async function ensureConnected() {
   try {
     await attach(device);
   } catch (e) {
-    if (e?.message?.includes('service')) throw e;
-    throw new Error('Bluetooth ပရင့်တာ ချိတ်ဆက်၍ မရပါ — ပရင့်တာကို ဖွင့်ပြီး ပြန်ကြိုးစားပါ');
+    if (e?.message?.includes('service')) throw e; // already carries the discovered-services diagnostic
+    // Surface the exact connect failure (busy / already paired to another phone /
+    // Classic-BT-only unit) rather than hiding it behind a generic hint.
+    throw new Error(`Bluetooth ပရင့်တာ ချိတ်ဆက်၍ မရပါ — ${e?.message || e?.name || 'unknown error'}`);
   }
 }
 
@@ -101,7 +173,7 @@ async function writeAll(bytes) {
   const noResp = !!ch.properties.writeWithoutResponse && typeof ch.writeValueWithoutResponse === 'function';
   const withResp = !!ch.properties.write && typeof ch.writeValue === 'function';
   if (!noResp && !withResp) throw new Error('ပရင့်တာက စာသား လက်ခံနိုင်ခြင်း မရှိပါ');
-  let size = 512; // shrink automatically when the BLE MTU is small
+  let size = 160; // safe band for YCP-801/OEM BLE that stall on 512-byte writes; halves to 20 on MTU errors
   let off = 0;
   while (off < bytes.length) {
     const chunk = bytes.subarray(off, Math.min(off + size, bytes.length));
@@ -114,6 +186,7 @@ async function writeAll(bytes) {
       if (lenErr && size > 20) { size = Math.max(20, Math.floor(size / 2)); continue; }
       throw new Error(`Bluetoothဖြင့် ပရင့်၍ မရပါ — ${e?.message || e?.name || ''}`.trim());
     }
+    if (noResp) await new Promise(r => setTimeout(r, 10)); // let the printer UART buffer drain between writeWithoutResponse chunks
   }
 }
 

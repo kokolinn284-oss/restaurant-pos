@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { bleSupported, blePair, bleConnected, savedBle, printViaBluetooth } from '../ble.js';
+import { bleSupported, blePair, bleForget, bleConnected, savedBle, printViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { Icon, Modal } from '../components/ui.jsx';
@@ -67,6 +67,18 @@ export default function SettingsPrinter({ data, reload, showToast, go }) {
       setBle(savedBle());
       setBleConn(true);
       showToast(t('ချိတ်ဆက်ပြီးပါပြီ'));
+    } catch (e) { showToast(e.message); }
+    setBleBusy(false);
+  };
+
+  const forgetBle = async () => {
+    if (bleBusy) return;
+    setBleBusy(true);
+    try {
+      await bleForget();
+      setBle(null);
+      setBleConn(false);
+      showToast(t('ဖြုတ်ပြီးပါပြီ'));
     } catch (e) { showToast(e.message); }
     setBleBusy(false);
   };
@@ -164,7 +176,7 @@ export default function SettingsPrinter({ data, reload, showToast, go }) {
           </>}
         >
           {editing === 'conn' && (
-            <ConnectionPane draft={draft} set={set} t={t} ble={ble} bleConn={bleConn} bleBusy={bleBusy} onPair={pairBle} />
+            <ConnectionPane draft={draft} set={set} t={t} ble={ble} bleConn={bleConn} bleBusy={bleBusy} onPair={pairBle} onForget={forgetBle} />
           )}
           {(editing === 'paper' || editing === 'tpl' || editing === 'type') && (
             <ChoicesPane kind={editing} draft={draft} set={set} t={t} />

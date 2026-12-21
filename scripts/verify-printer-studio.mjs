@@ -650,6 +650,58 @@ for (const vp of MATRIX) {
   }
 }
 
+/* ---------------- PS forget/unpair: the Forget button clears a stuck BLE pairing ---------------- */
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, locale: 'my-MM' });
+  await ctx.addInitScript((a) => {
+    localStorage.setItem('pos_auth', JSON.stringify(a));
+    localStorage.setItem('pos_lang', 'my');
+    localStorage.setItem('pos_theme', 'light');
+    localStorage.setItem('pos_nav_group', 'work');
+    // pre-seed a stuck pairing so the badge + Forget button render even with no real BLE adapter
+    localStorage.setItem('pos_ble_printer', JSON.stringify({ id: 'stuck-ycp801', name: 'YCP-801' }));
+  }, auth);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errs = [];
+  page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+  await page.goto(APP, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.app', { timeout: 15000 });
+  await page.waitForSelector('.overlay [aria-label="close"]', { timeout: 2500 }).catch(() => {});
+  await page.locator('.overlay [aria-label="close"]').first().click({ timeout: 2000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  await gotoKey(page, 'settings-printer', 1280);
+  await openRow(page, 'conn');
+  await page.locator('.modal .seg button').nth(3).click(); // Bluetooth mode
+  await page.waitForTimeout(200);
+  const before = await page.evaluate(() => ({
+    forget: document.querySelectorAll('.modal [data-action="ble-forget"]').length,
+    forgetText: (document.querySelector('.modal [data-action="ble-forget"]')?.textContent || '').trim(),
+    badges: document.querySelectorAll('.modal .badge').length,
+    stored: localStorage.getItem('pos_ble_printer'),
+  }));
+  await page.locator('.modal [data-action="ble-forget"]').click();
+  await page.waitForTimeout(400);
+  const after = await page.evaluate(() => ({
+    forget: document.querySelectorAll('.modal [data-action="ble-forget"]').length,
+    badges: document.querySelectorAll('.modal .badge').length,
+    stored: localStorage.getItem('pos_ble_printer'),
+    toast: (document.querySelector('.toast')?.textContent || '').trim(),
+  }));
+  const fails = [];
+  if (before.forget !== 1) fails.push(`forgetButtons=${before.forget}`);
+  if (before.forgetText !== 'ဖြုတ်မည်') fails.push(`label=${before.forgetText}`);
+  if (before.badges !== 1) fails.push(`badgesBefore=${before.badges}`);
+  if (!before.stored) fails.push('pairing-not-seeded');
+  if (after.forget !== 0 || after.badges !== 0) fails.push(`survived forget=${after.forget}/${after.badges}`);
+  if (after.stored !== null) fails.push(`storage=${after.stored}`);
+  if (!/ဖြုတ်ပြီး/.test(after.toast)) fails.push(`toast=${after.toast}`);
+  if (errs.length) fails.push(`errors=${errs.slice(0, 2).join(' | ')}`);
+  note('PS forget/unpair clears a stuck BLE pairing', !fails.length, fails.join(' ') || `label=${before.forgetText} storageCleared toast="${after.toast}"`);
+  if (fails.length || KEEP) await page.screenshot({ path: `${SHOTS}/ps-forget.png` });
+  await ctx.close();
+}
+
 await browser.close();
 if (owned?.server && owned.server.exitCode === null) {
   await new Promise((r) => { owned.server.once('exit', r); owned.server.kill(); setTimeout(r, 4000); });

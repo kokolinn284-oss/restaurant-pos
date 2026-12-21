@@ -93,7 +93,7 @@ export function rowSummary(key, draft, t, ble) {
   }
 }
 
-export function ConnectionPane({ draft, set, t, ble, bleConn, bleBusy, onPair }) {
+export function ConnectionPane({ draft, set, t, ble, bleConn, bleBusy, onPair, onForget }) {
   const mode = draft.printer_mode || 'browser';
   return (
     <div className="pref-pane">
@@ -125,6 +125,11 @@ export function ConnectionPane({ draft, set, t, ble, bleConn, bleBusy, onPair })
           </button>
           {ble && <span className={`badge ${bleConn ? 'ok' : 'bad'}`}>{bleConn ? t('ချိတ်ဆက်ပြီး') : t('မချိတ်ရသေးပါ')}</span>}
           {ble && <span className="muted">{ble.name}</span>}
+          {ble && (
+            <button type="button" className="btn ghost sm" data-action="ble-forget" disabled={bleBusy} onClick={onForget}>
+              <Icon name="trash" size={15} /> {t('ဖြုတ်မည်')}
+            </button>
+          )}
         </div>
         <p className="hint">
           {bleSupported()

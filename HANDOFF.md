@@ -165,7 +165,7 @@ Measured on this machine at `62cc204`: **≈22 min** total — build 1.4s, `smok
 (`0/428`), `verify-roles` 112.5s (`0/118`), `verify-toolbars` 273.8s (`0/274`),
 `verify-summary-density` 192.5s (`0 failing`), `verify-overflow` 113.0s (`0/76`),
 `verify-image-upload` 40.1s (`0/56`), `verify-pagination` 6.8s (`0/183`), `verify-probes` ≈4m9s
-(printer studio 3m12s `0/40` + bill edit 56s `0/16` = `0/56`) — `=== GATE: 0/13 steps
+(printer studio 3m12s `0/41` + bill edit 56s `0/16` = `0/57`) — `=== GATE: 0/13 steps
 failing ===`. The nine-group sidebar is what pushed `verify-nav` and `verify-roles` up: the roles
 gate now also walks a `800×393` drawer and the five-row system group, and the nav gate sweeps nine
 group headers per language.
