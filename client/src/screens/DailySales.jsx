@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, money, today, apiWithMeta } from '../api.js';
 import { printViaBluetooth } from '../ble.js';
+import { printReceiptSheet } from '../receipt.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, Modal, ConfirmDialog } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination, LoadMoreBar } from '../components/DataTableToolbar.jsx';
@@ -285,7 +286,7 @@ export default function DailySales({ data, staff, showToast }) {
         <Modal title={t('ဘောက်ချာ')} wide onClose={() => setReceipt(null)}
           footer={<>
             <button className="btn ghost" onClick={() => setReceipt(null)}>{t('ပိတ်')}</button>
-            <button className="btn ghost" onClick={() => window.print()}><Icon name="print" size={16} /> {t('ပရင့်ထုတ်')}</button>
+            <button className="btn ghost" onClick={() => printReceiptSheet(settings)}><Icon name="print" size={16} /> {t('ပရင့်ထုတ်')}</button>
             {staff?.role === 'owner' && receipt.status === 'paid' && (
               <button className="btn danger" onClick={voidPaid}>
                 <Icon name="trash" size={16} /> {t('ဘီလ်ပယ်ဖျက်')}

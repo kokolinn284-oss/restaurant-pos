@@ -423,3 +423,53 @@ select {
     min-width: 0;
   }
 }
+
+/* ---------------- 8. Printer studio: setting rows + live receipt preview ---------------- */
+
+/* Phone/small-tablet: rows stack above the preview; >=1024px the preview becomes a sticky side column. */
+.two-col.printer-studio { align-items: start; }
+.printer-studio > * { min-width: 0; }
+.pref-row { min-height: 56px; padding: 10px 14px; gap: 12px; }
+.pref-row .grow { flex: 1 1 auto; min-width: 0; }
+.pref-row strong { display: block; font-size: 14px; font-weight: 700; line-height: 1.45; color: var(--ink); }
+.pref-row small { display: block; font-size: 12px; color: var(--muted); line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pref-row .pref-chev { flex: 0 0 auto; display: inline-flex; color: var(--muted); }
+.pref-ico {
+  width: 38px; height: 38px; border-radius: 12px; flex: 0 0 38px;
+  display: grid; place-items: center;
+  background: var(--brand-soft); color: var(--brand-ink);
+}
+.pref-ico.amber { background: var(--amber-soft); color: var(--amber-ink); }
+.pref-ico.indigo { background: var(--indigo-soft); color: var(--indigo); }
+.pref-ico.ok { background: var(--ok-soft); color: var(--ok); }
+.pref-ico.rose { background: var(--rose-soft); color: var(--rose); }
+
+.pref-pane { display: grid; gap: 13px; }
+.pref-pane .seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); width: 100%; gap: 4px; }
+.pref-pane .seg button { min-height: 44px; justify-content: center; padding: 6px 8px; }
+
+.pref-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 2px 0; }
+.pref-toggle-row .grow { flex: 1 1 auto; min-width: 0; }
+.pref-toggle-row strong { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.45; color: var(--ink); }
+.pref-toggle-row small { display: block; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.pref-toggle-row > .switch { flex: 0 0 auto; }
+.pref-toggle-row.off strong { color: var(--muted); }
+
+.pref-range-row { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.pref-range-row input[type="range"] { flex: 1 1 auto; min-width: 0; accent-color: var(--brand); height: 36px; }
+.pref-range-row output { min-width: 34px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.pref-logo-prev { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); min-width: 0; }
+.pref-logo-prev img { width: 48px; height: 48px; object-fit: contain; border-radius: 8px; background: #fff; padding: 3px; flex: 0 0 48px; }
+.pref-logo-prev .grow { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 1.5; }
+
+.pos-preview .panel-head { margin-bottom: 10px; }
+.pos-preview-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 4px 2px 6px; }
+.pos-preview .receipt-sheet { max-width: none; }
+.pos-preview .r-feed { display: block; height: calc(var(--r-lines, 3) * 1.15em); }
+.pos-preview-hint { margin: 8px 0 0; }
+
+@media (min-width: 1024px) {
+  .two-col.printer-studio { grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); }
+  .printer-studio .pos-preview { position: sticky; top: 12px; }
+}

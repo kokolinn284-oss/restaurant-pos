@@ -769,7 +769,7 @@ export default function CustomerCatalog({ onBackToPos = null }) {
                     className="stepper-btn"
                     onClick={() => setDetailQty(Math.max(1, detailQty - 1))}
                     disabled={detailQty <= 1}
-                    aria-label={L('အရေအတွက် လျှော့', 'Decrease quantity')}
+                    aria-label={L('အရေအတွက် လျှော့', 'Decrease quantity', '减少数量')}
                   >
                     -
                   </button>
@@ -778,7 +778,7 @@ export default function CustomerCatalog({ onBackToPos = null }) {
                     type="button"
                     className="stepper-btn"
                     onClick={() => setDetailQty(detailQty + 1)}
-                    aria-label={L('အရေအတွက် တိုး', 'Increase quantity')}
+                    aria-label={L('အရေအတွက် တိုး', 'Increase quantity', '增加数量')}
                   >
                     +
                   </button>
@@ -933,8 +933,8 @@ export default function CustomerCatalog({ onBackToPos = null }) {
                             type="button"
                             className="tis-btn"
                             onClick={() => updateTrayQty(idx, -1)}
-                            title={L('လျော့မည်', 'Decrease')}
-                            aria-label={L('လျော့မည်', 'Decrease')}
+                            title={L('လျော့မည်', 'Decrease', '减少')}
+                            aria-label={L('လျော့မည်', 'Decrease', '减少')}
                           >
                             -
                           </button>
@@ -943,8 +943,8 @@ export default function CustomerCatalog({ onBackToPos = null }) {
                             type="button"
                             className="tis-btn"
                             onClick={() => updateTrayQty(idx, 1)}
-                            title={L('တိုးမည်', 'Increase')}
-                            aria-label={L('တိုးမည်', 'Increase')}
+                            title={L('တိုးမည်', 'Increase', '增加')}
+                            aria-label={L('တိုးမည်', 'Increase', '增加')}
                           >
                             +
                           </button>

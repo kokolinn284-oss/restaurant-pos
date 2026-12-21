@@ -5,6 +5,7 @@ import { Icon, Modal, Field, Empty, stationLabel, ConfirmDialog } from '../compo
 import Receipt from '../components/Receipt.jsx';
 import { getFoodImage } from '../foodPresets.js';
 import { printViaBluetooth } from '../ble.js';
+import { printReceiptSheet } from '../receipt.js';
 import {
   getDraft, draftToOrder, addDraftItem, changeDraftQty, saveDraftItem,
   removeDraftItem, sendDraftKitchen, payDraft, removeDraft
@@ -355,6 +356,9 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     await reload();
     const change = Number(result.change) || 0;
     showToast(`${t('ငွေရှင်းပြီးပါပြီ')} · ${money(result.total)}${change > 0 ? ` · ${t('ပြန်အမ်းငွေ')} ${money(change)}` : ''}`);
+    if (String(settings.receipt_auto_print) === 'true' && (settings.printer_mode || 'browser') !== 'browser') {
+      await sendDirect(o.id);
+    }
   };
 
   const offlinePaid = (info) => {
@@ -370,17 +374,19 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     syncNow?.(true);
   };
 
-  const printDirect = async () => {
-    if (!receipt) return;
+  const sendDirect = async (id) => {
+    if (!id) return;
     if (isLocal || !online) return showToast(t('အော့ဖ်လိုင်းမှာ တိုက်ရိုက် ပရင့် မရပါ — ဘရောက်ဇာ ပရင့် သုံးပါ'));
     try {
-      if ((settings.printer_mode || 'browser') === 'bluetooth') await printViaBluetooth(`/print/receipt/${receipt.id}`);
-      else await api(`/print/receipt/${receipt.id}`, { method: 'POST' });
+      if ((settings.printer_mode || 'browser') === 'bluetooth') await printViaBluetooth(`/print/receipt/${id}`);
+      else await api(`/print/receipt/${id}`, { method: 'POST' });
       showToast(t('ပရင့် ပို့ပြီးပါပြီ'));
     } catch (e) {
       showToast(`${t('ပရင့် မအောင်မြင်ပါ')} — ${e.message}`);
     }
   };
+
+  const printDirect = () => sendDirect(receipt?.id);
 
   const closeReceipt = () => {
     setReceipt(null);
@@ -807,7 +813,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
         <Modal title={receipt.status === 'open' ? t('ကြိုတင်ဘေလ် (Check Bill)') : t('ဘောက်ချာ')} wide onClose={closeReceipt}
           footer={<>
             <button className="btn ghost" onClick={closeReceipt}>{t('ပိတ်')}</button>
-            <button className="btn ghost" onClick={() => window.print()}><Icon name="print" size={16} /> {t('ပရင့်ထုတ်')}</button>
+            <button className="btn ghost" onClick={() => printReceiptSheet(settings)}><Icon name="print" size={16} /> {t('ပရင့်ထုတ်')}</button>
             {settings.printer_mode !== 'browser' && !isLocal && online && (
               <button className="btn ghost" onClick={printDirect}><Icon name="print" size={16} /> {t('တိုက်ရိုက် ပရင့်')}</button>
             )}

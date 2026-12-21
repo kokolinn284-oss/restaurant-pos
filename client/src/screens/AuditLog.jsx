@@ -4,6 +4,7 @@ import { useI18n } from '../i18n.jsx';
 import { Icon, Empty } from '../components/ui.jsx';
 import { DataTableToolbar, Pagination } from '../components/DataTableToolbar.jsx';
 import { SummarySection, useSummaryToggle } from '../components/datapos.jsx';
+import { auditReason } from '../auditReasons.js';
 import { useDatePreset } from '../reportRange.js';
 import { downloadCsv } from '../csv.js';
 import { shopDateTime12 } from '../time.js';
@@ -35,7 +36,7 @@ const ACTION_LABEL = {
   paid_void: 'ငွေရှင်းပြီး ဘောက်ချာ ပယ်ဖျက်',
   credit_unpay: 'အကြွေး ဆပ်မှု ပြန်ညှိ',
   price_override: 'ဈေးနှုန်း ပြင်ရန် ကြိုးစား',
-  qty_reduce: 'အရေအတွက် လျှော့',
+  qty_reduce: 'အရေအတွက် လျှော့ချခြင်း',
   discount: 'လျှော့ငွေ ပေး',
   discount_override: 'ဆိုင်ရှင် PIN ဖြင့် လျှော့ငွေ',
   item_create: 'ဟင်း အသစ် ထည့်',
@@ -46,7 +47,7 @@ const ACTION_LABEL = {
   stock_move: 'စတော့ လှုပ်ရှား',
   stock_count: 'စတော့ ရေတွက်',
   settings_edit: 'ဆက်တင် ပြင်',
-  staff_edit: 'ဝန်ထမ်း ပြင်',
+  staff_edit: 'ဝန်ထမ်း အချက်အလက် ပြင်',
   customer_delete: 'အဖွဲ့ဝင် ဖျက်',
 };
 
@@ -90,6 +91,7 @@ export default function AuditLog({ showToast }) {
   useEffect(() => { setPage(1); }, [from, to, action, staffId, searchQ, pageSize]);
 
   const actionLabel = (a) => t(ACTION_LABEL[a] || a);
+  const reasonLabel = (r) => auditReason(r, t);
   const totalActions = useMemo(() => (data.actions || []).reduce((s, a) => s + a.n, 0), [data.actions]);
 
   const topActions = [...(data.actions || [])]
@@ -102,7 +104,7 @@ export default function AuditLog({ showToast }) {
       [t('အချိန်'), t('လုပ်ဆောင်ချက်'), t('ဝန်ထမ်း'), t('Order'), t('စားပွဲ'), t('ဟင်း'), t('အရေအတွက်'), t('ပမာဏ'), t('အကြောင်းပြချက်')],
       (data.rows || []).map(r => [
         shopDateTime12(r.created_at), actionLabel(r.action), r.actor_name || '', r.order_no || '', r.table_name || '',
-        r.item_name || '', r.qty || '', r.amount || 0, r.reason || ''
+        r.item_name || '', r.qty || '', r.amount || 0, reasonLabel(r)
       ]));
   };
 
@@ -211,7 +213,7 @@ export default function AuditLog({ showToast }) {
                       </div>
                     </td>
                     <td className="right nowrap">{r.amount ? money(r.amount) : '—'}</td>
-                    <td className="muted audit-reason">{r.reason || '—'}</td>
+                    <td className="muted audit-reason" title={r.reason || ''}>{reasonLabel(r) || '—'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -6,6 +6,7 @@ import { postStockMove, moveDelta, MOVE_TYPES } from '../services/stock.js';
 import { countSheet, createStockCount, countDetail, recentCounts } from '../services/counts.js';
 import { listCategories, listUnits } from './productsettings.js';
 import { logAudit } from '../services/audit-trail.js';
+import { RQ } from '../services/audit-reasons.js';
 
 const MOVE_LABEL = {
   in: 'ထည့်', out: 'ထုတ်', sale: 'အရောင်း', sale_cancel: 'အရောင်း ပြန်',
@@ -165,6 +166,8 @@ inventoryRouter.post('/api/inventory/:id/move', (req, res) => {
       action: 'stock_move', itemName: item?.name || `#${id}`, qty,
       amount: Math.abs(qty) * (Number(item?.cost) || 0),
       reason: [MOVE_LABEL[type] || type, note, reason].filter(Boolean).join(' · '),
+      reasonKey: RQ.STOCK_MOVE,
+      reasonArgs: { type: MOVE_LABEL[type] || type, note, reason },
       staff: req.staff
     });
     res.json({ ok: true, balance: result.balance, negative: result.negative, warning: negativeWarning(result) });
@@ -370,6 +373,8 @@ inventoryRouter.post('/api/stock-counts', (req, res) => {
     logAudit({
       action: 'stock_count', itemName: `${Array.isArray(items) ? items.length : 0} ခု`,
       reason: [post !== false ? 'ရေတွက် တင်ပြီး' : 'ဒရာဖ် သိမ်း', location, note].filter(Boolean).join(' · '),
+      reasonKey: RQ.STOCK_COUNT_SAVED,
+      reasonArgs: { posted: post !== false, location, note },
       staff: req.staff
     });
     res.json({ ok: true, ...result });

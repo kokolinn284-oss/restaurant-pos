@@ -5,10 +5,11 @@ import crypto from 'node:crypto';
 import { db, DATA_DIR, getSettings, setSettings, tableStatus, hashPin, verifyPin, createSnapshot, removeSnapshot } from '../db.js';
 import { ymdLocal, getStations, getUnits, resolveStation, readSettingsList, saveSettingsList, pageParams, sendPaged, timezoneReport, sqliteTimezone } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
-import { buildReceiptText, buildKitchenText, runPrinter } from '../services/printer.js';
+import { buildReceiptText, buildKitchenText, buildSampleReceiptText, runPrinter } from '../services/printer.js';
 import { currentShift } from './finance.js';
 import { isDemo } from '../utils/demo.js';
 import { logAudit } from '../services/audit-trail.js';
+import { RQ } from '../services/audit-reasons.js';
 import { PERMISSION_MODULES, DEFAULT_ROLE_PERMISSIONS, getRolePermissions, saveRolePermissions, resetRolePermissions } from '../services/permissions.js';
 
 const ROLE_LABEL = { owner: 'ဆိုင်ရှင်', cashier: 'ကောင်တာ', waiter: 'စားပွဲထိုး' };
@@ -17,8 +18,37 @@ const SETTING_LABEL = {
   shop_name: 'ဆိုင်အမည်', shop_name_en: 'ဆိုင်အမည် (အင်္ဂလိပ်)', address: 'လိပ်စာ', phone: 'ဖုန်း',
   tax_rate: 'အခွန်နှုန်း', service_rate: 'ဝန်ဆောင်ခ နှုန်း', max_discount_pct: 'အများဆုံး လျှော့ရာခိုင်',
   point_value: 'မှတ်စု တန်ဖိုး', printer_mode: 'ပရင့်တာ နည်းလမ်း', printer_name: 'ပရင့်တာ အမည်',
-  printer_host: 'ပရင့်တာ လိပ်စာ', printer_port: 'ပရင့်တာ ပורတ်', footer: 'အောက်စာ', header: 'အပေါ်စာ'
+  printer_host: 'ပရင့်တာ လိပ်စာ', printer_port: 'ပရင့်တာ ပורတ်', footer: 'အောက်စာ', header: 'အပေါ်စာ',
+  receipt_printer_width: 'စာရွာအရွယ်', receipt_template: 'ဘောက်ချာ ပုံစံ'
 };
+
+/* Unsaved draft values the studio may pass to Test Print without touching settings. */
+const TEST_OPTION_KEYS = new Set([
+  'shop_name', 'shop_name_en', 'address', 'phone', 'footer', 'tax_rate', 'service_rate',
+  'receipt_printer_width', 'receipt_template', 'receipt_show_table', 'receipt_show_staff',
+  'receipt_show_customer', 'receipt_show_tax', 'receipt_show_payments', 'receipt_show_logo',
+  'receipt_font_size', 'receipt_line_spacing', 'receipt_text_darkness', 'receipt_feed_lines',
+  'receipt_tagline', 'receipt_header_title', 'receipt_auto_print'
+]);
+
+function withTestOptions(base, extra) {
+  const out = { ...base };
+  if (extra && typeof extra === 'object') {
+    for (const k of TEST_OPTION_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(extra, k) && ['string', 'number', 'boolean'].includes(typeof extra[k])) {
+        out[k] = String(extra[k]);
+      }
+    }
+  }
+  return out;
+}
+
+/* A change part is a plain label or a template carrying the old/new values, so the audit row
+   keeps searchable prose while client/src/auditReasons.js rebuilds the line in another language. */
+const changesProse = (parts) => parts
+  .map((p) => (typeof p === 'string' ? p : p.tpl.replace('{from}', p.from).replace('{to}', p.to)))
+  .filter(Boolean)
+  .join(' · ');
 
 export const settingsRouter = Router();
 
@@ -172,7 +202,10 @@ settingsRouter.delete('/api/customers/:id', (req, res) => {
   const debt = db.prepare('SELECT COUNT(*) AS c FROM credits WHERE customer_id = ? AND settled_at IS NULL').get(cur.id).c;
   if (debt) return res.status(409).json({ error: 'အကြွေး ကျန်နေသေး၍ မဖျက်နိုင်ပါ' });
   db.prepare('DELETE FROM customers WHERE id = ?').run(cur.id);
-  logAudit({ action: 'customer_delete', itemName: cur.name, reason: 'အဖွဲ့ဝင် ဖျက်', staff: req.staff });
+  logAudit({
+    action: 'customer_delete', itemName: cur.name, reason: 'အဖွဲ့ဝင် ဖျက်',
+    reasonKey: RQ.MEMBER_DELETED, staff: req.staff
+  });
   res.json({ ok: true });
 });
 
@@ -203,7 +236,11 @@ settingsRouter.post('/api/staff', (req, res) => {
     return res.status(409).json({ error: 'ဒီ PIN ကို အခြားဝန်ထမ်း အသုံးပြုနေပါသည်' });
   }
   const r = db.prepare('INSERT INTO staff (name, pin, role) VALUES (?, ?, ?)').run(cleanName, hashPin(cleanPin), role);
-  logAudit({ action: 'staff_edit', itemName: cleanName, reason: `ဝန်ထမ်း အသစ် ထည့် · ${ROLE_LABEL[role] || role}`, staff: req.staff });
+  logAudit({
+    action: 'staff_edit', itemName: cleanName,
+    reason: `ဝန်ထမ်း အသစ် ထည့် · ${ROLE_LABEL[role] || role}`,
+    reasonKey: RQ.STAFF_CREATED, reasonArgs: { role: ROLE_LABEL[role] || role }, staff: req.staff
+  });
   res.json({ id: r.lastInsertRowid });
 });
 
@@ -230,11 +267,16 @@ settingsRouter.patch('/api/staff/:id', (req, res) => {
   }
   const changes = [];
   if (nextName !== cur.name) changes.push('အမည် ပြောင်း');
-  if (nextRole !== cur.role) changes.push(`ရာထူး ${ROLE_LABEL[cur.role] || cur.role} → ${ROLE_LABEL[nextRole] || nextRole}`);
+  if (nextRole !== cur.role) {
+    changes.push({ tpl: 'ရာထူး {from} → {to}', from: ROLE_LABEL[cur.role] || cur.role, to: ROLE_LABEL[nextRole] || nextRole });
+  }
   if (nextActive !== (cur.active ? 1 : 0)) changes.push(nextActive ? 'အကောင့် ပြန်ဖွင့်' : 'အကောင့် ပိတ်');
   if (pinChanged) changes.push('PIN ပြန်သတ်မှတ်');
   if (changes.length) {
-    logAudit({ action: 'staff_edit', itemName: nextName, reason: changes.join(' · '), staff: req.staff });
+    logAudit({
+      action: 'staff_edit', itemName: nextName, reason: changesProse(changes),
+      reasonKey: RQ.STAFF_CHANGED, reasonArgs: { changes }, staff: req.staff
+    });
   }
   res.json({ ok: true });
 });
@@ -309,8 +351,7 @@ settingsRouter.post('/api/print/kitchen/:id', async (req, res) => {
 
 settingsRouter.post('/api/print/test', async (req, res) => {
   try {
-    const s = getSettings();
-    await runPrinter(`${s.shop_name || 'POS'}\nPrinter test OK\n${new Date().toLocaleString('en-GB')}\n\n`);
+    await runPrinter(buildSampleReceiptText(withTestOptions(getSettings(), req.body?.options)));
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
@@ -328,8 +369,7 @@ settingsRouter.get('/api/print/kitchen/:id', (req, res) => {
 });
 
 settingsRouter.get('/api/print/test', (req, res) => {
-  const s = getSettings();
-  res.json({ text: `${s.shop_name || 'POS'}\nPrinter test OK\n${new Date().toLocaleString('en-GB')}\n\n` });
+  res.json({ text: buildSampleReceiptText(withTestOptions(getSettings(), req.query)) });
 });
 
 
@@ -342,11 +382,19 @@ settingsRouter.patch('/api/settings', (req, res) => {
   broadcast('settings');
   const keys = Object.keys(body).filter((k) => String(prev[k] ?? '') !== String(body[k] ?? ''));
   if (keys.length) {
-    const named = keys.map((k) => SETTING_LABEL[k]).filter(Boolean);
-    const rest = keys.length - named.length;
+    const printerKeys = keys.filter((k) => /^(receipt|printer)_/.test(k));
+    const grouped = printerKeys.length >= 3;
+    const names = grouped ? ['ပရင့်တာ ဆက်တင်များ'] : [];
+    let rest = 0;
+    for (const k of keys) {
+      if (grouped && printerKeys.includes(k)) continue;
+      if (SETTING_LABEL[k]) names.push(SETTING_LABEL[k]);
+      else rest++;
+    }
     logAudit({
       action: 'settings_edit', itemName: 'ဆက်တင်',
-      reason: [...named, rest > 0 ? `အခြား ${rest} ခု` : ''].filter(Boolean).join(' · '),
+      reason: [...names, rest > 0 ? `အခြား ${rest} ခု` : ''].filter(Boolean).join(' · '),
+      reasonKey: RQ.SETTINGS_CHANGED, reasonArgs: { names, rest },
       staff: req.staff
     });
   }
@@ -401,7 +449,8 @@ settingsRouter.put('/api/role-permissions', (req, res) => {
   logAudit({
     action: 'settings_edit',
     itemName: 'ရာထူး ခွင့်ပြုချက်များ',
-    reason: 'Role permissions updated',
+    reason: 'ရာထူး ခွင့်ပြုချက်များ ပြင်ဆင်ပြီး',
+    reasonKey: RQ.ROLE_PERMS_UPDATED,
     staff: req.staff
   });
   res.json({ ok: true, permissions: saved });
@@ -414,7 +463,8 @@ settingsRouter.post('/api/role-permissions/reset', (req, res) => {
   logAudit({
     action: 'settings_edit',
     itemName: 'ရာထူး ခွင့်ပြုချက်များ',
-    reason: 'Reset role permissions to safe defaults',
+    reason: 'ရာထူး ခွင့်ပြုချက်များ မူလအတိုင်း ပြန်ဆင့်',
+    reasonKey: RQ.ROLE_PERMS_RESET,
     staff: req.staff
   });
   res.json({ ok: true, permissions: saved });

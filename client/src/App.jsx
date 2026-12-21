@@ -466,7 +466,7 @@ export default function App() {
       case 'settings-tables': return <SettingsTables data={data} reload={reload} showToast={showToast} onLogout={logout} />;
       case 'settings-staff': return <SettingsStaff data={data} reload={reload} showToast={showToast} onLogout={logout} />;
       case 'settings-roles': return <SettingsRoles data={data} reload={reload} showToast={showToast} />;
-      case 'settings-printer': return <SettingsPrinter data={data} reload={reload} showToast={showToast} onLogout={logout} />;
+      case 'settings-printer': return <SettingsPrinter data={data} reload={reload} showToast={showToast} onLogout={logout} go={goto} />;
       default:
         return <Tables data={data} openOrder={openOrder} reload={reload} showToast={showToast} staff={staff}
           online={online} drafts={drafts} syncNow={runSync} />;

@@ -88,7 +88,8 @@ async function ensureConnected() {
 }
 
 function escposBytes(text) {
-  const body = new TextEncoder().encode(`${text}\n\n\n`);
+  /* the server text already carries its own trailing feed lines */
+  const body = new TextEncoder().encode(String(text ?? ''));
   const out = new Uint8Array(2 + body.length + 3);
   out.set([0x1b, 0x40], 0);                    // ESC @ — initialize
   out.set(body, 2);

@@ -4,6 +4,7 @@ import { ymdLocal, normalizeTs, naiveShopTs, roundQty, HttpError, pageParams, se
 import { broadcast } from '../services/sse.js';
 import { applyRecipe } from '../services/stock.js';
 import { logAudit } from '../services/audit-trail.js';
+import { RQ } from '../services/audit-reasons.js';
 
 export const ordersRouter = Router();
 
@@ -156,6 +157,7 @@ ordersRouter.post('/api/orders/:id/items', (req, res) => {
       qty: line.qty,
       amount: line.sentPrice,
       reason: `ပို့လာသည့် ဈေး ${line.sentPrice} → သိမ်းသည့် ဈေး ${line.price}`,
+      reasonKey: RQ.PRICE_OVERRIDDEN, reasonArgs: { from: line.sentPrice, to: line.price },
       staff: req.staff
     });
   }
@@ -215,6 +217,8 @@ ordersRouter.patch('/api/order-items/:id', (req, res) => {
     if (cur.stock_deducted && newQty !== cur.qty) applyRecipe(cur.item_id, cur.order_id, newQty - cur.qty);
     if ((cur.status === 'cooking' || cur.status === 'served') && newQty < cur.qty) {
       const diff = cur.qty - newQty;
+      /* A reason typed by the staff is data, not a label: only the system fallback is keyed. */
+      const typed = String(reason || note || '').trim();
       logAudit({
         action: 'qty_reduce',
         orderId: cur.order_id,
@@ -223,7 +227,8 @@ ordersRouter.patch('/api/order-items/:id', (req, res) => {
         itemName: cur.name,
         qty: diff,
         amount: Math.round(cur.price * diff),
-        reason: String(reason || note || 'အရေအတွက် လျှော့ချခြင်း'),
+        reason: typed || 'အရေအတွက် လျှော့ချခြင်း',
+        ...(typed ? {} : { reasonKey: RQ.QTY_REDUCED }),
         staff: req.staff
       });
     }
@@ -458,6 +463,8 @@ function logDiscount({ order, result, approval, staff }) {
     qty: 0,
     amount: result.discount,
     reason: `${pct}% လျှော့${approval?.approvedBy ? ` · ${approval.approvedBy} (ဆိုင်ရှင်) အတည်ပြု` : ''}`,
+    reasonKey: RQ.DISCOUNT_APPLIED,
+    reasonArgs: { pct, approver: approval?.approvedBy || '' },
     staff
   });
 }
@@ -765,6 +772,7 @@ ordersRouter.post('/api/orders/:id/void', (req, res) => {
       }
     }
     if (activeItems.length > 0 || order.total > 0) {
+      const refundText = refunded.map(r => `${r.name} ${Number(r.amount).toLocaleString('en-US')}`).join(', ');
       logAudit({
         action: order.status === 'paid' ? 'paid_void' : 'order_void',
         orderId: id,
@@ -773,9 +781,9 @@ ordersRouter.post('/api/orders/:id/void', (req, res) => {
         itemName: `${activeItems.length} မျိုး`,
         qty: activeItems.reduce((s, it) => s + (Number(it.qty) || 0), 0),
         amount: order.total || activeTotal,
-        reason: (reason || 'ဘီလ်ပယ်ဖျက်ခြင်း') + (refunded.length
-          ? ` [ငွေပြန်အမ်း: ${refunded.map(r => `${r.name} ${Number(r.amount).toLocaleString('en-US')}`).join(', ')}]`
-          : ''),
+        reason: (reason || 'ဘီလ်ပယ်ဖျက်ခြင်း') + (refundText ? ` [ငွေပြန်အမ်း: ${refundText}]` : ''),
+        reasonKey: RQ.BILL_VOIDED,
+        reasonArgs: { user: String(reason || '').trim(), refunds: refunded.map(r => ({ method: r.method, name: r.name, amount: Number(r.amount) })) },
         staff: req.staff
       });
     }

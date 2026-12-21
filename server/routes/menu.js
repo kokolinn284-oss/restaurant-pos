@@ -4,6 +4,7 @@ import { roundQty, resolveStation } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { applyRecipe } from '../services/stock.js';
 import { logAudit } from '../services/audit-trail.js';
+import { RQ } from '../services/audit-reasons.js';
 
 export const menuRouter = Router();
 
@@ -63,7 +64,11 @@ menuRouter.post('/api/items', (req, res) => {
     .run(catId, cleanName, priceNum, costNum, String(unit || '').trim(), available ? 1 : 0, Number(sort) || 0,
       is_alcohol ? 1 : 0, stationValue, String(image || ''), String(code || '').trim());
   broadcast('menu');
-  logAudit({ action: 'item_create', itemName: cleanName, amount: priceNum, reason: `အသစ် ထည့် · ဈေးနှုန်း ${priceNum}`, staff: req.staff });
+  logAudit({
+    action: 'item_create', itemName: cleanName, amount: priceNum,
+    reason: `အသစ် ထည့် · ဈေးနှုန်း ${priceNum}`,
+    reasonKey: RQ.DISH_CREATED, reasonArgs: { price: priceNum }, staff: req.staff
+  });
   res.json({ id: r.lastInsertRowid });
 });
 
@@ -117,13 +122,24 @@ menuRouter.patch('/api/items/:id', (req, res) => {
   if (nextImage !== (cur.image || '')) edits.push('ပုံ');
   if (nextCode !== (cur.code || '')) edits.push('ကုဒ်');
   if (nextPrice !== cur.price) {
-    logAudit({ action: 'item_price', itemName: nextName, amount: nextPrice, reason: `ဈေးနှုန်း ${cur.price} → ${nextPrice}`, staff: req.staff });
+    logAudit({
+      action: 'item_price', itemName: nextName, amount: nextPrice,
+      reason: `ဈေးနှုန်း ${cur.price} → ${nextPrice}`,
+      reasonKey: RQ.DISH_PRICE_CHANGED, reasonArgs: { from: cur.price, to: nextPrice }, staff: req.staff
+    });
   }
   if (nextAvail !== (cur.available ? 1 : 0)) {
-    logAudit({ action: 'item_avail', itemName: nextName, reason: nextAvail ? 'ရောင်းချမှု ဖွင့်' : 'ရောင်းချမှု ပိတ်', staff: req.staff });
+    logAudit({
+      action: 'item_avail', itemName: nextName,
+      reason: nextAvail ? 'ရောင်းချမှု ဖွင့်' : 'ရောင်းချမှု ပိတ်',
+      reasonKey: nextAvail ? RQ.DISH_SALE_ON : RQ.DISH_SALE_OFF, staff: req.staff
+    });
   }
   if (edits.length) {
-    logAudit({ action: 'item_edit', itemName: nextName, amount: nextPrice, reason: edits.join(' · '), staff: req.staff });
+    logAudit({
+      action: 'item_edit', itemName: nextName, amount: nextPrice, reason: edits.join(' · '),
+      reasonKey: RQ.DISH_FIELDS_EDITED, reasonArgs: { fields: edits }, staff: req.staff
+    });
   }
   res.json({ ok: true });
 });
@@ -145,7 +161,10 @@ menuRouter.post('/api/items/bulk-delete', (req, res) => {
     return res.status(500).json({ error: e.message });
   }
   broadcast('menu');
-  logAudit({ action: 'item_delete', itemName: `${ids.length} ခု`, reason: 'အစုလိုက် ဖျက်သိမ်း', staff: req.staff });
+  logAudit({
+    action: 'item_delete', itemName: `${ids.length} ခု`, reason: 'အစုလိုက် ဖျက်သိမ်း',
+    reasonKey: RQ.BULK_DELETED, staff: req.staff
+  });
   res.json({ ok: true, count: ids.length });
 });
 
@@ -165,7 +184,8 @@ menuRouter.post('/api/items/bulk-status', (req, res) => {
   broadcast('menu');
   logAudit({
     action: 'item_avail', itemName: `${ids.length} ခု`,
-    reason: val ? 'အစုလိုက် ရောင်းချမှု ဖွင့်' : 'အစုလိုက် ရောင်းချမှု ပိတ်', staff: req.staff
+    reason: val ? 'အစုလိုက် ရောင်းချမှု ဖွင့်' : 'အစုလိုက် ရောင်းချမှု ပိတ်',
+    reasonKey: val ? RQ.BULK_SALE_ON : RQ.BULK_SALE_OFF, staff: req.staff
   });
   res.json({ ok: true, count: ids.length });
 });
@@ -262,7 +282,10 @@ menuRouter.delete('/api/items/:id', (req, res) => {
     return res.status(500).json({ error: e.message });
   }
   broadcast('menu');
-  logAudit({ action: 'item_delete', itemName: cur.name, amount: cur.price, reason: 'ဟင်း ဖျက်သိမ်း', staff: req.staff });
+  logAudit({
+    action: 'item_delete', itemName: cur.name, amount: cur.price, reason: 'ဟင်း ဖျက်သိမ်း',
+    reasonKey: RQ.DISH_DELETED, staff: req.staff
+  });
   res.json({ ok: true });
 });
 

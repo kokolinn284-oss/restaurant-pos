@@ -3,6 +3,7 @@ import { db, getSettings } from '../db.js';
 import { ymdLocal, normalizeTs, pageParams, sendPaged } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { logAudit } from '../services/audit-trail.js';
+import { RQ } from '../services/audit-reasons.js';
 
 export const financeRouter = Router();
 
@@ -58,6 +59,7 @@ financeRouter.post('/api/credits/:id/pay', (req, res) => {
       itemName: debtor?.name || '',
       amount,
       reason: `အကြွေး ပြန်ရှင်း (${method})`,
+      reasonKey: RQ.CREDIT_REPAID, reasonArgs: { method },
       staff: req.staff
     });
     db.exec('COMMIT');

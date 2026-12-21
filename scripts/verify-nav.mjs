@@ -184,7 +184,7 @@ async function snapshot(page) {
       const read = await page.evaluate((gid) => {
         const el = document.getElementById(gid);
         return {
-          cap: (el.querySelector('.nav-cap-btn')?.textContent || el.querySelector('.nav-cap')?.textContent || '').trim(),
+          cap: (el.querySelector('.nav-cap-btn')?.textContent || '').trim(),
           nav: [...el.querySelectorAll('.nav-btn[data-nav]')].map((b) => b.dataset.nav)
         };
       }, id);

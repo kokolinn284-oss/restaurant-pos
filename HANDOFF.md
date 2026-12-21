@@ -524,7 +524,8 @@ still means what it says.
 | Add / rename a sidebar page | `client/src/nav.js` (`NAV`, `NAV_GROUPS`, `SETTINGS_LINKS`, `NAV_TO_MODULE`, `OWNER_DEFAULT_ONLY`) + lazy import & `switch` case in `client/src/App.jsx`. A new key must be placed in **exactly one** `NAV_GROUPS` entry — the dev-only guard in `nav.js` throws on an unknown key, a key in two groups, a key in none, or a group with fewer than three / more than five rows |
 | Page implementation | `client/src/screens/<Page>.jsx` (one job per screen — keep it lazily loaded so it becomes its own chunk) |
 | Grant / change what a role may open | `server/services/permissions.js` (`PERMISSION_MODULES`, `DEFAULT_ROLE_PERMISSIONS`, `pathToModule`, `STRICT_OWNER_ONLY`) + the screen `client/src/screens/SettingsRoles.jsx` |
-| Translation | `client/src/i18n.jsx` — every new Burmese source string needs an `EN` and `ZH` entry; `MY` maps to natural Burmese or falls back to the key. Pick a **unique** source string: these are object literals, so a repeated key silently overrides every screen that uses it |
+| Translation | `client/src/i18n.jsx` — every new Burmese source string needs an `EN` and `ZH` entry; `MY` maps to natural Burmese or falls back to the key. Pick a **unique** source string: these are object literals, so a repeated key silently overrides every screen that uses it (and esbuild only warns, the build still succeeds). Six `EN` keys collided before the current pass — five with *different* values, which is why the cart `−` button read `Qty reduced` and the staff-edit modal title read `Staff edited`. Audit rows label themselves through `ACTION_LABEL` in `client/src/screens/AuditLog.jsx` and share the same vocabulary as the screens, so give the log entry its own nominal Burmese (`အရေအတွက် လျှော့ချခြင်း`, `ဝန်ထမ်း အချက်အလက် ပြင်`) instead of reusing a button string. After editing this file, count keys per literal — `EN` / `ZH` / `MY` must report **0** duplicates, and every `ACTION_LABEL` value must exist in `EN` or the log leaks Burmese into English and Chinese. Reasons are keyed the same way: `audit_logs.reason` keeps the shop's own Burmese prose (the search box matches it and the owner reads it in the DB), while `reason_key` / `reason_args` let `client/src/auditReasons.js` rebuild that sentence in the viewer's language — a reason a staff member typed is data, so it is never keyed |
+| Audit log reason wording | `server/services/audit-reasons.js` (`RQ` keys) → the `logAudit` call site that stores `reasonKey` / `reasonArgs` → `client/src/auditReasons.js` (one template per key) → `EN` / `ZH` entries in `client/src/i18n.jsx` |
 | Shared page chrome (Modal, Field, Seg, empty state) | `client/src/components/ui.jsx` |
 | Screen toolbar (search / filters / range / tools / +Add / More) | `client/src/components/DataTableToolbar.jsx` — `DataTableToolbar` (list), `ReportToolbar` (report), `ActionBar` (action-only) + chips & bottom sheets in `client/src/components/datapos.jsx` |
 | Design tokens / page CSS | `client/src/datapos.css`, plus screen-specific classes reused from existing `.ps-*`, `.cmp-*`, `.po-*` families |
@@ -777,10 +778,28 @@ and would leave it `false` while you believe the demo is locked down.
 - Product categories/units master data is intentionally split from `Inventory`; both pages read
   `/api/product-categories` and `/api/product-units` (rename cascades to products automatically,
   deletion is blocked while a name is still in use).
-- **Dead sidebar CSS is still in `styles.css`.** The flat settings rewrite removed the `.nav-sub*`
-  markup from the client, but 34 `.nav-sub*` rules remain in `styles.css` (plus older `.nav-cap`
-  rules that no element matches). They are inert, not load-bearing — delete them in a dedicated
-  CSS pass and re-run `npm run gate`, never mixed into a feature commit.
+- **Sidebar dead CSS is fully gone from `styles.css`.** The flat settings rewrite deleted the `.nav-sub*`
+  markup from the client, and two dedicated CSS passes then removed every rule that targeted a class the
+  client no longer renders: all 34 `.nav-sub*` rules, then 32 bare `.nav-cap` rules and 7 `.nav-chev`
+  rules — the group header renders `nav-cap-btn` / `nav-cap-chev` only, and the old row chevron is gone.
+  `styles.css` is 8632 → 8523 lines and 299,507 → 293,816 bytes, and
+  `grep -cP '\.nav-cap(?![\w-])|\.nav-sub|\.nav-chev' client/src/styles.css` must stay **0**. Ship such a
+  removal on its own: a depth-aware line-range cut that deletes a rule only when **every** selector in its
+  list is dead and strips a single selector when the list is mixed (the rail-collapse `display:none` list
+  and the `:where()` focus-visible list were the mixed ones), then `npm run gate`.
+- **Audit reasons are keyed, not re-worded.** The reason column used to print the server's Burmese
+  prose in every language. Migration `007_audit_reason_keys.sql` adds `reason_key` + `reason_args`
+  beside `reason`, `server/services/audit-reasons.js` names the **22** keys, and
+  `client/src/auditReasons.js` rebuilds each sentence from them (`AuditLog.jsx` uses `auditReason()`
+  for both the table and the CSV). Rules to keep: a key with no client template, a row from before
+  the migration, or unparseable args all fall back to the stored prose; `reason` itself never changes,
+  because `/api/audit-logs?q=` matches it; a reason a staff member typed (`order_void`, `paid_void`,
+  `credit_unpay`, a cancelled kitchen line, an inventory note) is data and stays raw. Two renderings
+  changed on purpose: `audit.credit_repaid` now shows the shop's payment label instead of the raw
+  code (`(kbzpay)` → `· KBZPay (KPay QR)`) and `audit.bill_voided` maps refund rows through
+  `METHOD_KEY`, so English reads `Refunded: Cash 3,150` instead of `ငွေသား (Cash) 3,150`.
+  Still Burmese in English/Chinese, because they are data columns rather than reasons:
+  bulk `item_name` values (`5 ခု`, `3 မျိုး`) and the settings row's `ဆက်တင်`.
 - **The showcase box reports `demo:false`.** `restaurant.dataitm.com` should answer
   `{"demo":true}` per §9.2; both live instances currently answer `false`, so `POS_DEMO` is missing or
   was added without a **Redeploy** (a Restart reuses the old environment). This is a panel setting,
