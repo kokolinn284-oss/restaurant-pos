@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { printReceiptViaBluetooth } from '../ble.js';
+import { printReceiptViaNetwork } from '../receiptImage.js';
 import { useI18n } from '../i18n.jsx';
 import { Icon, stationLabel } from '../components/ui.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
@@ -69,8 +70,11 @@ export default function Kitchen({ data, liveTick, reload, showToast }) {
   const printTicket = async (g) => {
     if (direct) {
       try {
-        if ((settings.printer_mode || 'browser') === 'bluetooth') await printReceiptViaBluetooth(null, settings, t, 'kitchen', { ...g, settings });
-        else await api(`/print/kitchen/${g.header.order_id}`, { method: 'POST', body: JSON.stringify({ station }) });
+        const mode = settings.printer_mode || 'browser';
+        const url = `/print/kitchen/${g.header.order_id}`;
+        if (mode === 'bluetooth') await printReceiptViaBluetooth(null, settings, t, 'kitchen', { ...g, settings });
+        else if (mode === 'network') await printReceiptViaNetwork({ url, body: { station }, settings, t, kind: 'kitchen', ticket: { ...g, settings } });
+        else await api(url, { method: 'POST', body: JSON.stringify({ station }) });
         showToast(t('ပရင့် ပို့ပြီးပါပြီ'));
       } catch (e) { showToast(`${t('ပရင့် မအောင်မြင်ပါ')} — ${e.message}`); }
       return;

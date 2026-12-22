@@ -5,6 +5,7 @@ import { Icon, Modal, Field, Empty, stationLabel, ConfirmDialog } from '../compo
 import Receipt from '../components/Receipt.jsx';
 import { getFoodImage } from '../foodPresets.js';
 import { printReceiptViaBluetooth } from '../ble.js';
+import { printReceiptViaNetwork } from '../receiptImage.js';
 import { printReceiptSheet } from '../receipt.js';
 import {
   getDraft, draftToOrder, addDraftItem, changeDraftQty, saveDraftItem,
@@ -396,8 +397,11 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     if (!id) return;
     if (isLocal || !online) return showToast(t('အော့ဖ်လိုင်းမှာ တိုက်ရိုက် ပရင့် မရပါ — ဘရောက်ဇာ ပရင့် သုံးပါ'));
     try {
-      if ((settings.printer_mode || 'browser') === 'bluetooth') await printReceiptViaBluetooth(receipt, settings, t);
-      else await api(`/print/receipt/${id}`, { method: 'POST' });
+      const mode = settings.printer_mode || 'browser';
+      const url = `/print/receipt/${id}`;
+      if (mode === 'bluetooth') await printReceiptViaBluetooth(receipt, settings, t);
+      else if (mode === 'network') await printReceiptViaNetwork({ url, order: receipt, settings, t });
+      else await api(url, { method: 'POST' });
       showToast(t('ပရင့် ပို့ပြီးပါပြီ'));
     } catch (e) {
       showToast(`${t('ပရင့် မအောင်မြင်ပါ')} — ${e.message}`);

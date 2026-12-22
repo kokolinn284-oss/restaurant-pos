@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { bleSupported, blePair, bleForget, bleConnected, bleStatus, onBleChange, savedBle, printReceiptViaBluetooth } from '../ble.js';
+import { printReceiptViaNetwork } from '../receiptImage.js';
 import { useI18n } from '../i18n.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { Icon, Modal } from '../components/ui.jsx';
@@ -88,6 +89,8 @@ export default function SettingsPrinter({ data, reload, showToast, go }) {
     try {
       if (mode === 'bluetooth') {
         await printReceiptViaBluetooth(sample, draft, t);
+      } else if (mode === 'network') {
+        await printReceiptViaNetwork({ url: '/print/test', body: { options: changed }, order: sample, settings: draft, t });
       } else {
         await api('/print/test', { method: 'POST', body: JSON.stringify({ options: changed }) });
       }
@@ -156,7 +159,7 @@ export default function SettingsPrinter({ data, reload, showToast, go }) {
           <div className="pos-preview-scroll">
             <Receipt order={sample} settings={draft} tableName={SAMPLE_TABLE} />
           </div>
-          <p className="hint pos-preview-hint">{t('ဒေါင်းလုဒ်ထားသော text ဖိုင်သည် ESC/POS ပရင့်တာသို့ ရောက်မည့် စာသားအတိုင်း — ဖောင့်အရွယ်၊ အမှောင်နှင့် လိုဂိုကို text ဖိုင်တွင် မမြင်ရပါ')}</p>
+          <p className="hint pos-preview-hint">{t('ဒေါင်းလုဒ် text ဖိုင်သည် ဘောက်ချာ စာသားအတိုင်း — ကွန်ရက်/Bluetooth တွင် raster ပုံအဖြစ် ပို့သည်။ ဖောင့်အရွယ်၊ အမှောင်၊ လိုဂိုကို text ဖိုင်တွင် မမြင်ရပါ')}</p>
         </section>
       </div>
 

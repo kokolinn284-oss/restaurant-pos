@@ -165,7 +165,7 @@ Measured on this machine at `62cc204`: **≈22 min** total — build 1.4s, `smok
 (`0/428`), `verify-roles` 112.5s (`0/118`), `verify-toolbars` 273.8s (`0/274`),
 `verify-summary-density` 192.5s (`0 failing`), `verify-overflow` 113.0s (`0/76`),
 `verify-image-upload` 40.1s (`0/56`), `verify-pagination` 6.8s (`0/183`), `verify-probes` ≈4m9s
-(printer studio `0/45` + bill edit 56s `0/16` = `0/61`; the studio 3m12s timing is from the 41-probe run)
+(printer studio `0/48` + bill edit 56s `0/16` = `0/64`; the studio 3m12s timing is from the 41-probe run)
 — `=== GATE: 0/13 steps
 failing ===`. The nine-group sidebar is what pushed `verify-nav` and `verify-roles` up: the roles
 gate now also walks a `800×393` drawer and the five-row system group, and the nav gate sweeps nine
@@ -584,8 +584,9 @@ this line only prints on bills that actually contain an alcohol item.
 Resolution is identical in `client/src/receipt.js` (`readReceiptOptions`) and
 `server/services/printer.js` (`receiptOptions`): a key that has never been saved falls back to
 `ALCOHOL_NOTE` / `DEFAULT_ALCOHOL_NOTE` (the same Burmese sentence, byte-identical — keep them in
-sync, `scripts/verify-printer-studio.mjs` compares the downloaded sample against the ESC/POS wire
-bytes), a saved value is used verbatim after `trim()`, and an empty or whitespace-only value
+sync, `scripts/verify-printer-studio.mjs` compares the downloaded sample against the server's own
+`GET /api/print/test` text for the same draft options), a saved value is used verbatim after
+`trim()`, and an empty or whitespace-only value
 suppresses the line. Never collapse the `== null` test into `||`, or clearing the field would silently
 restore the statutory wording; the unit test has an assertion that fails if you do.
 
@@ -616,17 +617,52 @@ an inert switch in compact, exactly like the auto-print row does in browser mode
 skips inert flags so the strip never claims a line will print that cannot — compact reads `n/6`.
 
 Two traps: add the key to `TEST_OPTION_KEYS` in `server/routes/settings.js` or a draft toggle never
-reaches `POST /api/print/test` and the wire bytes disagree with the downloaded sample (the studio
-probe fails), and `phone` itself must stay in that set — the flag only gates the line, the number
+reaches the print request and the server text disagrees with the downloaded sample (the studio probe
+fails), and `phone` itself must stay in that set — the flag only gates the line, the number
 comes from the shop settings.
 
-Both guards are live: dropping `'receipt_show_phone'` from `TEST_OPTION_KEYS` makes the run report
-`… hides the number on screen, wire and download :: screen=false wire=true dl=false` and breaks the
-download/wire parity line as well (1060 vs 1092 bytes — the `Tel:` line the printer still receives).
+Both guards are live, re-measured after §5.15 moved the network wire to a raster image: dropping
+`'receipt_show_phone'` from `TEST_OPTION_KEYS` makes the run report
+`… hides the number on screen, download and server text :: screen=false dl=false srv=true` and breaks the
+parity line as well (`dl=1060 srv=1092` — the `Tel:` line the server still emits), ending the whole
+studio run at `=== PRINTER STUDIO: 2/48 failing ===` with exit code 1.
 
 ```bash
 node scripts/verify-printer-studio.mjs
 # look for the two PS lines mentioning "shop-phone"; the tpl row probe now expects 6 switches and 3/6
+```
+
+---
+
+### 5.15 Network (LAN) printers take the raster image too (optional `raster` body field)
+
+A LAN ESC/POS printer has the same problem Bluetooth has — the firmware holds no Myanmar glyph, so the
+old raw-TCP text payload printed the Latin digits and boxes for the Burmese words. Network mode now ships
+the identical `GS v 0` image the browser draws for Bluetooth, and the server became a byte relay.
+
+- `client/src/receiptImage.js` exports `printReceiptViaNetwork({ url, body, order, settings, t, kind, ticket })`
+  — canvas → `bitmapToEscpos` → base64 → `POST` with `{ ...body, raster }`. One function serves the paid
+  receipt, the kitchen ticket and the studio sample, which is why `url` and `body` stay at the call site.
+- `server/services/printer.js` gained `decodeRaster(raster)`: a capped (6 MB base64) decode that requires the
+  `ESC @` magic, and `runPrinter(text, raster)` writes those bytes to `printer_host:printer_port`. A malformed
+  raster throws **before** the socket opens, so garbage never reaches the printer. Only a request that carries
+  no `raster` at all (an older cached client) still falls back to the text bytes.
+- The three existing routes — `/api/print/receipt/:id`, `/api/print/kitchen/:id`, `/api/print/test` — take the
+  optional field. No new endpoint, so `PERMISSION_MODULES` / `pathToModule` and the RBAC table stay untouched.
+
+Measured by the studio probe: an A4 sample arrives on the TCP socket as **118,289 bytes** — `ESC @`, 7
+`GS v 0` blocks of 576 dots (72 bytes/row) × 1,642 rows carrying 61,814 black dots, feed lines, `GS V 0` —
+byte-identical to the base64 in the request body, and with no `Order #` text left on the wire. Turning the
+draft shop-phone flag back on grows the same image to 1,686 rows, which is what proves the picture follows
+the settings rather than being a fixed bitmap.
+
+Windows mode keeps the text path on purpose: the OS driver has Myanmar fonts already, and rasterising there
+would throw away the driver's own page handling.
+
+```bash
+node scripts/verify-printer-studio.mjs
+# the PS lines about "raster on the wire", "not receipt text bytes", "relays … byte for byte" and
+# "malformed raster" — a bad raster answers 400 and opens no printer socket at all
 ```
 
 ---
@@ -650,6 +686,7 @@ node scripts/verify-printer-studio.mjs
 | Bluetooth printer link | `client/src/ble.js` (pairing, service discovery, the reconnect watchdog, paced writes, the print queue) → `client/src/receiptImage.js` (canvas → `GS v 0` raster) → `client/src/screens/SettingsPrinter.jsx` for the badge. The link is treated as always-droppable: Android freezes the PWA renderer on screen-off and severs GATT, so `App.jsx` calls `bleResume()` on `visibilitychange` and the watchdog reconnects on a capped backoff. Keep every write inside the 20-byte mandatory-ATT payload — a larger value is fragmented by Chrome into one un-paced batch, overruns a small printer UART buffer and drops the link mid-receipt (§5.12) |
 | Alcohol warning on the receipt | `receipt_alcohol_note` — the owner edits it in the Printer studio "ဘောက်ချာ အောက်ခြေ စာသား" modal (second textarea). Resolved once in `client/src/receipt.js` `readReceiptOptions` and mirrored in `server/services/printer.js` `receiptOptions`, then read by `Receipt.jsx`, `receiptRaster.js`, `buildSampleText`, `buildReceiptText` and `buildSampleReceiptText`. Also registered in `TEST_OPTION_KEYS` (`server/routes/settings.js`), otherwise a draft test-print silently drops it (§5.13) |
 | Show / hide the shop phone on the bill | `receipt_show_phone` — the sixth switch in the Printer studio "ဘောက်ချာ ပုံစံ" modal (`TPL_TOGGLES`, detail-only so it dims in compact). Same five readers as the alcohol note (§5.14) |
+| Print the bill on a LAN (ESC/POS) printer | `client/src/receiptImage.js` (canvas → `GS v 0` raster → base64) → `POST /api/print/{receipt,kitchen,test}` with `raster` → `server/services/printer.js` `decodeRaster` + `runPrinter` (raw TCP to `printer_host`:`printer_port`). The Burmese survives because the printer receives an image, not code points; no `raster` field keeps the legacy text bytes, a malformed one is a 400 raised before the socket opens (§5.15) |
 
 Rules that the verification gate enforces:
 - one primary job per sidebar entry — do not re-add tabs that duplicate a chunk;

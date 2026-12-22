@@ -104,7 +104,7 @@ export function ConnectionPane({ draft, set, t, ble, bleConn, bleState, bleBusy,
         <span>{t('ပရင့်တာ ပုံစံ')}</span>
         <Seg value={mode} onChange={(v) => set('printer_mode', v)}
           options={MODES.map((m) => ({ value: m.value, label: t(m.label) }))} />
-        <small className="hint">{t('မြန်မာစာ အတွက် Windows ပရင့်တာ ကို အကြံပြုသည်')}</small>
+        <small className="hint">{t('မြန်မာစာ ကို ကွန်ရက်နှင့် Bluetooth တွင် ပုံ raster အဖြစ် ထုတ်သည်')}</small>
       </div>
       {mode === 'network' && (<>
         <Field label={t('ပရင့်တာ IP')}>

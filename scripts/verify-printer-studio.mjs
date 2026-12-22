@@ -1,9 +1,10 @@
 /* Printer studio gate — the 2-column Printer Settings screen: six setting rows
    on the left, the real Receipt component rendered from draft settings on the
    right. Proves the live preview reacts to every control, that Save PATCHes
-   only changed keys and survives a reload, that the downloaded sample text is
-   the exact bytes an ESC/POS printer receives, and that the studio stays inside
-   the viewport in every language and theme on four device sizes.
+   only changed keys and survives a reload, that the downloaded sample text and
+   the server text agree line for line, that a network printer receives the same
+   Burmese raster image as Bluetooth, and that the studio stays inside the
+   viewport in every language and theme on four device sizes.
 
    Usage:
      node scripts/verify-printer-studio.mjs
@@ -81,6 +82,36 @@ const api = async (p, method = 'GET', body) => {
 
 const LONG_FOOTER = 'ကျေးဇူးတင်ပါသည်။ နောက်တစ်ကြိမ် ထပ်မံ လာရောက်အားပေးပါ။ ဆီထောက်ကြီး မြို့နယ် ဆိုင်ခွဲများတွင်လည်း ဝန်ဆောင်မှု ပေးနေပါသည်။';
 const normTs = (s) => s.replace(/Order #(\S+)\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2})/g, 'Order #$1 <TS>');
+
+/* ESC/POS raster stream → geometry + ink, so the network probes can measure the printed
+   image instead of decoding bytes as text. Layout is client/src/receiptRaster.js
+   bitmapToEscpos: ESC @, then GS v 0 blocks (bpr × rows), then feed newlines + GS V 0. */
+const POP = (() => {
+  const a = new Uint8Array(256);
+  for (let i = 1; i < 256; i += 1) a[i] = a[i >> 1] + (i & 1);
+  return a;
+})();
+const parseRaster = (buf) => {
+  const res = { bytes: buf ? buf.length : 0, blocks: 0, rows: 0, bpr: 0, dots: 0, ink: 0, feed: 0, frames: false };
+  if (!buf || buf.length < 12) return res;
+  let i = 2;
+  while (i + 8 <= buf.length && buf[i] === 0x1d && buf[i + 1] === 0x76 && buf[i + 2] === 0x30) {
+    const bpr = buf[i + 4] | (buf[i + 5] << 8);
+    const rows = buf[i + 6] | (buf[i + 7] << 8);
+    const end = i + 8 + bpr * rows;
+    if (!bpr || !rows || end > buf.length) break;
+    for (let j = i + 8; j < end; j += 1) res.ink += POP[buf[j]];
+    res.blocks += 1; res.rows += rows; res.bpr = bpr;
+    i = end;
+  }
+  res.dots = res.bpr * 8;
+  res.feed = buf.length - 3 - i;
+  res.frames = buf.subarray(0, 2).toString('latin1') === '\x1b@'
+    && buf.subarray(buf.length - 3).toString('latin1') === '\x1dV\x00'
+    && res.blocks > 0 && res.feed >= 1
+    && buf.subarray(i, buf.length - 3).every((b) => b === 0x0a);
+  return res;
+};
 
 await api('/api/shifts/open', 'POST', { opening_cash: 100000 });
 const settings0 = (await api('/api/settings')).data;
@@ -505,15 +536,26 @@ let tcpCapture = null;
   note('PS long Burmese footer at 58mm has no clipped lines', fit.sheet[0] <= fit.sheet[1] + 1 && !fit.clipped.length,
     `sheet=${fit.sheet.join('/')} clipped=${fit.clipped.join(',')}`);
 
-  /* ---------------- T5: download bytes === POST /api/print/test wire text (draft A4 on saved network printer) ---------------- */
-  let captured = null;
+  /* ---------------- T5: network mode sends the draft as a raster image; download === server text ---------------- */
+  const captures = [];
   const tcpSrv = net.createServer((sock) => {
     const chunks = [];
     sock.on('data', (c) => chunks.push(c));
-    sock.on('end', () => { captured = Buffer.concat(chunks); });
+    sock.on('end', () => captures.push(Buffer.concat(chunks)));
   });
   await new Promise((r) => tcpSrv.listen(0, '127.0.0.1', r));
   const tcpPort = tcpSrv.address().port;
+  const waitCapture = async (n) => {
+    for (let i = 0; i < 55 && captures.length < n; i += 1) await sleep(150);
+    return captures[n - 1] || null;
+  };
+  /* the request body is what the browser drew, the socket is what the printer got */
+  const posted = [];
+  const onPrintReq = (rq) => {
+    if (rq.method() !== 'POST' || !rq.url().endsWith('/api/print/test')) return;
+    try { posted.push(rq.postDataJSON()); } catch { /* body already streamed */ }
+  };
+  page.on('request', onPrintReq);
 
   /* the connection itself is saved settings (runPrinter contract); only text options ride the draft */
   const netSave = await api('/api/settings', 'PATCH', {
@@ -545,12 +587,12 @@ let tcpCapture = null;
 
   const toolCount = await page.locator('main .qbar-tools [data-action="test-print"]').count();
   await page.locator('main .qbar-tools [data-action="test-print"]').click();
-  for (let i = 0; i < 40 && !captured; i += 1) await sleep(150);
   for (let i = 0; i < 20 && (await page.locator('main .qbar-tools [data-action="test-print"]').disabled); i += 1) await sleep(100);
-  const wire = captured;
-  const wireText = wire ? wire.subarray(2, wire.length - 3).toString('utf8') : '';
-  const wireOk = !!wire && wire.subarray(0, 2).toString('latin1') === '\x1b@'
-    && wire.subarray(wire.length - 3).toString('latin1') === '\x1d\x56\x00';
+  const wire = await waitCapture(1);
+  const reqBody = posted[0] || {};
+  const rOff = parseRaster(wire);
+  const textOnWire = !!wire && (wire.includes('Order #') || wire.includes('ALC-NOTE-DRAFT-9') || wire.includes('Subtotal'));
+  const relayOk = !!wire && !!reqBody.raster && Buffer.compare(wire, Buffer.from(reqBody.raster, 'base64')) === 0;
 
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 8000 }),
@@ -560,22 +602,42 @@ let tcpCapture = null;
   const dlPath = await download.path();
   const dlRaw = fs.readFileSync(dlPath, 'utf8');
   const dlText = dlRaw.replace(/^\uFEFF/, '');
-  tcpSrv.close();
   const rule = (dlText.split('\n').find((l) => /^-+$/.test(l)) || '').length;
   const afterDraft = (await api('/api/settings')).data;
-  const parityOk = wireOk && dlText.length > 0 && normTs(dlText) === normTs(wireText);
-  note('PS test print uses draft options: ESC/POS frame + A4 48-col rule on the wire', wireOk && toolCount === 1 && rule === 48,
-    `tool=${toolCount} wire=${!!wire} frame=${wireOk} rule=${rule}`);
-  note('PS downloaded sample text === POST /api/print/test wire text', parityOk && /^receipt-sample-\w+\.txt$/.test(dlName),
-    `file=${dlName} dl=${dlText.length} wire=${wireText.length}` + (parityOk ? '' : `\n--- dl ---\n${JSON.stringify(normTs(dlText).slice(0, 200))}\n--- wire ---\n${JSON.stringify(normTs(wireText).slice(0, 200))}`));
-  note('PS draft alcohol note reaches the wire and the download',
-    wireText.includes('ALC-NOTE-DRAFT-9') && dlText.includes('ALC-NOTE-DRAFT-9') && !wireText.includes('၁၈ နှစ်အောက်'),
-    `wire=${wireText.includes('ALC-NOTE-DRAFT-9')} dl=${dlText.includes('ALC-NOTE-DRAFT-9')}`);
+
+  /* the same draft options, rendered by the server text builder (GET is the only
+     route that returns it) — client and server must still agree line for line */
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(reqBody.options || {})) qs.set(k, String(v));
+  const serverText = (await api(`/api/print/test?${qs}`)).data?.text || '';
+  const parityOk = dlText.length > 0 && serverText.length > 0 && normTs(dlText) === normTs(serverText);
+
+  note('PS test print uses draft options: A4 raster on the wire + A4 48-col rule in the download',
+    rOff.frames && rOff.dots === 576 && rOff.rows > 300 && rOff.ink > 2000 && toolCount === 1 && rule === 48,
+    `tool=${toolCount} wire=${!!wire} frame=${rOff.frames} dots=${rOff.dots} blocks=${rOff.blocks} rows=${rOff.rows} ink=${rOff.ink} rule=${rule}`);
+  note('PS network wire is a raster image, not receipt text bytes', !!wire && !textOnWire,
+    `plaintext=${textOnWire} bytes=${rOff.bytes}`);
+  note('PS server relays the browser raster to the printer byte for byte', relayOk,
+    `posted=${!!reqBody.raster} wire=${rOff.bytes} posted_bytes=${reqBody.raster ? Buffer.from(reqBody.raster, 'base64').length : 0}`);
+  note('PS downloaded sample text === server GET /api/print/test option text', parityOk && /^receipt-sample-\w+\.txt$/.test(dlName),
+    `file=${dlName} dl=${dlText.length} srv=${serverText.length}` + (parityOk ? '' : `\n--- dl ---\n${JSON.stringify(normTs(dlText).slice(0, 200))}\n--- srv ---\n${JSON.stringify(normTs(serverText).slice(0, 200))}`));
+  note('PS draft alcohol note reaches the download and the server text',
+    dlText.includes('ALC-NOTE-DRAFT-9') && serverText.includes('ALC-NOTE-DRAFT-9') && !dlText.includes('၁၈ နှစ်အောက်'),
+    `dl=${dlText.includes('ALC-NOTE-DRAFT-9')} srv=${serverText.includes('ALC-NOTE-DRAFT-9')}`);
   note('PS test print did not persist draft keys', afterDraft.receipt_printer_width === '58' && afterDraft.footer === LONG_FOOTER && afterDraft.printer_mode === 'network' && !errs.length,
     `width=${afterDraft.receipt_printer_width} mode=${afterDraft.printer_mode} ${errs[0] || ''}`);
 
-  /* flip the same draft flag back on — the number returns to screen and bytes,
-     so the absence above is the flag and not an unseeded phone setting */
+  /* malformed or oversized rasters must fail before the socket opens */
+  const before = captures.length;
+  const badRaster = await api('/api/print/test', 'POST', { raster: Buffer.from('plain text, not escpos at all').toString('base64') });
+  const shortRaster = await api('/api/print/test', 'POST', { raster: Buffer.from('hi').toString('base64') });
+  const hugeRaster = await api('/api/print/test', 'POST', { raster: 'A'.repeat(6 * 1024 * 1024 + 16) });
+  note('PS malformed raster is refused with 400 and never reaches the printer',
+    badRaster.status === 400 && shortRaster.status === 400 && hugeRaster.status === 400
+    && captures.length === before,
+    `bad=${badRaster.status}:${badRaster.data?.error} short=${shortRaster.status}:${shortRaster.data?.error} huge=${hugeRaster.status}:${hugeRaster.data?.error} caps=${captures.length}`);
+
+  /* flip the same draft flag back on — the number returns to screen, bytes and image */
   await openRow(page, 'tpl');
   await page.locator('.modal .pref-toggle-row .switch').nth(5).click();
   await page.waitForTimeout(150);
@@ -586,13 +648,18 @@ let tcpCapture = null;
   ]);
   const dl2Text = fs.readFileSync(await dl2.path(), 'utf8').replace(/^\uFEFF/, '');
   const pv2 = await preview(page);
+  await page.locator('main .qbar-tools [data-action="test-print"]').click();
+  const wire2 = await waitCapture(2);
+  const rOn = parseRaster(wire2);
   const PHONE_MARK = '09-450022334';
-  note('PS draft shop-phone off hides the number on screen, wire and download',
-    !phoneOffPreview.text.includes('☎') && !wireText.includes(PHONE_MARK) && !dlText.includes(PHONE_MARK),
-    `screen=${phoneOffPreview.text.includes('☎')} wire=${wireText.includes(PHONE_MARK)} dl=${dlText.includes(PHONE_MARK)}`);
-  note('PS draft shop-phone on prints the number again',
-    pv2.text.includes('☎') && dl2Text.includes(`Tel: ${PHONE_MARK}`),
-    `screen=${pv2.text.includes('☎')} dl=${dl2Text.includes(`Tel: ${PHONE_MARK}`)}`);
+  page.off('request', onPrintReq);
+  tcpSrv.close();
+  note('PS draft shop-phone off hides the number on screen, download and server text',
+    !phoneOffPreview.text.includes('☎') && !dlText.includes(PHONE_MARK) && !serverText.includes(PHONE_MARK),
+    `screen=${phoneOffPreview.text.includes('☎')} dl=${dlText.includes(PHONE_MARK)} srv=${serverText.includes(PHONE_MARK)}`);
+  note('PS draft shop-phone on prints the number again and grows the raster',
+    pv2.text.includes('☎') && dl2Text.includes(`Tel: ${PHONE_MARK}`) && rOn.frames && rOn.rows > rOff.rows + 20,
+    `screen=${pv2.text.includes('☎')} dl=${dl2Text.includes(`Tel: ${PHONE_MARK}`)} rows=${rOff.rows}->${rOn.rows}`);
 
   /* back to browser mode so T6 sees the saved default */
   await api('/api/settings', 'PATCH', { printer_mode: 'browser' });

@@ -1,3 +1,4 @@
+import { api } from './api.js';
 import {
   buildReceiptModel, buildKitchenModel, thresholdToBitmap, bitmapToEscpos, paperDotWidth,
 } from './receiptRaster.js';
@@ -125,4 +126,18 @@ export async function renderReceiptRaster({ order, settings, t, kind = 'receipt'
   const img = ctx.getImageData(0, 0, W, H);
   const bm = thresholdToBitmap(img.data, W, H);
   return bitmapToEscpos(bm, W, H, { bytesPerRow: Math.ceil(W / 8), rowsPerBlock: 240, feedLines: model.feed || 3 });
+}
+
+const toBase64 = (u8) => {
+  let bin = '';
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+
+/* LAN printers take the same raster image as Bluetooth: the server has no Myanmar
+   shaping either, so it only relays these bytes to port 9100. `url`/`body` stay at the
+   call site because receipt, kitchen ticket and the studio sample use different routes. */
+export async function printReceiptViaNetwork({ url, body = {}, order, settings, t, kind = 'receipt', ticket }) {
+  const bytes = await renderReceiptRaster({ order, settings, t, kind, ticket });
+  return api(url, { method: 'POST', body: JSON.stringify({ ...body, raster: toBase64(bytes) }) });
 }

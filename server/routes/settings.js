@@ -362,9 +362,12 @@ dailyBackup();
 setInterval(dailyBackup, 60 * 60 * 1000);
 
 
+/* `raster` is an optional base64 ESC/POS image rendered in the browser. Network mode
+   sends it instead of the text bytes so Burmese prints (see HANDOFF §5.15); Windows
+   mode ignores it because the OS driver already has Myanmar fonts. */
 settingsRouter.post('/api/print/receipt/:id', async (req, res) => {
   try {
-    await runPrinter(buildReceiptText(Number(req.params.id)));
+    await runPrinter(buildReceiptText(Number(req.params.id)), req.body?.raster);
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
@@ -372,14 +375,14 @@ settingsRouter.post('/api/print/receipt/:id', async (req, res) => {
 settingsRouter.post('/api/print/kitchen/:id', async (req, res) => {
   try {
     const station = resolveStation(req.body?.station) || 'kitchen';
-    await runPrinter(buildKitchenText(Number(req.params.id), station));
+    await runPrinter(buildKitchenText(Number(req.params.id), station), req.body?.raster);
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 settingsRouter.post('/api/print/test', async (req, res) => {
   try {
-    await runPrinter(buildSampleReceiptText(withTestOptions(getSettings(), req.body?.options)));
+    await runPrinter(buildSampleReceiptText(withTestOptions(getSettings(), req.body?.options)), req.body?.raster);
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });

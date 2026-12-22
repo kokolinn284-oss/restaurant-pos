@@ -185,16 +185,34 @@ export function buildSampleReceiptText(settings = {}) {
   return rows.join('\n') + '\n'.repeat(ro.feed);
 }
 
-export function runPrinter(text) {
+/* A thermal printer has no Myanmar glyph, so network receipts arrive as the same
+   ESC/POS raster image the Bluetooth path writes: the browser draws the receipt and
+   the server only relays bytes. Base64 keeps them intact through JSON. A malformed
+   raster is refused rather than sent; only a request that carries no raster at all
+   (an older cached client) still falls back to the plain text bytes. */
+const RASTER_MAX_B64 = 6 * 1024 * 1024;
+export function decodeRaster(raster) {
+  if (typeof raster !== 'string' || !raster) return null;
+  if (raster.length > RASTER_MAX_B64) throw new Error('Raster ပုံကြီးလွန်းပါသည်');
+  const buf = Buffer.from(raster, 'base64');
+  if (buf.length < 4 || buf[0] !== 0x1b || buf[1] !== 0x40) throw new Error('Raster ပုံစံ မမှန်ပါ');
+  return buf;
+}
+
+export function runPrinter(text, raster) {
   const s = getSettings();
   const mode = s.printer_mode || 'browser';
   if (mode === 'network') {
     const host = s.printer_host;
     const port = Number(s.printer_port) || 9100;
     if (!host) return Promise.reject(new Error('Printer IP မထည့်ရသေးပါ'));
+    let data;
+    try {
+      const img = decodeRaster(raster);
+      data = img || Buffer.concat([Buffer.from([0x1b, 0x40]), Buffer.from(text, 'utf8'), Buffer.from([0x1d, 0x56, 0x00])]);
+    } catch (e) { return Promise.reject(e); }
     return new Promise((resolve, reject) => {
       const sock = net.createConnection({ host, port, timeout: 5000 }, () => {
-        const data = Buffer.concat([Buffer.from([0x1b, 0x40]), Buffer.from(text, 'utf8'), Buffer.from([0x1d, 0x56, 0x00])]);
         sock.end(data);
       });
       sock.on('close', resolve);
