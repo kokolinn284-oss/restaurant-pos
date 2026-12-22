@@ -51,7 +51,7 @@ import {
   navFor, groupsFor, findNav, isActive, isSettingsKey, keyAllowed, actionAllowed
 } from './nav.js';
 import {
-  getDrafts, subscribeDrafts, pendingCount, syncDrafts, cacheBootstrap, getCachedBootstrap, removeDraft
+  getDrafts, subscribeDrafts, subscribeStorageError, pendingCount, syncDrafts, cacheBootstrap, getCachedBootstrap, removeDraft
 } from './offline.js';
 
 export default function App() {
@@ -115,6 +115,7 @@ export default function App() {
   useEffect(() => { setAuth(session); }, [session]);
   useEffect(() => { setUnauthorizedHandler(logout); }, [logout]);
   useEffect(() => subscribeDrafts(setDrafts), []);
+  useEffect(() => subscribeStorageError(showToast), [showToast]);
 
   useEffect(() => {
     if (!navOpen && !userOpen) return;
@@ -287,11 +288,20 @@ export default function App() {
     tick(false);
     const timer = setInterval(() => tick(false), 25000);
     let es;
+    let sseTimer = null;
+    const onLive = () => {
+      // Coalesce bursts of SSE events (e.g. rapid item taps) into one bootstrap refresh.
+      if (sseTimer) return;
+      sseTimer = setTimeout(() => {
+        sseTimer = null;
+        tick(true);
+      }, 300);
+    };
     try {
       es = new EventSource(`/api/events?token=${encodeURIComponent(session.token)}`);
-      es.onmessage = () => tick(true);
+      es.onmessage = onLive;
     } catch {}
-    return () => { alive = false; clearInterval(timer); if (es) es.close(); };
+    return () => { alive = false; clearInterval(timer); if (sseTimer) clearTimeout(sseTimer); if (es) es.close(); };
   }, [staff, session?.token, reload]);
 
   useEffect(() => {

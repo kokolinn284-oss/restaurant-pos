@@ -335,6 +335,8 @@ export function shiftSummary(shift) {
   `).get(...(shift.closed_at ? [shift.opened_at, shift.closed_at] : [shift.opened_at]));
   const expArgs = [shift.opened_at];
   if (shift.closed_at) expArgs.push(shift.closed_at);
+  // Intentionally uses created_at (not spent_on): expectedCash tracks cash that physically
+  // left the till drawer during this shift window, even if the expense is backdated.
   const expenseCash = db.prepare(`
     SELECT COALESCE(SUM(amount), 0) AS amount FROM expenses
     WHERE method = 'cash' AND created_at >= ? ${shift.closed_at ? 'AND created_at <= ?' : ''}

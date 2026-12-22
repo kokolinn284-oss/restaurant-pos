@@ -13,5 +13,15 @@ export default defineConfig({
     // ignore editor/atomic-save temp files so the watcher never trips on them (Windows EBUSY)
     watch: { ignored: ['**/.*.tmpdir/**', '**/*.tmp', '**/.*.tmp'] }
   },
-  build: { outDir: '../dist', emptyOutDir: true }
+  build: {
+    outDir: '../dist',
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom']
+        }
+      }
+    }
+  }
 });

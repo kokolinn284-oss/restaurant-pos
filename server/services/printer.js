@@ -223,12 +223,15 @@ export function runPrinter(text, raster) {
   if (mode === 'windows') {
     const file = path.join(os.tmpdir(), `pos-print-${crypto.randomUUID()}.txt`);
     fs.writeFileSync(file, text, 'utf8');
-    const name = String(s.printer_name || '').replace(/[\r\n\u2018\u2019\u201a\u201b]/g, '').replace(/'/g, "''");
+    const name = String(s.printer_name || '').replace(/[\r\n]/g, '').trim();
     const cmd = name
-      ? `Get-Content -LiteralPath '${file.replace(/'/g, "''")}' -Encoding UTF8 | Out-Printer -Name '${name}'`
-      : `Get-Content -LiteralPath '${file.replace(/'/g, "''")}' -Encoding UTF8 | Out-Printer`;
+      ? 'Get-Content -LiteralPath $env:POS_PRINT_FILE -Encoding UTF8 | Out-Printer -Name $env:POS_PRINTER_NAME'
+      : 'Get-Content -LiteralPath $env:POS_PRINT_FILE -Encoding UTF8 | Out-Printer';
     return new Promise((resolve, reject) => {
-      const p = spawn('powershell.exe', ['-NoProfile', '-Command', cmd], { windowsHide: true });
+      const p = spawn('powershell.exe', ['-NoProfile', '-Command', cmd], {
+        windowsHide: true,
+        env: { ...process.env, POS_PRINT_FILE: file, POS_PRINTER_NAME: name }
+      });
       let err = '';
       p.stderr.on('data', d => { err += d.toString(); });
       p.on('error', reject);

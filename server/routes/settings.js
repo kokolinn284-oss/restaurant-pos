@@ -286,6 +286,13 @@ settingsRouter.patch('/api/staff/:id', (req, res) => {
   }
   const nextActive = (b.active ?? cur.active) ? 1 : 0;
   const nextName = b.name != null ? String(b.name).trim() || cur.name : cur.name;
+  // Prevent locking the shop out of owner-only routes (/api/staff, /api/role-permissions, /api/backup).
+  if (cur.role === 'owner' && cur.active && (nextRole !== 'owner' || !nextActive)) {
+    const otherOwners = db.prepare("SELECT COUNT(*) AS c FROM staff WHERE role = 'owner' AND active = 1 AND id != ?").get(cur.id).c;
+    if (otherOwners === 0) {
+      return res.status(409).json({ error: 'နောက်ဆုံး ဆိုင်ရှင် အကောင့်ကို ပိတ်၍ သို့မဟုတ် ရာထူးလျှော့၍ မရပါ' });
+    }
+  }
   db.prepare('UPDATE staff SET name=?, pin=?, role=?, active=? WHERE id=?')
     .run(nextName,
       pinChanged ? hashPin(cleanPin) : cur.pin,
@@ -404,11 +411,25 @@ settingsRouter.get('/api/print/test', (req, res) => {
 });
 
 
+const ALLOWED_SETTING_KEYS = new Set([
+  'shop_name', 'shop_name_en', 'address', 'phone', 'currency', 'logo_url', 'theme_color', 'pwa_icon_version',
+  'tax_rate', 'service_rate', 'max_discount_pct', 'reorder_cover_days', 'points_per_1000', 'point_value',
+  'printer_mode', 'printer_host', 'printer_port', 'printer_name', 'footer', 'header',
+  'receipt_printer_width', 'receipt_template', 'receipt_show_table', 'receipt_show_staff',
+  'receipt_show_customer', 'receipt_show_tax', 'receipt_show_payments', 'receipt_show_logo',
+  'receipt_show_phone', 'receipt_font_size', 'receipt_line_spacing', 'receipt_text_darkness',
+  'receipt_feed_lines', 'receipt_tagline', 'receipt_header_title', 'receipt_auto_print',
+  'receipt_alcohol_note'
+]);
+
 settingsRouter.get('/api/settings', (req, res) => res.json(getSettings()));
 settingsRouter.patch('/api/settings', (req, res) => {
   const prev = getSettings();
-  const body = { ...(req.body || {}) };
-  delete body.role_permissions;
+  const raw = req.body || {};
+  const body = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (ALLOWED_SETTING_KEYS.has(k) && v !== undefined) body[k] = v;
+  }
   setSettings(body);
   broadcast('settings');
   const keys = Object.keys(body).filter((k) => String(prev[k] ?? '') !== String(body[k] ?? ''));

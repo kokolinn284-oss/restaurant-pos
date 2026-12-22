@@ -1,6 +1,7 @@
 const DRAFT_KEY = 'pos_offline_drafts_v1';
 const CACHE_KEY = 'pos_bootstrap_cache_v1';
 const listeners = new Set();
+const storageErrorListeners = new Set();
 let syncing = false;
 
 function readJson(key, fallback) {
@@ -11,7 +12,23 @@ function readJson(key, fallback) {
 }
 
 function writeJson(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function subscribeStorageError(fn) {
+  storageErrorListeners.add(fn);
+  return () => storageErrorListeners.delete(fn);
+}
+
+function emitStorageError(msg) {
+  for (const fn of storageErrorListeners) {
+    try { fn(msg); } catch {}
+  }
 }
 
 function emit() {
@@ -51,7 +68,15 @@ export function getDrafts() {
 }
 
 function saveAll(list) {
-  writeJson(DRAFT_KEY, list);
+  if (!writeJson(DRAFT_KEY, list)) {
+    // Reclaim optional bootstrap cache space first, then retry saving the bill.
+    try { localStorage.removeItem(CACHE_KEY); } catch {}
+    if (!writeJson(DRAFT_KEY, list)) {
+      const msg = 'စက်ထဲ သိုလှောင်နေရာ ပြည့်နေပါသည် — အင်တာနက်ချိတ်ပြီး Sync အရင်လုပ်ပါ';
+      emitStorageError(msg);
+      throw new Error(msg);
+    }
+  }
   emit();
 }
 

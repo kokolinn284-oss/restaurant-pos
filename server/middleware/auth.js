@@ -39,24 +39,6 @@ export function getStaffByToken(token) {
   `).get(sha256(token)) || null;
 }
 
-export const WAITER_DENY = [
-  ['*', /^\/(shifts|reports|settings|backup|staff|credits|credit-payments|expenses|expense-categories)(\/|$)/],
-  ['*', /^\/(suppliers|purchase-orders|goods-receipts|supplier-ledger|analytics|audit-logs|stock-counts|stock-moves|categories)(\/|$)/],
-  ['POST|PATCH|PUT|DELETE', /^\/payment-methods(\/|$)/],
-  ['POST', /^\/orders\/\d+\/(pay|void)$/],
-  ['PATCH', /^\/customers(\/|$)/],
-  ['POST|PATCH|PUT|DELETE', /^\/(items|categories|inventory|promotions|tables|stations|menu-units|product-categories|product-units|recipes|upload)(\/|$)/]
-];
-export const CASHIER_DENY = [
-  ['*', /^\/(backup|staff|audit-logs)(\/|$)/],
-  ['POST|PATCH|PUT|DELETE', /^\/settings(\/|$)/],
-  ['POST|PATCH|PUT|DELETE', /^\/expense-categories(\/|$)/],
-  ['POST|PATCH|PUT|DELETE', /^\/payment-methods(\/|$)/],
-  ['POST', /^\/(items|inventory)\/bulk-delete(\/|$)/],
-  // Cashier may quick-add a product category/unit (Inventory.jsx inline flow) but must not rename or delete master data.
-  ['PATCH|PUT', /^\/(product-categories|product-units)(\/|$)/],
-  ['DELETE', /^\/(items|categories|tables|promotions|expenses|inventory|product-categories|product-units)(\/|$)/]
-];
 export function canAccess(role, method, reqPath) {
   return canRoleAccess(role, method, reqPath);
 }

@@ -147,13 +147,22 @@ menuRouter.patch('/api/items/:id', (req, res) => {
 menuRouter.post('/api/items/bulk-delete', (req, res) => {
   const { ids } = req.body || {};
   if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ error: 'ပစ္စည်းများ ရွေးပါ' });
+  const numIds = ids.map(Number).filter(n => Number.isInteger(n) && n > 0);
+  if (!numIds.length) return res.status(400).json({ error: 'ပစ္စည်းများ ရွေးပါ' });
+  const placeholders = numIds.map(() => '?').join(',');
+  const usedCount = db.prepare(`SELECT COUNT(DISTINCT item_id) AS c FROM order_items WHERE item_id IN (${placeholders})`).get(...numIds).c;
+  if (usedCount > 0) {
+    return res.status(409).json({
+      error: `ရွေးထားသော ဟင်းထဲမှ ${usedCount} မျိုးသည် အရောင်းဘီလ်ထဲ ပါပြီးသားဖြစ်၍ ဖျက်မရပါ — ရောင်းချမှု ပိတ်ထားပါ`
+    });
+  }
   db.exec('BEGIN');
   try {
     const delRecipe = db.prepare('DELETE FROM recipe_items WHERE menu_item_id = ?');
     const delItem = db.prepare('DELETE FROM menu_items WHERE id = ?');
-    for (const id of ids) {
-      delRecipe.run(Number(id));
-      delItem.run(Number(id));
+    for (const id of numIds) {
+      delRecipe.run(id);
+      delItem.run(id);
     }
     db.exec('COMMIT');
   } catch (e) {
@@ -162,10 +171,10 @@ menuRouter.post('/api/items/bulk-delete', (req, res) => {
   }
   broadcast('menu');
   logAudit({
-    action: 'item_delete', itemName: `${ids.length} ခု`, reason: 'အစုလိုက် ဖျက်သိမ်း',
+    action: 'item_delete', itemName: `${numIds.length} ခု`, reason: 'အစုလိုက် ဖျက်သိမ်း',
     reasonKey: RQ.BULK_DELETED, staff: req.staff
   });
-  res.json({ ok: true, count: ids.length });
+  res.json({ ok: true, count: numIds.length });
 });
 
 menuRouter.post('/api/items/bulk-status', (req, res) => {
@@ -272,6 +281,13 @@ menuRouter.delete('/api/items/:id', (req, res) => {
   const id = Number(req.params.id);
   const cur = db.prepare('SELECT name, price FROM menu_items WHERE id = ?').get(id);
   if (!cur) return res.status(404).json({ error: 'မတွေ့ပါ' });
+  // Keep historical report cost and alcohol classification intact once a dish has been sold.
+  const used = db.prepare('SELECT COUNT(*) AS c FROM order_items WHERE item_id = ?').get(id).c;
+  if (used > 0) {
+    return res.status(409).json({
+      error: `ဒီဟင်းကို အရောင်းဘီလ် ${used} ကြိမ် သုံးထားပြီးဖြစ်၍ ဖျက်မရပါ — ရောင်းချမှု ပိတ် (available = off) ထားပါ`
+    });
+  }
   db.exec('BEGIN');
   try {
     db.prepare('DELETE FROM recipe_items WHERE menu_item_id = ?').run(id);

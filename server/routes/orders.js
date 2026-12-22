@@ -211,6 +211,10 @@ ordersRouter.patch('/api/order-items/:id', (req, res) => {
     FROM orders o LEFT JOIN tables t ON t.id = o.table_id WHERE o.id = ?`).get(cur.order_id);
   if (!order) return res.status(404).json({ error: 'မတွေ့ပါ' });
   const { qty, note, status, reason } = req.body || {};
+  const VALID_ITEM_STATUS = new Set(['new', 'cooking', 'served', 'cancelled']);
+  if (status !== undefined && status !== null && !VALID_ITEM_STATUS.has(status)) {
+    return res.status(400).json({ error: 'ဟင်း အခြေအနေ မမှန်ပါ' });
+  }
   const statusOnly = status && qty == null && note == null;
   if (!statusOnly && order.status !== 'open') return res.status(400).json({ error: 'Order မဖွင့်ထားပါ' });
   if (status === 'cancelled') {
@@ -279,7 +283,7 @@ ordersRouter.patch('/api/order-items/:id', (req, res) => {
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
-    return res.status(500).json({ error: e.message });
+    return res.status(e.status || 500).json({ error: e.message });
   }
   broadcast('orders', { id: cur.order_id });
   res.json({ ok: true });
@@ -303,7 +307,7 @@ ordersRouter.delete('/api/order-items/:id', (req, res) => {
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
-    return res.status(500).json({ error: e.message });
+    return res.status(e.status || 500).json({ error: e.message });
   }
   broadcast('orders', { id: cur.order_id });
   res.json({ ok: true });
@@ -662,16 +666,11 @@ ordersRouter.post('/api/orders/:id/pay', (req, res) => {
   if (!payments.length) return res.status(400).json({ error: 'ငွေပေးချေမှု အနည်းဆုံး တစ်ကြိမ် ထည့်ပါ' });
   const settings = getSettings();
   let approval;
+  db.exec('BEGIN');
   try {
     approval = approveDiscount({
       orderId: id, discount: body.discount, settings, staff: req.staff, ownerPin: body.ownerPin
     });
-  } catch (e) {
-    return res.status(e.status || 400).json({ error: e.message });
-  }
-
-  db.exec('BEGIN');
-  try {
     const result = payOrderTx(order, {
       discount: body.discount,
       customerId: body.customerId,
@@ -830,12 +829,11 @@ ordersRouter.post('/api/orders/:id/void', (req, res) => {
         FROM payments p LEFT JOIN payment_methods m ON m.code = p.method
         WHERE p.order_id = ? ORDER BY p.id`).all(id)
     : [];
-  if (order.status === 'paid' && db.prepare('SELECT 1 FROM credits WHERE order_id = ? AND paid > 0').get(id)) {
-    return res.status(400).json({ error: 'ဤဘီလ်၏ အကြွေးကို ဖြတ်ပြီးသားမို့ ပျက်မရပါ — အကြွေးစာရင်းကို အရင် ပြန်ညှိပါ' });
-  }
-
   db.exec('BEGIN');
   try {
+    if (order.status === 'paid' && db.prepare('SELECT 1 FROM credits WHERE order_id = ? AND paid > 0').get(id)) {
+      throw new HttpError(400, 'ဤဘီလ်၏ အကြွေးကို ဖြတ်ပြီးသားမို့ ပျက်မရပါ — အကြွေးစာရင်းကို အရင် ပြန်ညှိပါ');
+    }
     for (const it of items) applyRecipe(it.item_id, id, -it.qty);
     db.prepare('UPDATE order_items SET stock_deducted = 0 WHERE order_id = ?').run(id);
     db.prepare("UPDATE orders SET status='void', void_reason=?, voided_by=?, closed_at=datetime('now','localtime') WHERE id=?")
@@ -875,7 +873,7 @@ ordersRouter.post('/api/orders/:id/void', (req, res) => {
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
-    return res.status(500).json({ error: e.message });
+    return res.status(e.status || 500).json({ error: e.message });
   }
   broadcast('orders', { id });
   broadcast('tables');

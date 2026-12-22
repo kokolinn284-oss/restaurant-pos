@@ -1,4 +1,4 @@
-const CACHE = 'pos-v5'; // bumped: shop branding is now dynamic — manifests/icons must not serve stale copies
+const CACHE = 'pos-v6'; // bumped: stale-while-revalidate for unhashed menu/promo images
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
@@ -32,6 +32,20 @@ self.addEventListener('fetch', (e) => {
         }
         return resp;
       }).catch(() => caches.match(req))
+    );
+    return;
+  }
+  // Unhashed menu & promo images: serve cached immediately, refresh in the background.
+  if (/^\/(menu|promo)\//i.test(new URL(req.url).pathname)) {
+    e.respondWith(
+      caches.open(CACHE).then(async (cache) => {
+        const cached = await cache.match(req);
+        const fetched = fetch(req).then((resp) => {
+          if (resp.ok) cache.put(req, resp.clone());
+          return resp;
+        }).catch(() => cached);
+        return cached || fetched;
+      })
     );
     return;
   }

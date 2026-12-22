@@ -381,7 +381,12 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
   };
 
   const offlinePaid = (info) => {
-    const d = payDraft(orderId, info);
+    let d;
+    try {
+      d = payDraft(orderId, info);
+    } catch (e) {
+      return showToast(e.message);
+    }
     if (!d) return showToast(t('အော့ဖ်လိုင်း order မတွေ့ပါ'));
     const o = draftToOrder(d);
     setOrder(o);

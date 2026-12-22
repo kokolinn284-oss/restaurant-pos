@@ -147,7 +147,7 @@ function methodToAction(method, reqPath) {
 }
 
 function pathToModule(reqPath) {
-  if (/^\/(tables|orders|reservations)(\/|$)/.test(reqPath)) return 'tables';
+  if (/^\/(tables|orders|order-items|reservations|sync)(\/|$)/.test(reqPath)) return 'tables';
   if (/^\/kitchen(\/|$)/.test(reqPath)) return 'kitchen';
   if (/^\/(items|categories|promotions|stations|menu-units|recipes|upload)(\/|$)/.test(reqPath)) return 'menu';
   if (/^\/customers(\/|$)/.test(reqPath)) return 'members';
@@ -197,8 +197,13 @@ export function canRoleAccess(role, method, reqPath) {
     return Boolean(matrix.tables?.edit || matrix.tables?.delete);
   }
 
+  // Special safety guard: printing receipts/kitchen tickets/test prints is allowed for till, kitchen, or settings users
+  if (/^\/print(\/|$)/.test(reqPath)) {
+    return Boolean(matrix.tables?.view || matrix.kitchen?.view || matrix.settings?.view);
+  }
+
   const mod = pathToModule(reqPath);
-  if (!mod) return true;
+  if (!mod) return false;
   const action = methodToAction(method, reqPath);
   return Boolean(matrix[mod]?.[action]);
 }

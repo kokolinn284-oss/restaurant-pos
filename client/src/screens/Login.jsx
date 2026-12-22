@@ -39,6 +39,26 @@ export default function Login({ onLogin }) {
     }
   };
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key >= '0' && e.key <= '9') {
+        e.preventDefault();
+        press(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        press('back');
+      } else if (e.key === 'Enter' && pin.length > 0) {
+        e.preventDefault();
+        press('ok');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   const title = isEn ? (shop.shop_name_en || shop.shop_name) : shop.shop_name;
   const sub = isEn ? shop.shop_name : shop.shop_name_en;
 
