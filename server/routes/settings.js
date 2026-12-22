@@ -18,7 +18,7 @@ const SETTING_LABEL = {
   shop_name: 'ဆိုင်အမည်', shop_name_en: 'ဆိုင်အမည် (အင်္ဂလိပ်)', address: 'လိပ်စာ', phone: 'ဖုန်း',
   tax_rate: 'အခွန်နှုန်း', service_rate: 'ဝန်ဆောင်ခ နှုန်း', max_discount_pct: 'အများဆုံး လျှော့ရာခိုင်',
   point_value: 'မှတ်စု တန်ဖိုး', printer_mode: 'ပရင့်တာ နည်းလမ်း', printer_name: 'ပရင့်တာ အမည်',
-  printer_host: 'ပရင့်တာ လိပ်စာ', printer_port: 'ပရင့်တာ ပורတ်', footer: 'အောက်စာ', header: 'အပေါ်စာ',
+  printer_host: 'ပရင့်တာ လိပ်စာ', printer_port: 'ပရင့်တာ ပို့တ်', footer: 'အောက်စာ', header: 'အပေါ်စာ',
   receipt_printer_width: 'စာရွာအရွယ်', receipt_template: 'ဘောက်ချာ ပုံစံ',
   receipt_alcohol_note: 'အရက် သတိပေး စာသား'
 };
@@ -28,6 +28,7 @@ const TEST_OPTION_KEYS = new Set([
   'shop_name', 'shop_name_en', 'address', 'phone', 'footer', 'tax_rate', 'service_rate',
   'receipt_printer_width', 'receipt_template', 'receipt_show_table', 'receipt_show_staff',
   'receipt_show_customer', 'receipt_show_tax', 'receipt_show_payments', 'receipt_show_logo',
+  'receipt_show_phone',
   'receipt_font_size', 'receipt_line_spacing', 'receipt_text_darkness', 'receipt_feed_lines',
   'receipt_tagline', 'receipt_header_title', 'receipt_auto_print', 'receipt_alcohol_note'
 ]);

@@ -774,6 +774,7 @@ const EN = {
   'ဖောက်သည် အချက်အလက် ပြပါ': 'Show customer details',
   'အခွန်/ဝန်ဆောင်ခ ပြပါ': 'Show tax / service charge',
   'ငွေပေးချေမှု အသေးစိတ် ပြပါ': 'Show payment details',
+  'ဆိုင် ဖုန်းနံပါတ် ပြပါ': 'Show shop phone number',
   'ဘောက်ချာပေါ် လိုဂို ပြပါ': 'Show logo on receipt',
   'ခေါင်းစီး စာသား': 'Header title',
   'မထည့်ပါက ဆိုင်အမည် ကို သုံးမည်': 'Leave empty to use the shop name',
@@ -1512,7 +1513,7 @@ const EN = {
   'ပရင့်တာ နည်းလမ်း': 'Printer mode',
   'ပရင့်တာ အမည်': 'Printer name',
   'ပရင့်တာ လိပ်စာ': 'Printer host',
-  'ပရင့်တာ ပורတ်': 'Printer port',
+  'ပရင့်တာ ပို့တ်': 'Printer port',
   'အောက်စာ': 'Receipt footer',
   'အပေါ်စာ': 'Receipt header',
   // --- filter sheets & toolbar labels that predated the EN map (Burmese keys kept) ---
@@ -2338,6 +2339,7 @@ const ZH = {
   'ဖောက်သည် အချက်အလက် ပြပါ': '显示顾客信息',
   'အခွန်/ဝန်ဆောင်ခ ပြပါ': '显示税费/服务费',
   'ငွေပေးချေမှု အသေးစိတ် ပြပါ': '显示支付明细',
+  'ဆိုင် ဖုန်းနံပါတ် ပြပါ': '显示店铺电话',
   'ဘောက်ချာပေါ် လိုဂို ပြပါ': '在小票上显示标志',
   'ခေါင်းစီး စာသား': '页眉标题',
   'မထည့်ပါက ဆိုင်အမည် ကို သုံးမည်': '留空则使用店铺名称',
@@ -3078,7 +3080,7 @@ const ZH = {
   'ပရင့်တာ နည်းလမ်း': '打印机方式',
   'ပရင့်တာ အမည်': '打印机名称',
   'ပရင့်တာ လိပ်စာ': '打印机地址',
-  'ပရင့်တာ ပורတ်': '打印机端口',
+  'ပရင့်တာ ပို့တ်': '打印机端口',
   'အောက်စာ': '小票页脚',
   'အပေါ်စာ': '小票页眉',
   // --- filter sheets & toolbar labels that predated the ZH map (Burmese keys kept) ---

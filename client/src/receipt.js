@@ -43,6 +43,7 @@ export function readReceiptOptions(s = {}) {
     showCustomer: bool(s.receipt_show_customer, true),
     showTax: bool(s.receipt_show_tax, true),
     showPayments: bool(s.receipt_show_payments, true),
+    showPhone: bool(s.receipt_show_phone, true),
     showLogo: on(s.receipt_show_logo),
     fontKey,
     gapKey,
@@ -152,7 +153,7 @@ export function buildSampleText(settings = {}, nowMs = Date.now()) {
   if (o.tagline) rows.push(o.tagline);
   if (!o.compact) {
     if (s.address) rows.push(s.address);
-    if (s.phone) rows.push(`Tel: ${s.phone}`);
+    if (o.showPhone && s.phone) rows.push(`Tel: ${s.phone}`);
   }
   rows.push('-'.repeat(w));
   rows.push(padLine(`Order #${bill.order_no}`, shopDateTime(bill.closed_at), w));

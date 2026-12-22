@@ -165,7 +165,7 @@ Measured on this machine at `62cc204`: **≈22 min** total — build 1.4s, `smok
 (`0/428`), `verify-roles` 112.5s (`0/118`), `verify-toolbars` 273.8s (`0/274`),
 `verify-summary-density` 192.5s (`0 failing`), `verify-overflow` 113.0s (`0/76`),
 `verify-image-upload` 40.1s (`0/56`), `verify-pagination` 6.8s (`0/183`), `verify-probes` ≈4m9s
-(printer studio `0/43` + bill edit 56s `0/16` = `0/59`; the studio 3m12s timing is from the 41-probe run)
+(printer studio `0/45` + bill edit 56s `0/16` = `0/61`; the studio 3m12s timing is from the 41-probe run)
 — `=== GATE: 0/13 steps
 failing ===`. The nine-group sidebar is what pushed `verify-nav` and `verify-roles` up: the roles
 gate now also walks a `800×393` drawer and the five-row system group, and the nav gate sweeps nine
@@ -596,9 +596,37 @@ than treated as a translation key — only the default string has `EN` / `ZH` en
 
 ```bash
 node scripts/test-receipt-image.mjs
-# expect the last line: === RECEIPT IMAGE: 0/23 failing ===
+# expect the last line: === RECEIPT IMAGE: 0/28 failing ===
 node scripts/verify-printer-studio.mjs
 # look for the two PS lines mentioning "alcohol note"
+```
+
+---
+
+### 5.14 Shop phone on the receipt (`receipt_show_phone`)
+
+The sixth `receipt_show_*` flag. Same coercion as the other five (`bool(value, true)`) in both
+`client/src/receipt.js` and `server/services/printer.js`: never saved → the number prints (existing
+shops unchanged), `'false'` → hidden.
+
+It is the only detail-template flag: the `Tel: …` / `☎ …` line lives inside the `!compact` header
+block, so compact already hides it whatever the flag says. `TPL_TOGGLES` therefore carries a fourth
+element (`true` = detail-only) and `SettingsPrinterPanes.jsx` renders that row with the `off` class and
+an inert switch in compact, exactly like the auto-print row does in browser mode. `rowSummary('tpl')`
+skips inert flags so the strip never claims a line will print that cannot — compact reads `n/6`.
+
+Two traps: add the key to `TEST_OPTION_KEYS` in `server/routes/settings.js` or a draft toggle never
+reaches `POST /api/print/test` and the wire bytes disagree with the downloaded sample (the studio
+probe fails), and `phone` itself must stay in that set — the flag only gates the line, the number
+comes from the shop settings.
+
+Both guards are live: dropping `'receipt_show_phone'` from `TEST_OPTION_KEYS` makes the run report
+`… hides the number on screen, wire and download :: screen=false wire=true dl=false` and breaks the
+download/wire parity line as well (1060 vs 1092 bytes — the `Tel:` line the printer still receives).
+
+```bash
+node scripts/verify-printer-studio.mjs
+# look for the two PS lines mentioning "shop-phone"; the tpl row probe now expects 6 switches and 3/6
 ```
 
 ---
@@ -621,6 +649,7 @@ node scripts/verify-printer-studio.mjs
 | Offline drafts / sync | `client/src/offline.js` (used by `App.jsx` and `Order.jsx`) — every stamp pairs a naive device string with its epoch and the server renders from the epoch, so a till in another zone cannot move a bill to another day (§5.9) |
 | Bluetooth printer link | `client/src/ble.js` (pairing, service discovery, the reconnect watchdog, paced writes, the print queue) → `client/src/receiptImage.js` (canvas → `GS v 0` raster) → `client/src/screens/SettingsPrinter.jsx` for the badge. The link is treated as always-droppable: Android freezes the PWA renderer on screen-off and severs GATT, so `App.jsx` calls `bleResume()` on `visibilitychange` and the watchdog reconnects on a capped backoff. Keep every write inside the 20-byte mandatory-ATT payload — a larger value is fragmented by Chrome into one un-paced batch, overruns a small printer UART buffer and drops the link mid-receipt (§5.12) |
 | Alcohol warning on the receipt | `receipt_alcohol_note` — the owner edits it in the Printer studio "ဘောက်ချာ အောက်ခြေ စာသား" modal (second textarea). Resolved once in `client/src/receipt.js` `readReceiptOptions` and mirrored in `server/services/printer.js` `receiptOptions`, then read by `Receipt.jsx`, `receiptRaster.js`, `buildSampleText`, `buildReceiptText` and `buildSampleReceiptText`. Also registered in `TEST_OPTION_KEYS` (`server/routes/settings.js`), otherwise a draft test-print silently drops it (§5.13) |
+| Show / hide the shop phone on the bill | `receipt_show_phone` — the sixth switch in the Printer studio "ဘောက်ချာ ပုံစံ" modal (`TPL_TOGGLES`, detail-only so it dims in compact). Same five readers as the alcohol note (§5.14) |
 
 Rules that the verification gate enforces:
 - one primary job per sidebar entry — do not re-add tabs that duplicate a chunk;

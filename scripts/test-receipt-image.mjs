@@ -113,6 +113,28 @@ check('unknown paper defaults to 384', paperDotWidth('weird') === 384, String(pa
     && !buildSampleText({ receipt_alcohol_note: '' }).includes('Alcohol'), 'sample');
 }
 
+/* ---------- shop phone line (receipt_show_phone) ---------- */
+{
+  const order = {
+    id: 3, order_no: '20261222-003', status: 'paid', type: 'dine_in',
+    items: [{ id: 1, name: 'Tea', qty: 1, price: 800, status: 'served' }],
+    subtotal: 800, discount: 0, tax: 0, service: 0, total: 800, payments: [], change_amount: 0,
+  };
+  const phoneBlocks = (settings) => buildReceiptModel({ order, settings: { phone: '09-4500223344', ...settings }, t: (x) => x })
+    .blocks.filter((b) => b.b === 'text' && String(b.text).includes('☎'));
+  check('unset prints the shop phone (default on)',
+    phoneBlocks({}).length === 1 && phoneBlocks({})[0].text.includes('09-4500223344'), JSON.stringify(phoneBlocks({}).map((b) => b.text)));
+  check('"false" hides the shop phone', phoneBlocks({ receipt_show_phone: 'false' }).length === 0, 'off');
+  check('"true" keeps the shop phone', phoneBlocks({ receipt_show_phone: 'true' }).length === 1, 'on');
+  check('compact template drops the phone regardless of the flag',
+    phoneBlocks({ receipt_template: 'compact' }).length === 0
+    && phoneBlocks({ receipt_template: 'compact', receipt_show_phone: 'true' }).length === 0, 'compact');
+  check('sample text honours the shop phone flag',
+    buildSampleText({ phone: '09-4500223344' }).includes('Tel: 09-4500223344')
+    && !buildSampleText({ phone: '09-4500223344', receipt_show_phone: 'false' }).includes('09-4500223344')
+    && !buildSampleText({ phone: '09-4500223344', receipt_template: 'compact' }).includes('09-4500223344'), 'sample');
+}
+
 /* ---------- kitchen model ---------- */
 {
   const ticket = { header: { order_no: 'X-9', type: 'dine_in', table_name: 'VIP-1' }, items: [{ name: 'လက်ဖက်ရည်', qty: 3, note: 'ချို' }], settings: { receipt_printer_width: '80' } };

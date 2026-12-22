@@ -347,9 +347,9 @@ const preview = (page) => page.evaluate(() => {
   const payAfter = (pv.text.match(/KBZPay/g) || []).length;
   const tplSum = await rowSummary(page, 'tpl');
   R('tpl row: compact hides address/phone/addon; toggles drop table name + payments; type row kept',
-    tplSeg.length === 2 && compactOk && swCount === 5 && typeBefore === 'VIP-1'
+    tplSeg.length === 2 && compactOk && swCount === 6 && typeBefore === 'VIP-1'
     && tplType.n === 1 && tplType.val !== 'VIP-1' && !!tplType.val && payBefore > 0 && payAfter === 0
-    && tplSum.includes('3/5'),
+    && tplSum.includes('3/6'),
     `compact=${compactOk} switches=${swCount} type=${typeBefore}->${tplType.val} (rows=${tplType.n}) pay=${payBefore}->${payAfter} sum="${tplSum}"`);
 
   /* type: font size, line spacing, ink, feed */
@@ -536,6 +536,13 @@ let tcpCapture = null;
   await page.waitForTimeout(120);
   await closeModal(page);
 
+  /* draft-only shop-phone off must reach the ESC/POS wire too (TEST_OPTION_KEYS) */
+  await openRow(page, 'tpl');
+  await page.locator('.modal .pref-toggle-row .switch').nth(5).click();
+  await page.waitForTimeout(150);
+  await closeModal(page);
+  const phoneOffPreview = await preview(page);
+
   const toolCount = await page.locator('main .qbar-tools [data-action="test-print"]').count();
   await page.locator('main .qbar-tools [data-action="test-print"]').click();
   for (let i = 0; i < 40 && !captured; i += 1) await sleep(150);
@@ -566,6 +573,26 @@ let tcpCapture = null;
     `wire=${wireText.includes('ALC-NOTE-DRAFT-9')} dl=${dlText.includes('ALC-NOTE-DRAFT-9')}`);
   note('PS test print did not persist draft keys', afterDraft.receipt_printer_width === '58' && afterDraft.footer === LONG_FOOTER && afterDraft.printer_mode === 'network' && !errs.length,
     `width=${afterDraft.receipt_printer_width} mode=${afterDraft.printer_mode} ${errs[0] || ''}`);
+
+  /* flip the same draft flag back on — the number returns to screen and bytes,
+     so the absence above is the flag and not an unseeded phone setting */
+  await openRow(page, 'tpl');
+  await page.locator('.modal .pref-toggle-row .switch').nth(5).click();
+  await page.waitForTimeout(150);
+  await closeModal(page);
+  const [dl2] = await Promise.all([
+    page.waitForEvent('download', { timeout: 8000 }),
+    page.locator('main .qbar-tools [data-action="download-sample"]').click(),
+  ]);
+  const dl2Text = fs.readFileSync(await dl2.path(), 'utf8').replace(/^\uFEFF/, '');
+  const pv2 = await preview(page);
+  const PHONE_MARK = '09-450022334';
+  note('PS draft shop-phone off hides the number on screen, wire and download',
+    !phoneOffPreview.text.includes('☎') && !wireText.includes(PHONE_MARK) && !dlText.includes(PHONE_MARK),
+    `screen=${phoneOffPreview.text.includes('☎')} wire=${wireText.includes(PHONE_MARK)} dl=${dlText.includes(PHONE_MARK)}`);
+  note('PS draft shop-phone on prints the number again',
+    pv2.text.includes('☎') && dl2Text.includes(`Tel: ${PHONE_MARK}`),
+    `screen=${pv2.text.includes('☎')} dl=${dl2Text.includes(`Tel: ${PHONE_MARK}`)}`);
 
   /* back to browser mode so T6 sees the saved default */
   await api('/api/settings', 'PATCH', { printer_mode: 'browser' });

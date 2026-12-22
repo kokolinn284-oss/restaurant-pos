@@ -49,6 +49,9 @@ const TPL_TOGGLES = [
   ['receipt_show_customer', 'showCustomer', 'ဖောက်သည် အချက်အလက် ပြပါ'],
   ['receipt_show_tax', 'showTax', 'အခွန်/ဝန်ဆောင်ခ ပြပါ'],
   ['receipt_show_payments', 'showPayments', 'ငွေပေးချေမှု အသေးစိတ် ပြပါ'],
+  /* 4th element = only meaningful in the detailed template (compact drops the
+     phone line regardless of this flag), so the row dims and stays inert. */
+  ['receipt_show_phone', 'showPhone', 'ဆိုင် ဖုန်းနံပါတ် ပြပါ', true],
 ];
 
 const oneLine = (v, max = 42) => {
@@ -72,7 +75,7 @@ export function rowSummary(key, draft, t, ble) {
       return o.autoPrint && mode !== 'browser' ? `${size} · ${t('အလိုအလျောက် ပရင့်ထုတ်မည်')}` : size;
     }
     case 'tpl': {
-      const shown = TPL_TOGGLES.filter(([, flag]) => o[flag]).length;
+      const shown = TPL_TOGGLES.filter(([, flag, , detailOnly]) => o[flag] && !(detailOnly && o.compact)).length;
       return `${t(o.compact ? 'ကျစ်လျစ်' : 'အသေးစိတ် ပုံစံ')} · ${shown}/${TPL_TOGGLES.length}`;
     }
     case 'head': {
@@ -183,12 +186,16 @@ export function ChoicesPane({ kind, draft, set, t }) {
             options={TPL_OPTS.map((x) => ({ value: x.value, label: t(x.label) }))} />
           {o.compact && <small className="hint">{t('ကျစ်လျစ်တွင် လိပ်စာ၊ ဖုန်း၊ ဟင်းမှတ်ချက်နှင့် ဖြည့်စွက်ချက်များ ချန်ထားမည်')}</small>}
         </div>
-        {TPL_TOGGLES.map(([key, flag, label]) => (
-          <div className="pref-toggle-row" key={key}>
-            <span className="grow"><strong>{t(label)}</strong></span>
-            <Switch on={!!o[flag]} label={t(label)} onClick={() => set(key, o[flag] ? 'false' : 'true')} />
-          </div>
-        ))}
+        {TPL_TOGGLES.map(([key, flag, label, detailOnly]) => {
+          const inert = !!detailOnly && o.compact;
+          return (
+            <div className={`pref-toggle-row${inert ? ' off' : ''}`} key={key}>
+              <span className="grow"><strong>{t(label)}</strong></span>
+              <Switch on={!inert && !!o[flag]} label={t(label)}
+                onClick={() => { if (!inert) set(key, o[flag] ? 'false' : 'true'); }} />
+            </div>
+          );
+        })}
       </div>
     );
   }

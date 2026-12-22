@@ -37,7 +37,7 @@ export function buildReceiptModel({ order, settings, t = (x) => x }) {
   if (settings?.shop_name_en) B.push({ b: 'text', text: settings.shop_name_en, align: 'center', size: 'sm' });
   if (o.tagline) B.push({ b: 'text', text: o.tagline, align: 'center', size: 'xs' });
   if (!o.compact && settings?.address) B.push({ b: 'text', text: settings.address, align: 'center', size: 'xs' });
-  if (!o.compact && settings?.phone) B.push({ b: 'text', text: `☎ ${settings.phone}`, align: 'center', size: 'xs' });
+  if (!o.compact && o.showPhone && settings?.phone) B.push({ b: 'text', text: `☎ ${settings.phone}`, align: 'center', size: 'xs' });
   if (isProforma) B.push({ b: 'text', text: t('** ငွေမရှင်းရသေးပါ (ကြိုတင်ဘေလ်) **'), align: 'center', size: 'sm', weight: 800 });
 
   B.push({ b: 'divider' });

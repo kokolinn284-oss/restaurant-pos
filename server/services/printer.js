@@ -38,6 +38,7 @@ export function receiptOptions(s = {}) {
     showTable: bool(s.receipt_show_table, true),
     showTax: bool(s.receipt_show_tax, true),
     showPayments: bool(s.receipt_show_payments, true),
+    showPhone: bool(s.receipt_show_phone, true),
     feed,
     headerTitle: String(s.receipt_header_title || '').trim() || String(s.shop_name || 'POS').trim() || 'POS',
     tagline: String(s.receipt_tagline || '').trim(),
@@ -63,7 +64,7 @@ export function buildReceiptText(orderId) {
   if (ro.tagline) rows.push(ro.tagline);
   if (!ro.compact) {
     if (s.address) rows.push(s.address);
-    if (s.phone) rows.push(`Tel: ${s.phone}`);
+    if (ro.showPhone && s.phone) rows.push(`Tel: ${s.phone}`);
   }
   if (isProforma) {
     rows.push('='.repeat(w));
@@ -157,7 +158,7 @@ export function buildSampleReceiptText(settings = {}) {
   if (ro.tagline) rows.push(ro.tagline);
   if (!ro.compact) {
     if (s.address) rows.push(s.address);
-    if (s.phone) rows.push(`Tel: ${s.phone}`);
+    if (ro.showPhone && s.phone) rows.push(`Tel: ${s.phone}`);
   }
   rows.push('-'.repeat(w));
   rows.push(lineText(`Order #${orderNo}`, stamp, w));

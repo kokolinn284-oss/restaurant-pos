@@ -20,7 +20,7 @@ export default function Receipt({ order, settings, tableName }) {
         {settings.shop_name_en && <div className="r-small">{settings.shop_name_en}</div>}
         {o.tagline && <div className="r-tagline">{o.tagline}</div>}
         {!o.compact && settings.address && <div className="r-small">{settings.address}</div>}
-        {!o.compact && settings.phone && <div className="r-small">☎ {settings.phone}</div>}
+        {!o.compact && o.showPhone && settings.phone && <div className="r-small">☎ {settings.phone}</div>}
         {isProforma && (
           <div className="r-small" style={{
             marginTop: 8, padding: '4px 8px', fontWeight: 700,
