@@ -55,6 +55,11 @@ const FROZEN = [
     why: 'the whole database is downloadable behind this endpoint',
     read: /^backup$/,
   },
+  {
+    why: 'wipes all transactional demo data — a visitor would leave the showcase empty',
+    read: /^reset-test-data(\/|$)/,
+    writ: /^reset-test-data(\/|$)/,
+  },
 ];
 
 const allowed = (methods, path) => methods.test(path);

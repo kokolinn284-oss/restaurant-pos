@@ -1,10 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api, getToken, today } from '../api.js';
 import { makePwaIcons } from '../imageCompress.js';
 import { ensurePwaIcons } from '../branding.js';
 import { useI18n } from '../i18n.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
-import { Icon, Field } from '../components/ui.jsx';
+import { Icon, Field, Modal } from '../components/ui.jsx';
 
 /* ဆိုင် အချက်အလက် — shop profile, tax/service, loyalty points, receipt footer,
    logo upload, backup download and logout. */
@@ -13,8 +13,56 @@ export default function SettingsShop({ data, reload, showToast, onLogout }) {
   const { t } = useI18n();
   const [form, setForm] = useState({ ...data.settings });
   const [backupBusy, setBackupBusy] = useState(false);
+  const [backupInfo, setBackupInfo] = useState(null);
   const [logoBusy, setLogoBusy] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetPreview, setResetPreview] = useState(null);
+  const [resetPin, setResetPin] = useState('');
+  const [resetConfirm, setResetConfirm] = useState('');
   const logoInput = useRef(null);
+  const isOwner = data?.me?.role === 'owner';
+
+  const loadBackupStatus = () => {
+    if (!isOwner || data?.demo) return;
+    api('/backup/status').then(setBackupInfo).catch(() => {});
+  };
+  useEffect(() => { loadBackupStatus(); }, [isOwner, data?.demo]);
+
+  const openResetModal = async () => {
+    setResetOpen(true);
+    setResetPin('');
+    setResetConfirm('');
+    setResetLoading(true);
+    try {
+      const p = await api('/reset-test-data/preview');
+      setResetPreview(p);
+    } catch (e) {
+      showToast(e.message);
+      setResetOpen(false);
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const runReset = async () => {
+    if (resetBusy) return;
+    setResetBusy(true);
+    try {
+      const r = await api('/reset-test-data', {
+        method: 'POST',
+        body: JSON.stringify({ ownerPin: resetPin, confirmText: resetConfirm })
+      });
+      setResetOpen(false);
+      await reload();
+      showToast(`${t('စမ်းသပ်ဒေတာ ရှင်းလင်းပြီးပါပြီ')} (${r.totalDeleted} · Backup: ${r.backupFile})`);
+    } catch (e) {
+      showToast(e.message);
+    } finally {
+      setResetBusy(false);
+    }
+  };
 
   const saveSettings = async () => {
     try {
@@ -176,7 +224,98 @@ export default function SettingsShop({ data, reload, showToast, onLogout }) {
         <p className="hint mt-12">
           {t('Backup ဖိုင် (.db) ကို ဖုန်း/ကွန်ပြူတာထဲ သိမ်းထားပါ။ ဟင်းပုံများသည် uploads ဖိုဒါထဲမှာသာ ရှိတဲ့အတွက် .db နဲ့အတူ ကူးထားပါ။ နေ့စဉ် အလိုအလျောက် backup ကို backups ဖိုဒါထဲ သိမ်းပေးထားပါတယ်။')}
         </p>
+        {isOwner && backupInfo && (
+          <p className="hint mt-8" style={backupInfo.lastError ? { color: 'var(--rose)' } : undefined}>
+            {backupInfo.lastError
+              ? `${t('အလိုအလျောက် Backup အမှား')}: ${backupInfo.lastError}`
+              : `${t('အလိုအလျောက် Backup')}: ${backupInfo.count} ${t('ဖိုင်')}${backupInfo.latestFile ? ` · ${backupInfo.latestFile} (${Math.max(1, Math.round(backupInfo.latestSize / 1024))} KB)` : ''}`}
+          </p>
+        )}
       </section>
+
+      {isOwner && !data?.demo && (
+        <section className="panel settings-group" style={{ borderColor: 'var(--rose)' }}>
+          <div className="group-head" style={{ color: 'var(--rose)' }}>
+            <Icon name="trash" size={15} /> {t('စမ်းသပ်ဒေတာ ရှင်းလင်းခြင်း (ဆိုင်ရှင်သာ)')}
+          </div>
+          <p className="hint">
+            {t('အမှန်တကယ် မသုံးခင် စမ်းသပ်ထားတဲ့ အရောင်း၊ အဝယ်၊ ဖောက်သည်၊ ကုန်ဝယ်ဒိုင်၊ အသုံးစရိတ် နဲ့ မှတ်တမ်းတွေကို ရှင်းပစ်ပါမယ်။ Menu၊ Inventory၊ စားပွဲ၊ ဝန်ထမ်း နဲ့ ဆက်တင်များ မပျက်ပါ။ မရှင်းခင် Backup အလိုအလျောက် သိမ်းပေးပါမယ်။')}
+          </p>
+          <div className="panel-actions mt-12">
+            <button type="button" className="btn danger" onClick={openResetModal}>
+              <Icon name="trash" size={16} /> {t('စမ်းသပ်ဒေတာ အားလုံး ရှင်းလင်းမည်')}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {resetOpen && (
+        <Modal
+          title={t('စမ်းသပ်ဒေတာ ရှင်းလင်းရန် အတည်ပြုပါ')}
+          onClose={() => !resetBusy && setResetOpen(false)}
+          footer={
+            <>
+              <button type="button" className="btn ghost" disabled={resetBusy} onClick={() => setResetOpen(false)}>
+                {t('မလုပ်တော့ပါ')}
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={resetBusy || resetLoading || resetPin.length !== 4 || resetConfirm.trim().toUpperCase() !== 'RESET'}
+                onClick={runReset}
+              >
+                {resetBusy ? '…' : t('အပြီးရှင်းလင်းမည်')}
+              </button>
+            </>
+          }
+        >
+          {resetLoading ? (
+            <p className="muted">{t('စာရင်း စစ်ဆေးနေပါသည်…')}</p>
+          ) : resetPreview && (
+            <div className="stack" style={{ gap: 12 }}>
+              <div className="hint">
+                <strong>{t('ဖျက်မည့် ဒေတာများ')} ({resetPreview.totalRows})</strong>
+                <div style={{ marginTop: 6, display: 'grid', gridTemplateColumns: '1fr auto', gap: '4px 12px' }}>
+                  <span>{t('အရောင်း/ဘီလ်/ငွေရှင်း/အကြွေး/ဆိုင်ဖွင့်ပိတ်')}</span><strong>{resetPreview.groups.sales?.total ?? 0}</strong>
+                  <span>{t('အဝယ် (PO/GRN) & စတော့လှုပ်ရှားမှု')}</span><strong>{resetPreview.groups.purchasing?.total ?? 0}</strong>
+                  <span>{t('ကုန်ဝယ်ဒိုင်များ (Suppliers)')}</span><strong>{resetPreview.groups.suppliers?.total ?? 0}</strong>
+                  <span>{t('ဖောက်သည်များ (Customers)')}</span><strong>{resetPreview.groups.customers?.total ?? 0}</strong>
+                  <span>{t('အသုံးစရိတ် & Audit မှတ်တမ်း')}</span><strong>{resetPreview.groups.expenses_logs?.total ?? 0}</strong>
+                </div>
+              </div>
+              <div className="hint">
+                <strong>{t('ချန်ထားမည့် ဒေတာများ (မပျက်ပါ)')}</strong>
+                <div style={{ marginTop: 6 }}>
+                  Menu: {resetPreview.keep.menu_items ?? 0} · Categories: {resetPreview.keep.categories ?? 0} · Inventory: {resetPreview.keep.inventory_items ?? 0} · Recipes: {resetPreview.keep.recipe_items ?? 0} · Tables: {resetPreview.keep.tables ?? 0} · Staff: {resetPreview.keep.staff ?? 0}
+                </div>
+              </div>
+              <p className="hint" style={{ color: 'var(--rose)' }}>
+                {t('သတိ: ဒေတာ ရှင်းပြီးပါက ပြန်ဖျက်မရပါ (Backup ဖိုင်တစ်ခု backups ဖိုဒါထဲ အလိုအလျောက် သိမ်းပေးထားပါမယ်)။ Inventory လက်ကျန် အရေအတွက် (qty) ကို မပြောင်းဘဲ လက်ရှိအတိုင်း ထားပါမယ်။')}
+              </p>
+              <Field label={t('ဆိုင်ရှင် PIN (ဂဏန်း ၄ လုံး)')}>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  autoComplete="off"
+                  value={resetPin}
+                  onChange={e => setResetPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="••••"
+                />
+              </Field>
+              <Field label={t('အတည်ပြုရန် RESET ဟု ရိုက်ထည့်ပါ')}>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  value={resetConfirm}
+                  onChange={e => setResetConfirm(e.target.value)}
+                  placeholder="RESET"
+                />
+              </Field>
+            </div>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }

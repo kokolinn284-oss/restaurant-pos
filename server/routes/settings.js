@@ -2,7 +2,8 @@ import { Router } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { db, DATA_DIR, getSettings, setSettings, tableStatus, hashPin, verifyPin, createSnapshot, removeSnapshot } from '../db.js';
+import { db, DATA_DIR, getSettings, setSettings, tableStatus, hashPin, verifyPin, verifyPinAsync, createSnapshot, removeSnapshot } from '../db.js';
+import { sha256, bearer } from '../middleware/auth.js';
 import { ymdLocal, getStations, getUnits, resolveStation, readSettingsList, saveSettingsList, pageParams, sendPaged, timezoneReport, sqliteTimezone } from '../utils/helpers.js';
 import { broadcast } from '../services/sse.js';
 import { buildReceiptText, buildKitchenText, buildSampleReceiptText, runPrinter } from '../services/printer.js';
@@ -321,15 +322,81 @@ const BACKUP_DIR = process.env.POS_BACKUP_DIR
   ? path.resolve(process.env.POS_BACKUP_DIR)
   : path.resolve(process.cwd(), 'backups');
 const BACKUP_KEEP = 30;
-if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
+const backupState = { lastOkAt: null, lastError: '', lastErrorAt: null };
+
+function ensureBackupDir() {
+  if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
+}
+try { ensureBackupDir(); } catch (e) { console.error('Backup dir init failed:', e.message); }
+
+// Move a verified snapshot into BACKUP_DIR atomically, even across filesystems (EXDEV).
+// Always cleans up the source snapshot so DATA_DIR never fills with leaked temp files.
+function moveSnapshotSafely(snap, dest) {
+  ensureBackupDir();
+  try {
+    fs.renameSync(snap, dest);
+  } catch (e) {
+    if (e.code !== 'EXDEV') throw e;
+    const tmp = `${dest}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+    try {
+      fs.copyFileSync(snap, tmp);
+      fs.renameSync(tmp, dest);
+    } catch (copyErr) {
+      try { fs.rmSync(tmp, { force: true }); } catch {}
+      throw copyErr;
+    } finally {
+      removeSnapshot(snap);
+    }
+  } finally {
+    if (fs.existsSync(snap)) removeSnapshot(snap);
+  }
+}
+
+function backupStatusPayload() {
+  let files = [];
+  try {
+    if (fs.existsSync(BACKUP_DIR)) {
+      files = fs.readdirSync(BACKUP_DIR)
+        .filter(f => /^pos-\d{4}-\d{2}-\d{2}\.db$/.test(f))
+        .sort()
+        .map(name => {
+          const st = fs.statSync(path.join(BACKUP_DIR, name));
+          return { name, size: st.size, mtime: st.mtime.toISOString() };
+        });
+    }
+  } catch {}
+  const latest = files.length ? files[files.length - 1] : null;
+  return {
+    ok: !backupState.lastError,
+    lastOkAt: backupState.lastOkAt,
+    lastError: backupState.lastError,
+    lastErrorAt: backupState.lastErrorAt,
+    count: files.length,
+    latestFile: latest?.name || '',
+    latestSize: latest?.size || 0,
+    latestMtime: latest?.mtime || null
+  };
+}
+
+settingsRouter.get('/api/backup/status', (req, res) => {
+  if (req.staff?.role !== 'owner') return res.status(403).json({ error: 'ဆိုင်ရှင်သာ ကြည့်ရှုနိုင်ပါသည်' });
+  res.json(backupStatusPayload());
+});
 
 settingsRouter.get('/api/backup', (req, res) => {
+  if (req.staff?.role !== 'owner') return res.status(403).json({ error: 'ဆိုင်ရှင်သာ ရယူနိုင်ပါသည်' });
   let snap;
   try {
     snap = createSnapshot('dl');
   } catch (e) {
     return res.status(500).json({ error: `Backup မဖန်တီးနိုင်ပါ — ${e.message}` });
   }
+  logAudit({
+    action: 'settings_edit',
+    itemName: 'ဒေတာ Backup',
+    reason: 'Backup ဖိုင် ဒေါင်းလုဒ်ရယူ',
+    staff: req.staff
+  });
   const cleanup = () => removeSnapshot(snap);
   // a full sales export must never sit in a shared till PC or a proxy cache
   res.setHeader('Cache-Control', 'no-store');
@@ -342,18 +409,17 @@ settingsRouter.get('/api/backup', (req, res) => {
 });
 
 function dailyBackup() {
+  let snap;
   try {
     const file = path.join(BACKUP_DIR, `pos-${ymdLocal()}.db`);
     // one file per day, but refreshed on every tick: writing only once left the whole
     // trading day unprotected if the till PC died before the next day's first tick.
-    const snap = createSnapshot('daily');
-    try {
-      fs.renameSync(snap, file);
-    } catch (e) {
-      if (e.code !== 'EXDEV') throw e;
-      fs.copyFileSync(snap, file);
-      removeSnapshot(snap);
-    }
+    snap = createSnapshot('daily');
+    moveSnapshotSafely(snap, file);
+    snap = null;
+    backupState.lastOkAt = new Date().toISOString();
+    backupState.lastError = '';
+    backupState.lastErrorAt = null;
     const old = fs.readdirSync(BACKUP_DIR)
       .filter(f => /^pos-\d{4}-\d{2}-\d{2}\.db$/.test(f))
       .sort()
@@ -362,11 +428,14 @@ function dailyBackup() {
       try { fs.unlinkSync(path.join(BACKUP_DIR, f)); } catch {}
     }
   } catch (e) {
+    removeSnapshot(snap);
+    backupState.lastError = String(e?.message || e);
+    backupState.lastErrorAt = new Date().toISOString();
     console.error('Backup failed:', e.message);
   }
 }
 dailyBackup();
-setInterval(dailyBackup, 60 * 60 * 1000);
+setInterval(dailyBackup, 60 * 60 * 1000).unref?.();
 
 
 /* `raster` is an optional base64 ESC/POS image rendered in the browser. Network mode
@@ -520,4 +589,131 @@ settingsRouter.post('/api/role-permissions/reset', (req, res) => {
     staff: req.staff
   });
   res.json({ ok: true, permissions: saved });
+});
+
+/* ---------------- reset test data (owner-only, auto-backup first) ---------------- */
+// Child rows before parent rows to satisfy foreign keys (aligned with scripts/purge-demo.mjs).
+const RESET_GROUPS = [
+  {
+    key: 'sales',
+    tables: ['order_item_modifiers', 'order_items', 'payments', 'credit_payments', 'credits', 'orders', 'shifts', 'reservations']
+  },
+  {
+    key: 'purchasing',
+    tables: ['grn_items', 'po_items', 'goods_receipts', 'purchase_orders', 'stock_count_items', 'stock_counts', 'supplier_ledger', 'stock_moves']
+  },
+  {
+    key: 'suppliers',
+    tables: ['suppliers']
+  },
+  {
+    key: 'customers',
+    tables: ['customers']
+  },
+  {
+    key: 'expenses_logs',
+    tables: ['expenses', 'audit_logs']
+  }
+];
+const RESET_KEEP_TABLES = ['categories', 'menu_items', 'inventory_items', 'recipe_items', 'tables', 'staff'];
+
+function existingTableSet() {
+  return new Set(
+    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      .all()
+      .map(r => r.name)
+  );
+}
+
+function resetPreviewCounts() {
+  const present = existingTableSet();
+  const countTable = (t) => (present.has(t) ? db.prepare(`SELECT COUNT(*) AS c FROM "${t}"`).get().c : 0);
+  const groups = {};
+  let totalRows = 0;
+  for (const g of RESET_GROUPS) {
+    const tables = {};
+    let groupTotal = 0;
+    for (const t of g.tables) {
+      if (!present.has(t)) continue;
+      const c = countTable(t);
+      tables[t] = c;
+      groupTotal += c;
+    }
+    groups[g.key] = { total: groupTotal, tables };
+    totalRows += groupTotal;
+  }
+  const keep = {};
+  for (const t of RESET_KEEP_TABLES) keep[t] = countTable(t);
+  return { groups, totalRows, keep };
+}
+
+settingsRouter.get('/api/reset-test-data/preview', (req, res) => {
+  if (req.staff?.role !== 'owner') return res.status(403).json({ error: 'ဆိုင်ရှင်သာ ကြည့်ရှုနိုင်ပါသည်' });
+  res.json(resetPreviewCounts());
+});
+
+settingsRouter.post('/api/reset-test-data', async (req, res) => {
+  if (req.staff?.role !== 'owner') return res.status(403).json({ error: 'ဆိုင်ရှင်သာ လုပ်ဆောင်နိုင်ပါသည်' });
+  const confirmText = String(req.body?.confirmText || '').trim().toUpperCase();
+  if (confirmText !== 'RESET') {
+    return res.status(400).json({ error: 'အတည်ပြုရန် RESET ဟု တိကျစွာ ရိုက်ထည့်ပါ' });
+  }
+  const ownerPin = String(req.body?.ownerPin || '').trim();
+  const ownerRow = db.prepare("SELECT id, pin FROM staff WHERE id = ? AND role = 'owner' AND active = 1").get(req.staff.id);
+  const pinOk = ownerRow ? await verifyPinAsync(ownerPin, ownerRow.pin) : false;
+  if (!pinOk) {
+    return res.status(403).json({ error: 'ဆိုင်ရှင် PIN မှားနေပါသည်' });
+  }
+
+  // Always write & verify a standalone SQLite snapshot before deleting a single row.
+  const now = new Date();
+  const hms = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+  const backupName = `pos-pre-reset-${ymdLocal(now)}-${hms}.db`;
+  const backupFile = path.join(BACKUP_DIR, backupName);
+  let snap;
+  try {
+    snap = createSnapshot('pre-reset');
+    moveSnapshotSafely(snap, backupFile);
+    snap = null;
+  } catch (e) {
+    removeSnapshot(snap);
+    return res.status(500).json({ error: `Backup မဖန်တီးနိုင်၍ ဒေတာ မဖျက်ပါ — ${e.message}` });
+  }
+
+  const present = existingTableSet();
+  const currentTokenHash = sha256(bearer(req));
+  const deleted = {};
+  let totalDeleted = 0;
+
+  db.exec('BEGIN');
+  try {
+    for (const g of RESET_GROUPS) {
+      for (const t of g.tables) {
+        if (!present.has(t)) continue;
+        const n = db.prepare(`DELETE FROM "${t}"`).run().changes;
+        deleted[t] = n;
+        totalDeleted += n;
+      }
+    }
+    // Log out all other test devices while keeping the active owner session logged in.
+    if (present.has('sessions')) {
+      deleted.sessions = db.prepare('DELETE FROM sessions WHERE token_hash != ?').run(currentTokenHash).changes;
+    }
+    logAudit({
+      action: 'settings_edit',
+      itemName: 'စမ်းသပ်ဒေတာ ရှင်းလင်းခြင်း',
+      amount: totalDeleted,
+      reason: `စမ်းသပ်ဒေတာ ${totalDeleted} ကြောင်း ရှင်းပြီး · Backup: ${backupName}`,
+      staff: req.staff
+    });
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    return res.status(500).json({ error: `ဒေတာ ရှင်းလင်းမှု မအောင်မြင်ပါ — ${e.message}` });
+  }
+
+  for (const ch of ['orders', 'tables', 'kitchen', 'credits', 'shifts', 'expenses', 'inventory', 'purchasing', 'suppliers', 'settings']) {
+    broadcast(ch);
+  }
+  res.json({ ok: true, totalDeleted, deleted, backupFile: backupName });
 });

@@ -815,27 +815,31 @@ const SNAPSHOT_CHECK_LIMIT = 64 * 1024 * 1024;
 
 export function createSnapshot(tag = 'snap') {
   // no leading dot: express res.download() rejects dotfile path segments with a 404
-  const file = path.join(DATA_DIR, `pos-snapshot-${tag}-${process.pid}-${Date.now()}.db`);
+  const uniq = `${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  const file = path.join(DATA_DIR, `pos-snapshot-${tag}-${uniq}.db`);
   removeSnapshot(file);
-  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
-  if (!fs.existsSync(file) || fs.statSync(file).size < 512) {
+  try {
+    db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+    if (!fs.existsSync(file) || fs.statSync(file).size < 512) {
+      throw new Error('snapshot file မဖန်တီးနိုင်ပါ');
+    }
+    if (fs.statSync(file).size <= SNAPSHOT_CHECK_LIMIT) {
+      const probe = new DatabaseSync(file, { readOnly: true });
+      let verdict = '';
+      try {
+        verdict = probe.prepare('PRAGMA integrity_check').get().integrity_check;
+      } finally {
+        probe.close();
+      }
+      if (verdict !== 'ok') {
+        throw new Error(`integrity_check: ${verdict}`);
+      }
+    }
+    return file;
+  } catch (e) {
     removeSnapshot(file);
-    throw new Error('snapshot file မဖန်တီးနိုင်ပါ');
+    throw e;
   }
-  if (fs.statSync(file).size <= SNAPSHOT_CHECK_LIMIT) {
-    const probe = new DatabaseSync(file, { readOnly: true });
-    let verdict = '';
-    try {
-      verdict = probe.prepare('PRAGMA integrity_check').get().integrity_check;
-    } finally {
-      probe.close();
-    }
-    if (verdict !== 'ok') {
-      removeSnapshot(file);
-      throw new Error(`integrity_check: ${verdict}`);
-    }
-  }
-  return file;
 }
 
 export function removeSnapshot(file) {
@@ -844,3 +848,17 @@ export function removeSnapshot(file) {
     try { fs.rmSync(f, { force: true }); } catch {}
   }
 }
+
+export function cleanupStaleSnapshots(maxAgeMs = 60 * 60 * 1000) {
+  try {
+    const cutoff = Date.now() - maxAgeMs;
+    for (const name of fs.readdirSync(DATA_DIR)) {
+      if (!/^pos-snapshot-.*\.db(-wal|-shm)?$/.test(name)) continue;
+      const full = path.join(DATA_DIR, name);
+      try {
+        if (fs.statSync(full).mtimeMs < cutoff) fs.rmSync(full, { force: true });
+      } catch {}
+    }
+  } catch {}
+}
+cleanupStaleSnapshots();

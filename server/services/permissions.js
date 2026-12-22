@@ -129,7 +129,8 @@ const ALWAYS_ALLOWED = [
 const STRICT_OWNER_ONLY = [
   /^\/backup(\/|$)/,
   /^\/staff(\/|$)/,
-  /^\/role-permissions(\/|$)/
+  /^\/role-permissions(\/|$)/,
+  /^\/reset-test-data(\/|$)/
 ];
 
 function methodToAction(method, reqPath) {
