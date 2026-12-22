@@ -9,6 +9,7 @@
 import {
   buildReceiptModel, buildKitchenModel, thresholdToBitmap, bitmapToEscpos, paperDotWidth,
 } from '../client/src/receiptRaster.js';
+import { ALCOHOL_NOTE, buildSampleText } from '../client/src/receipt.js';
 
 let pass = 0; let fail = 0;
 const check = (label, cond, detail = '') => {
@@ -81,6 +82,35 @@ check('unknown paper defaults to 384', paperDotWidth('weird') === 384, String(pa
   check('receipt model order + payment rows present', !!ordRow && String(ordRow.right).includes('20261222-001') || (ordRow && ordRow.left.includes('001')) && !!payRow, `${!!ordRow}/${!!payRow}`);
   check('receipt model carries Burmese labels (no mojibake keys)', m.blocks.some((b) => b.b === 'text' && String(b.text).includes('ကြေးဇူး')) || m.blocks.some((b) => b.left === 'စုစုပေါင်း'), 'labels');
   check('receipt model reports paper + feed', m.paper === '58' && m.feed === 3, `paper=${m.paper} feed=${m.feed}`);
+}
+
+/* ---------- owner-editable alcohol note (client/src/receipt.js readReceiptOptions) ---------- */
+{
+  const base = {
+    id: 2, order_no: '20261222-002', status: 'paid', type: 'takeaway',
+    items: [{ id: 1, name: 'Beer', qty: 1, price: 1000, status: 'served', is_alcohol: 1 }],
+    subtotal: 1000, discount: 0, tax: 0, service: 0, total: 1000, payments: [], change_amount: 0,
+  };
+  const noteBlocks = (settings, alcohol = 1) => {
+    const order = { ...base, items: [{ ...base.items[0], is_alcohol: alcohol }] };
+    const m = buildReceiptModel({ order, settings, t: (x) => x });
+    return m.blocks.filter((b) => b.b === 'text' && (b.text.includes('အရက်') || b.text.includes('Rakinee') || b.text.includes('No alcohol')));
+  };
+  const dflt = noteBlocks({ receipt_printer_width: '58' });
+  check('unset note prints the statutory Burmese wording',
+    dflt.length === 1 && dflt[0].text === ALCOHOL_NOTE, JSON.stringify(dflt.map((b) => b.text)));
+  const own = noteBlocks({ receipt_alcohol_note: 'Rakinee — 21+ only' });
+  check('owner wording replaces the default verbatim',
+    own.length === 1 && own[0].text === 'Rakinee — 21+ only', JSON.stringify(own.map((b) => b.text)));
+  const off = noteBlocks({ receipt_alcohol_note: '' });
+  check('empty note suppresses the line entirely', off.length === 0, JSON.stringify(off.map((b) => b.text)));
+  const blank = noteBlocks({ receipt_alcohol_note: '   ' });
+  check('whitespace-only note counts as suppressed', blank.length === 0, JSON.stringify(blank.map((b) => b.text)));
+  const sober = noteBlocks({ receipt_printer_width: '58' }, 0);
+  check('bill without alcohol never prints the note', sober.length === 0, JSON.stringify(sober.map((b) => b.text)));
+  check('sample text mirrors the same option',
+    buildSampleText({ receipt_alcohol_note: 'No alcohol here' }).includes('No alcohol here')
+    && !buildSampleText({ receipt_alcohol_note: '' }).includes('Alcohol'), 'sample');
 }
 
 /* ---------- kitchen model ---------- */

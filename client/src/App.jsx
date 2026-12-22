@@ -3,6 +3,7 @@ import { api, money, setAuth, setUnauthorizedHandler } from './api.js';
 import { setServerOffsetMinutes, shopTime } from './time.js';
 import { useI18n } from './i18n.jsx';
 import { applyBranding, brandIconUrl, ensurePwaIcons } from './branding.js';
+import { bleResume } from './ble.js';
 // Hot path (login + selling) loads eagerly; management/book-keeping screens are
 // split into per-screen chunks through lazy() so the first paint stays small.
 import Login from './screens/Login.jsx';
@@ -359,6 +360,17 @@ export default function App() {
       themeColor: s.theme_color || undefined,
     });
   }, [data, route, view]);
+
+  /* Android severs the printer's GATT link whenever the PWA is backgrounded or the
+     screen locks (aggressive on Honor MagicOS), so resume it on return to the
+     foreground rather than on the next print press. */
+  const printerMode = data?.settings?.printer_mode || 'browser';
+  useEffect(() => {
+    if (printerMode !== 'bluetooth') return undefined;
+    const onFocus = () => bleResume();
+    document.addEventListener('visibilitychange', onFocus);
+    return () => document.removeEventListener('visibilitychange', onFocus);
+  }, [printerMode]);
 
   /* Owner/manager only: if a logo is saved but the square install PNGs were never
      generated (uploaded before the branding feature, or the upload-time POST failed),

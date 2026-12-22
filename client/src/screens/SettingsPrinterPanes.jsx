@@ -1,7 +1,7 @@
 import React from 'react';
 import { Field, Icon, Seg, Switch } from '../components/ui.jsx';
 import { bleSupported } from '../ble.js';
-import { readReceiptOptions } from '../receipt.js';
+import { readReceiptOptions, ALCOHOL_NOTE } from '../receipt.js';
 
 /* Setting-row metadata + the per-row modal bodies for the Printer studio.
    Every value written stays a flat string (the settings table is TEXT), and
@@ -93,7 +93,7 @@ export function rowSummary(key, draft, t, ble) {
   }
 }
 
-export function ConnectionPane({ draft, set, t, ble, bleConn, bleBusy, onPair, onForget }) {
+export function ConnectionPane({ draft, set, t, ble, bleConn, bleState, bleBusy, onPair, onForget }) {
   const mode = draft.printer_mode || 'browser';
   return (
     <div className="pref-pane">
@@ -123,7 +123,11 @@ export function ConnectionPane({ draft, set, t, ble, bleConn, bleBusy, onPair, o
           <button type="button" className="btn ghost" disabled={bleBusy || !bleSupported()} onClick={onPair}>
             <Icon name="print" size={16} /> {bleBusy ? '…' : t('Bluetooth ချိတ်ဆက်မည်')}
           </button>
-          {ble && <span className={`badge ${bleConn ? 'ok' : 'bad'}`}>{bleConn ? t('ချိတ်ဆက်ပြီး') : t('မချိတ်ရသေးပါ')}</span>}
+          {ble && (
+            <span className={`badge ${bleConn ? 'ok' : bleState === 'retrying' ? 'amber' : 'bad'}`}>
+              {bleConn ? t('ချိတ်ဆက်ပြီး') : bleState === 'retrying' ? t('ပြန်ချိတ်နေသည်…') : t('မချိတ်ရသေးပါ')}
+            </span>
+          )}
           {ble && <span className="muted">{ble.name}</span>}
           {ble && (
             <button type="button" className="btn ghost sm" data-action="ble-forget" disabled={bleBusy} onClick={onForget}>
@@ -230,6 +234,12 @@ export function TextPane({ kind, draft, set, t, onOpenShop }) {
           <span>{t('ဘောက်ချာ အောက်ခြေ စာသား')}</span>
           <textarea rows={5} value={draft.footer || ''} onChange={(e) => set('footer', e.target.value)} />
           <small className="hint">{t('လိုင်းများစွာ ရေးနိုင်သည် — ဘောက်ချာအောက်ခြေတွင် ပြမည်')}</small>
+        </div>
+        <div className="field">
+          <span>{t('အရက် သတိပေး စာသား')}</span>
+          <textarea rows={2} value={draft.receipt_alcohol_note ?? ALCOHOL_NOTE}
+            onChange={(e) => set('receipt_alcohol_note', e.target.value)} />
+          <small className="hint">{t('ဘောက်ချာတွင် အရက်ပါလျှင်သာ ပြမည် · လွတ်ထားလျှင် မပရင့်ပါ')}</small>
         </div>
       </div>
     );

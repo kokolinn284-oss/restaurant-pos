@@ -392,7 +392,7 @@ const preview = (page) => page.evaluate(() => {
 
   /* foot: footer textarea */
   await openRow(page, 'foot');
-  await page.locator('.modal textarea').fill('ကျေးဇူးတင်ပါသည်');
+  await page.locator('.modal textarea').nth(0).fill('ကျေးဇူးတင်ပါသည်');
   await page.waitForTimeout(150);
   await closeModal(page);
   pv = await preview(page);
@@ -400,6 +400,25 @@ const preview = (page) => page.evaluate(() => {
   R('foot row: textarea reaches preview + summary',
     pv.text.includes('ကျေးဇူးတင်ပါသည်') && footSum.includes('ကျေးဇူးတင်'),
     `sum="${footSum}"`);
+
+  /* foot: owner-editable alcohol warning (receipt_alcohol_note) */
+  await openRow(page, 'foot');
+  const noteBox = page.locator('.modal textarea').nth(1);
+  const noteDefault = await noteBox.inputValue();
+  await noteBox.fill('အသက် ၂၁ နှစ်အောက် မရောင်းရ');
+  await page.waitForTimeout(150);
+  await closeModal(page);
+  pv = await preview(page);
+  const ownOk = pv.text.includes('အသက် ၂၁ နှစ်အောက် မရောင်းရ') && !pv.text.includes('၁၈ နှစ်အောက်');
+  await openRow(page, 'foot');
+  await page.locator('.modal textarea').nth(1).fill('');
+  await page.waitForTimeout(150);
+  await closeModal(page);
+  pv = await preview(page);
+  const offOk = !pv.text.includes('၁၈ နှစ်အောက်') && !pv.text.includes('မရောင်းရ');
+  R('foot row: alcohol note prefilled, editable, and empty hides it',
+    noteDefault.includes('၁၈ နှစ်အောက်') && ownOk && offOk,
+    `default="${noteDefault.slice(0, 24)}" own=${ownOk} off=${offOk}`);
 
   /* dirty indicator drives the CTA + badge */
   const dirty = await page.evaluate(() => ({
@@ -432,7 +451,7 @@ let tcpCapture = null;
   await page.waitForTimeout(120);
   await closeModal(page);
   await openRow(page, 'foot');
-  await page.locator('.modal textarea').fill(LONG_FOOTER);
+  await page.locator('.modal textarea').nth(0).fill(LONG_FOOTER);
   await page.waitForTimeout(120);
   await closeModal(page);
 
@@ -511,6 +530,12 @@ let tcpCapture = null;
   await page.waitForTimeout(120);
   await closeModal(page);
 
+  /* draft-only alcohol note wording must ride the test-print options to the printer */
+  await openRow(page, 'foot');
+  await page.locator('.modal textarea').nth(1).fill('ALC-NOTE-DRAFT-9');
+  await page.waitForTimeout(120);
+  await closeModal(page);
+
   const toolCount = await page.locator('main .qbar-tools [data-action="test-print"]').count();
   await page.locator('main .qbar-tools [data-action="test-print"]').click();
   for (let i = 0; i < 40 && !captured; i += 1) await sleep(150);
@@ -536,6 +561,9 @@ let tcpCapture = null;
     `tool=${toolCount} wire=${!!wire} frame=${wireOk} rule=${rule}`);
   note('PS downloaded sample text === POST /api/print/test wire text', parityOk && /^receipt-sample-\w+\.txt$/.test(dlName),
     `file=${dlName} dl=${dlText.length} wire=${wireText.length}` + (parityOk ? '' : `\n--- dl ---\n${JSON.stringify(normTs(dlText).slice(0, 200))}\n--- wire ---\n${JSON.stringify(normTs(wireText).slice(0, 200))}`));
+  note('PS draft alcohol note reaches the wire and the download',
+    wireText.includes('ALC-NOTE-DRAFT-9') && dlText.includes('ALC-NOTE-DRAFT-9') && !wireText.includes('၁၈ နှစ်အောက်'),
+    `wire=${wireText.includes('ALC-NOTE-DRAFT-9')} dl=${dlText.includes('ALC-NOTE-DRAFT-9')}`);
   note('PS test print did not persist draft keys', afterDraft.receipt_printer_width === '58' && afterDraft.footer === LONG_FOOTER && afterDraft.printer_mode === 'network' && !errs.length,
     `width=${afterDraft.receipt_printer_width} mode=${afterDraft.printer_mode} ${errs[0] || ''}`);
 

@@ -19,6 +19,10 @@ const RECEIPT_COLS = { 58: 32, 80: 42, A5: 42, A4: 48 };
 const on = (v) => v === true || v === 'true' || v === '1';
 const bool = (v, dflt) => (v === undefined || v === null || v === '' ? dflt : on(v));
 
+/* Same default as client/src/receipt.js ALCOHOL_NOTE — the studio compares the
+   downloaded sample against this wire text, so the two must not drift. */
+const DEFAULT_ALCOHOL_NOTE = 'အရက်ပါဝင်သည် — အသက် ၁၈ နှစ်အောက် မရောင်းချရပါ';
+
 /* Mirrors client/src/receipt.js readReceiptOptions — absent keys keep the
    pre-option receipt byte-for-byte (42 cols, detailed, 3 feed lines). */
 export function receiptOptions(s = {}) {
@@ -37,6 +41,7 @@ export function receiptOptions(s = {}) {
     feed,
     headerTitle: String(s.receipt_header_title || '').trim() || String(s.shop_name || 'POS').trim() || 'POS',
     tagline: String(s.receipt_tagline || '').trim(),
+    alcoholNote: s.receipt_alcohol_note == null ? DEFAULT_ALCOHOL_NOTE : String(s.receipt_alcohol_note).trim(),
   };
 }
 
@@ -90,8 +95,8 @@ export function buildReceiptText(orderId) {
     rows.push('** NOT PAID YET - PROFORMA ONLY **');
   }
   rows.push('-'.repeat(w));
-  if (o.items.some(it => it.status !== 'cancelled' && it.is_alcohol)) {
-    rows.push('18+ Alcohol - not for sale to under 18');
+  if (o.items.some(it => it.status !== 'cancelled' && it.is_alcohol) && ro.alcoholNote) {
+    rows.push(ro.alcoholNote);
   }
   rows.push(s.footer || '');
   rows.push('');
@@ -173,7 +178,7 @@ export function buildSampleReceiptText(settings = {}) {
     if (t.change > 0) rows.push(lineText('Change / ပြန်အမ်း', moneyText(t.change), w));
   }
   rows.push('-'.repeat(w));
-  rows.push('18+ Alcohol - not for sale to under 18');
+  if (ro.alcoholNote) rows.push(ro.alcoholNote);
   rows.push(s.footer || '');
   rows.push('');
   return rows.join('\n') + '\n'.repeat(ro.feed);

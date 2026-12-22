@@ -72,7 +72,7 @@ export function buildReceiptModel({ order, settings, t = (x) => x }) {
   }
   B.push({ b: 'divider' });
   if (settings?.footer) B.push({ b: 'text', text: settings.footer, align: 'center', size: 'xs' });
-  if (items.some((i) => i.is_alcohol)) B.push({ b: 'text', text: t('အရက်ပါဝင်သည် — အသက် ၁၈ နှစ်အောက် မရောင်းချရပါ'), align: 'center', size: 'xs' });
+  if (items.some((i) => i.is_alcohol) && o.alcoholNote) B.push({ b: 'text', text: t(o.alcoholNote), align: 'center', size: 'xs' });
 
   return { blocks: B, paper: o.paper, feed: o.feed };
 }

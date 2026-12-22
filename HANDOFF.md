@@ -165,7 +165,8 @@ Measured on this machine at `62cc204`: **≈22 min** total — build 1.4s, `smok
 (`0/428`), `verify-roles` 112.5s (`0/118`), `verify-toolbars` 273.8s (`0/274`),
 `verify-summary-density` 192.5s (`0 failing`), `verify-overflow` 113.0s (`0/76`),
 `verify-image-upload` 40.1s (`0/56`), `verify-pagination` 6.8s (`0/183`), `verify-probes` ≈4m9s
-(printer studio 3m12s `0/41` + bill edit 56s `0/16` = `0/57`) — `=== GATE: 0/13 steps
+(printer studio `0/43` + bill edit 56s `0/16` = `0/59`; the studio 3m12s timing is from the 41-probe run)
+— `=== GATE: 0/13 steps
 failing ===`. The nine-group sidebar is what pushed `verify-nav` and `verify-roles` up: the roles
 gate now also walks a `800×393` drawer and the five-row system group, and the nav gate sweeps nine
 group headers per language.
@@ -543,6 +544,63 @@ message toasted, a correct-PIN void deletes the bill and its money from the paid
 buttons never leak outside a modal, and the amend modal fits `390×844` and `320×568` with ≥40 px footer
 buttons and zero horizontal overflow.
 
+### 5.12 Bluetooth link unit test (standalone, no browser)
+
+```bash
+node scripts/test-ble-link.mjs
+# expect the last line: === BLE link: 0/18 failing ===
+node scripts/test-ble-pickwritable.mjs
+# expect the last line: === BLE pickWritable: 0/8 failing ===
+```
+
+Neither is a gate step — like the receipt-image and branding tests, they run in plain Node against
+mock GATT objects. They cover `client/src/ble.js`, which cannot be exercised from Playwright because
+Web Bluetooth needs a real adapter and a user gesture.
+
+What they assert: every byte of a raster payload reaches the characteristic exactly once with no write
+larger than the 20-byte ATT payload; a buffer-full rejection resends *that same packet* instead of
+skipping it; 8 consecutive failures on one packet abort instead of spinning; `connectWithRetry`
+recovers on a later attempt and calls `gatt.disconnect()` between failures (Android leaves the GATT
+client mid-handshake otherwise); `bleTask` runs queued prints strictly one at a time, propagates a
+rejection only to its own caller, and is not wedged by a rejected task. The last block re-seeds the
+previous 160-byte / 10 ms burst policy against a 200-byte / 3 byte-per-ms UART buffer and proves it
+aborts with a half-written receipt while the paced writer delivers the whole payload.
+
+Negative control for the pacer: set `ATT_PAYLOAD` in `client/src/ble.js` to `160` — four assertions
+fail immediately (`no write exceeds the 20-byte ATT payload`, the tail-length check, and both
+retry-count checks). Drop the `queueTail` chaining in `bleTask` and the ordering assertion fails with
+an interleaved `a:start,b:start,b:end,a:end`.
+
+Acceptance for the Honor Pad 9 report is still on-device (see `RESTAURANT_POS_JOURNEY_MY.md` 🚧-၂):
+screen-off → wake must walk the badge through "ပြန်ချိတ်နေသည်…" back to "ချိတ်ဆက်ပြီး", one long bill
+must print whole, and a simultaneous receipt + kitchen ticket must come out as two clean receipts.
+
+### 5.13 Alcohol warning text (owner-editable)
+
+`receipt_alcohol_note` is the one settings key that owns the line printed under the total when a bill
+contains liquor. It is *not* the `footer` field — the footer is free-form shop text and always prints;
+this line only prints on bills that actually contain an alcohol item.
+
+Resolution is identical in `client/src/receipt.js` (`readReceiptOptions`) and
+`server/services/printer.js` (`receiptOptions`): a key that has never been saved falls back to
+`ALCOHOL_NOTE` / `DEFAULT_ALCOHOL_NOTE` (the same Burmese sentence, byte-identical — keep them in
+sync, `scripts/verify-printer-studio.mjs` compares the downloaded sample against the ESC/POS wire
+bytes), a saved value is used verbatim after `trim()`, and an empty or whitespace-only value
+suppresses the line. Never collapse the `== null` test into `||`, or clearing the field would silently
+restore the statutory wording; the unit test has an assertion that fails if you do.
+
+Five surfaces read it: the on-screen `Receipt.jsx` (also the browser print route), the BLE raster
+model in `receiptRaster.js`, the client sample text (`buildSampleText` → the download), and the two
+server ESC/POS builders. Owner-typed wording is *data*, so it is passed through `t()` unchanged rather
+than treated as a translation key — only the default string has `EN` / `ZH` entries.
+
+```bash
+node scripts/test-receipt-image.mjs
+# expect the last line: === RECEIPT IMAGE: 0/23 failing ===
+node scripts/verify-printer-studio.mjs
+# look for the two PS lines mentioning "alcohol note"
+```
+
 ---
 
 ## 6. Where things live when you change a screen
@@ -561,6 +619,8 @@ buttons and zero horizontal overflow.
 | API endpoint | `server/routes/<domain>.js` mounted in `server/index.js`; role gating in `server/middleware/auth.js` |
 | Page a list without changing its JSON | `server/utils/helpers.js` (`pageParams` + `sendPaged` put `limit`/`offset`/`X-Total-Count` on the response, body shape untouched) → `client/src/api.js` (`apiWithMeta` reads the headers) → `LoadMoreBar` in `client/src/components/DataTableToolbar.jsx` (§5.8). Search belongs on the server for the same reason: `q` is handled by `/api/customers`, `/api/orders/history`, `/api/credits`, `/api/expenses`, `/api/goods-receipts` so a filter sees rows that were never loaded |
 | Offline drafts / sync | `client/src/offline.js` (used by `App.jsx` and `Order.jsx`) — every stamp pairs a naive device string with its epoch and the server renders from the epoch, so a till in another zone cannot move a bill to another day (§5.9) |
+| Bluetooth printer link | `client/src/ble.js` (pairing, service discovery, the reconnect watchdog, paced writes, the print queue) → `client/src/receiptImage.js` (canvas → `GS v 0` raster) → `client/src/screens/SettingsPrinter.jsx` for the badge. The link is treated as always-droppable: Android freezes the PWA renderer on screen-off and severs GATT, so `App.jsx` calls `bleResume()` on `visibilitychange` and the watchdog reconnects on a capped backoff. Keep every write inside the 20-byte mandatory-ATT payload — a larger value is fragmented by Chrome into one un-paced batch, overruns a small printer UART buffer and drops the link mid-receipt (§5.12) |
+| Alcohol warning on the receipt | `receipt_alcohol_note` — the owner edits it in the Printer studio "ဘောက်ချာ အောက်ခြေ စာသား" modal (second textarea). Resolved once in `client/src/receipt.js` `readReceiptOptions` and mirrored in `server/services/printer.js` `receiptOptions`, then read by `Receipt.jsx`, `receiptRaster.js`, `buildSampleText`, `buildReceiptText` and `buildSampleReceiptText`. Also registered in `TEST_OPTION_KEYS` (`server/routes/settings.js`), otherwise a draft test-print silently drops it (§5.13) |
 
 Rules that the verification gate enforces:
 - one primary job per sidebar entry — do not re-add tabs that duplicate a chunk;

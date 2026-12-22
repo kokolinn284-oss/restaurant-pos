@@ -67,8 +67,8 @@ export default function Receipt({ order, settings, tableName }) {
       )}
       <hr />
       <div className="r-center r-small">{settings.footer}</div>
-      {items.some(i => i.is_alcohol) && (
-        <div className="r-center r-small r-alc-note">{t('အရက်ပါဝင်သည် — အသက် ၁၈ နှစ်အောက် မရောင်းချရပါ')}</div>
+      {items.some(i => i.is_alcohol) && o.alcoholNote && (
+        <div className="r-center r-small r-alc-note">{t(o.alcoholNote)}</div>
       )}
       {o.feed > 0 && <div className="r-feed" />}
     </div>

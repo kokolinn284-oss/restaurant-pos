@@ -31,8 +31,36 @@ const SKIP_SERVICES = new Set([
   '0000180a-0000-1000-8000-00805f9b34fb'
 ]);
 
+/* Android freezes the PWA renderer as soon as the screen goes off or the app is
+   swapped out (worst on Honor MagicOS), which severs GATT. The link therefore has
+   to be treated as always-droppable: reconnect on a backoff, and come straight
+   back when the app returns to the foreground. */
+const WD_BACKOFF = [900, 2000, 4000, 8000, 15000];
+const CONNECT_DELAYS = [0, 500, 1500, 3000];
+
+/* One ATT packet must fit the mandatory 23-byte MTU, so 20 bytes is the largest
+   value any printer is guaranteed to accept as a single packet. Writing 160 bytes
+   makes Chrome fragment and burst them into one un-paced HCI batch, which overruns
+   a small printer UART buffer and drops the link mid-receipt. */
+const ATT_PAYLOAD = 20;
+const PACE_MIN_MS = 2;
+const PACE_MAX_MS = 60;
+const PACE_STEP_MS = 4;
+const FAST_STREAK = 24;   // writes landing this cleanly in a row → try speeding up again
+const MAX_CHUNK_FAILS = 8;
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 let dev = null; // live BluetoothDevice
 let ch = null;  // writable GATT characteristic
+let attachInFlight = null; // shared so two prints cannot call gatt.connect() at once
+let attachTarget = null;   // ... but only for the same device, never across a re-pair
+let queueTail = Promise.resolve(); // prints run one at a time; interleaved rasters garble
+const bound = new WeakSet(); // devices with a disconnect listener already installed
+let wdTimer = null;
+let wdAttempt = 0;
+let wdActive = false;
+const listeners = new Set();
 
 export const bleSupported = () => typeof navigator !== 'undefined' && 'bluetooth' in navigator;
 
@@ -43,6 +71,32 @@ export function savedBle() {
 const saveBle = d => localStorage.setItem(KEY, JSON.stringify(d));
 
 export const bleConnected = () => !!(ch && dev?.gatt?.connected);
+
+/** 'connected' | 'retrying' | 'idle' — the badge state, including the watchdog. */
+export function bleStatus() {
+  if (bleConnected()) return 'connected';
+  return wdActive ? 'retrying' : 'idle';
+}
+
+function emit() {
+  for (const fn of listeners) {
+    try { fn(bleStatus()); } catch { /* a broken listener must not take the link down */ }
+  }
+}
+
+/** Subscribe to connect/disconnect/retry transitions. Returns an unsubscribe. */
+export function onBleChange(fn) {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+
+/* A task runs strictly after every previously queued task, even if one rejected,
+   so a failed print can never wedge the printer or interleave with the next. */
+export function bleTask(fn) {
+  const run = queueTail.then(fn, fn);
+  queueTail = run.then(() => {}, () => {});
+  return run;
+}
 
 function firstWritable(svc) {
   return svc.getCharacteristics().then(chars =>
@@ -73,20 +127,68 @@ export async function pickWritable(server) {
   return null;
 }
 
-async function connectWithRetry(device) {
-  try {
-    return await device.gatt.connect();
-  } catch {
-    await new Promise(r => setTimeout(r, 350)); // Android / dual-mode printers often drop the very first GATT attempt
+export async function connectWithRetry(device) {
+  let last;
+  for (const delay of CONNECT_DELAYS) {
+    if (delay) await sleep(delay);
     try {
       return await device.gatt.connect();
-    } catch (e2) {
-      throw new Error(`ချိတ်ဆက်၍ မရပါ — ${e2?.message || e2?.name || e2}`);
+    } catch (e) {
+      last = e;
+      // Android keeps the GATT client mid-handshake after a failure; without this
+      // reset every following attempt fails with the same status 133.
+      try { device.gatt.disconnect(); } catch { /* nothing to reset */ }
     }
   }
+  throw new Error(`ချိတ်ဆက်၍ မရပါ — ${last?.message || last?.name || last}`);
+}
+
+function stopWatchdog() {
+  if (wdTimer) clearTimeout(wdTimer);
+  wdTimer = null;
+  wdAttempt = 0;
+  wdActive = false;
+}
+
+function armWatchdog() {
+  if (wdTimer || !savedBle() || bleConnected()) return;
+  if (wdAttempt >= WD_BACKOFF.length) { wdActive = false; emit(); return; } // exhausted — next print or foreground
+  wdActive = true;
+  wdTimer = setTimeout(reconnectAttempt, WD_BACKOFF[wdAttempt]);
+  emit();
+}
+
+async function reconnectAttempt() {
+  wdTimer = null;
+  wdAttempt += 1;
+  emit();
+  try {
+    const saved = savedBle();
+    const devices = navigator?.bluetooth?.getDevices ? await navigator.bluetooth.getDevices() : [];
+    const device = saved && devices.find(d => d.id === saved.id);
+    if (device) await connectLocked(device);
+  } catch { /* printer still unreachable — back off and try again */ }
+  if (bleConnected()) stopWatchdog();
+  else armWatchdog();
+  emit();
+}
+
+/* One disconnect listener per device for the whole session — attach() runs on
+   every reconnect, so a fresh addEventListener there would stack a handler each time. */
+function bindDisconnect(device) {
+  if (bound.has(device)) return;
+  bound.add(device);
+  device.addEventListener('gattserverdisconnected', () => {
+    if (dev !== device) return;
+    dev = null;
+    ch = null;
+    emit();
+    armWatchdog();
+  });
 }
 
 async function attach(device) {
+  bindDisconnect(device);
   const server = await connectWithRetry(device);
   const writable = await pickWritable(server);
   if (!writable) {
@@ -98,12 +200,20 @@ async function attach(device) {
     try { device.gatt.disconnect(); } catch {}
     throw new Error(`Bluetooth ပရင့်တာနှင့် ကိုက်ညီသော ESC/POS service မတွေ့ပါ${diag}`);
   }
-  device.addEventListener('gattserverdisconnected', () => {
-    if (dev === device) { dev = null; ch = null; }
-  });
   dev = device;
   ch = writable;
+  stopWatchdog();
+  emit();
   return device;
+}
+
+function connectLocked(device) {
+  if (attachInFlight && attachTarget === device) return attachInFlight;
+  attachTarget = device;
+  attachInFlight = attach(device).finally(() => {
+    if (attachTarget === device) { attachInFlight = null; attachTarget = null; }
+  });
+  return attachInFlight;
 }
 
 /** Pair: opens the browser's device chooser (needs a user gesture). */
@@ -116,16 +226,17 @@ export async function blePair() {
     if (e?.name === 'NotFoundError') throw new Error('ပရင့်တာ ရွေးချယ်မှု ပယ်ဖျက်ခဲ့သည်');
     throw new Error(e?.message || 'Bluetooth ချိတ်ဆက်၍ မရပါ');
   }
-  await attach(device);
+  await connectLocked(device);
   saveBle({ id: device.id, name: device.name || 'Bluetooth printer' });
   return device;
 }
 
-/** Forget / unpair: disconnect, drop the browser pairing record, clear storage.
-    Lets the user clear a stuck pairing (e.g. a printer still bound to another
-    phone) and re-pair cleanly. Works even when the live BLE API is momentarily
+/** Forget / unpair: stop the watchdog, disconnect, drop the browser pairing record,
+    clear storage. Lets the user clear a stuck pairing (e.g. a printer still bound to
+    another phone) and re-pair cleanly. Works even when the live BLE API is momentarily
     unavailable because the saved record is always removed. */
 export async function bleForget() {
+  stopWatchdog();
   try { if (dev?.gatt?.connected) dev.gatt.disconnect(); } catch { /* already gone */ }
   try {
     const saved = savedBle();
@@ -137,6 +248,7 @@ export async function bleForget() {
   dev = null;
   ch = null;
   try { localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
+  emit();
 }
 
 /** Reconnect to the previously paired device without the chooser. */
@@ -152,7 +264,7 @@ async function ensureConnected() {
   } catch { /* getDevices unavailable */ }
   if (!device) throw new Error('Bluetooth ပရင့်တာ ပြန်တွေ့မရပါ — Settings မှ ပြန်ချိတ်ပါ');
   try {
-    await attach(device);
+    await connectLocked(device);
   } catch (e) {
     if (e?.message?.includes('service')) throw e; // already carries the discovered-services diagnostic
     // Surface the exact connect failure (busy / already paired to another phone /
@@ -161,24 +273,42 @@ async function ensureConnected() {
   }
 }
 
-async function writeAll(bytes) {
-  const noResp = !!ch.properties.writeWithoutResponse && typeof ch.writeValueWithoutResponse === 'function';
-  const withResp = !!ch.properties.write && typeof ch.writeValue === 'function';
+/* writeWithoutResponse gets no ATT reply, so nothing reports a full printer buffer —
+   Chrome rejects the pending write instead. Treat that as "too fast": slow the pace
+   down, resend the same packet, then creep back up while writes keep landing. */
+export async function writeAll(char, bytes) {
+  if (!char) throw new Error('Bluetooth ပရင့်တာ မချိတ်ရသေးပါ — Settings မှ ပြန်ချိတ်ပါ');
+  const noResp = !!char.properties.writeWithoutResponse && typeof char.writeValueWithoutResponse === 'function';
+  const withResp = !!char.properties.write && typeof char.writeValue === 'function';
   if (!noResp && !withResp) throw new Error('ပရင့်တာက စာသား လက်ခံနိုင်ခြင်း မရှိပါ');
-  let size = 160; // safe band for YCP-801/OEM BLE that stall on 512-byte writes; halves to 20 on MTU errors
+
+  let pace = PACE_MIN_MS;
+  let landed = 0;
+  let fails = 0;
   let off = 0;
+
   while (off < bytes.length) {
-    const chunk = bytes.subarray(off, Math.min(off + size, bytes.length));
+    const chunk = bytes.subarray(off, Math.min(off + ATT_PAYLOAD, bytes.length));
     try {
-      if (noResp) await ch.writeValueWithoutResponse(chunk);
-      else await ch.writeValue(chunk);
+      if (noResp) await char.writeValueWithoutResponse(chunk);
+      else await char.writeValue(chunk);
       off += chunk.length;
+      fails = 0;
+      if (pace > PACE_MIN_MS && ++landed >= FAST_STREAK) {
+        pace = Math.max(PACE_MIN_MS, pace - PACE_STEP_MS);
+        landed = 0;
+      }
     } catch (e) {
-      const lenErr = e?.name === 'InvalidAttributeLengthError' || /length|mtu/i.test(String(e?.message || ''));
-      if (lenErr && size > 20) { size = Math.max(20, Math.floor(size / 2)); continue; }
-      throw new Error(`Bluetoothဖြင့် ပရင့်၍ မရပါ — ${e?.message || e?.name || ''}`.trim());
+      if (++fails > MAX_CHUNK_FAILS) {
+        throw new Error(`ပရင့်တာက ဒေတာ လက်ခံရပ်နားသွားပါသည် — ${e?.message || e?.name || ''}`.trim());
+      }
+      pace = Math.min(PACE_MAX_MS, pace * 2 + PACE_STEP_MS);
+      landed = 0;
+      await sleep(pace);
+      continue;
     }
-    if (noResp) await new Promise(r => setTimeout(r, 10)); // let the printer UART buffer drain between writeWithoutResponse chunks
+    // with-response writes are already flow-controlled by the ATT reply
+    if (noResp) await sleep(pace);
   }
 }
 
@@ -186,8 +316,21 @@ async function writeAll(bytes) {
     column alignment come out exactly as on screen. `order` is the client order object
     (or pass `ticket` with kind='kitchen'). Pairing happens on this click (user gesture). */
 export async function printReceiptViaBluetooth(order, settings, t, kind = 'receipt', ticket) {
-  if (!savedBle()) await blePair();
-  else await ensureConnected();
-  const bytes = await renderReceiptRaster({ order, settings, t, kind, ticket });
-  await writeAll(bytes);
+  return bleTask(async () => {
+    if (!savedBle()) await blePair();
+    else await ensureConnected();
+    const bytes = await renderReceiptRaster({ order, settings, t, kind, ticket });
+    await writeAll(ch, bytes);
+  });
+}
+
+/** Re-kick the reconnect watchdog. Android/Honor freeze the renderer on screen-off and
+    the GATT link never survives it, so coming back to the foreground has to re-establish
+    it instead of leaving the badge red until the cashier presses print. App wires this to
+    `visibilitychange` while signed in; keeping it out of module scope also leaves ble.js
+    free of DOM side effects for scripts/test-ble-*.mjs. */
+export function bleResume() {
+  if (bleConnected() || !savedBle()) return;
+  wdAttempt = 0;
+  armWatchdog();
 }

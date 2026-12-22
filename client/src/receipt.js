@@ -8,6 +8,11 @@ import { shopDateTime } from './time.js';
 const on = (v) => v === true || v === 'true' || v === '1';
 const bool = (v, dflt) => (v === undefined || v === null || v === '' ? dflt : on(v));
 
+/* The statutory warning shops print when a bill contains liquor. Owner may replace
+   the wording from the Printer page; a stored empty string suppresses it entirely.
+   Absent (never edited) keeps this text so existing shops print unchanged. */
+export const ALCOHOL_NOTE = 'အရက်ပါဝင်သည် — အသက် ၁၈ နှစ်အောက် မရောင်းချရပါ';
+
 export const PAPER = {
   58: { cols: 32, css: '58mm' },
   80: { cols: 42, css: '80mm' },
@@ -49,6 +54,7 @@ export function readReceiptOptions(s = {}) {
     autoPrint: on(s.receipt_auto_print),
     headerTitle: String(s.receipt_header_title || '').trim() || String(s.shop_name || '').trim(),
     tagline: String(s.receipt_tagline || '').trim(),
+    alcoholNote: s.receipt_alcohol_note == null ? ALCOHOL_NOTE : String(s.receipt_alcohol_note).trim(),
   };
 }
 
@@ -167,7 +173,7 @@ export function buildSampleText(settings = {}, nowMs = Date.now()) {
     if (t.change > 0) rows.push(padLine('Change / ပြန်အမ်း', num(t.change), w));
   }
   rows.push('-'.repeat(w));
-  rows.push('18+ Alcohol - not for sale to under 18');
+  if (o.alcoholNote) rows.push(o.alcoholNote);
   rows.push(s.footer || '');
   rows.push('');
   return rows.join('\n') + '\n'.repeat(o.feed);

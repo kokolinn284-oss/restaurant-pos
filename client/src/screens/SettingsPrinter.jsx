@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { bleSupported, blePair, bleForget, bleConnected, savedBle, printReceiptViaBluetooth } from '../ble.js';
+import { bleSupported, blePair, bleForget, bleConnected, bleStatus, onBleChange, savedBle, printReceiptViaBluetooth } from '../ble.js';
 import { useI18n } from '../i18n.jsx';
 import { ActionBar } from '../components/DataTableToolbar.jsx';
 import { Icon, Modal } from '../components/ui.jsx';
@@ -20,16 +20,17 @@ export default function SettingsPrinter({ data, reload, showToast, go }) {
   const [testing, setTesting] = useState(false);
   const [ble, setBle] = useState(() => savedBle());
   const [bleConn, setBleConn] = useState(false);
+  const [bleState, setBleState] = useState('idle');
   const [bleBusy, setBleBusy] = useState(false);
   const mode = draft.printer_mode || 'browser';
 
-  /* live connection badge while the Bluetooth block is on screen */
+  /* live connection badge while the Bluetooth block is on screen — ble.js emits on
+     every connect/disconnect/retry transition, so the badge needs no polling */
   useEffect(() => {
     if (editing !== 'conn' || mode !== 'bluetooth') return undefined;
-    const tick = () => setBleConn(bleConnected());
-    tick();
-    const iv = setInterval(tick, 1500);
-    return () => clearInterval(iv);
+    const sync = () => { setBleConn(bleConnected()); setBleState(bleStatus()); };
+    sync();
+    return onBleChange(sync);
   }, [editing, mode]);
 
   const set = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
@@ -65,7 +66,6 @@ export default function SettingsPrinter({ data, reload, showToast, go }) {
     try {
       await blePair();
       setBle(savedBle());
-      setBleConn(true);
       showToast(t('ချိတ်ဆက်ပြီးပါပြီ'));
     } catch (e) { showToast(e.message); }
     setBleBusy(false);
@@ -77,7 +77,6 @@ export default function SettingsPrinter({ data, reload, showToast, go }) {
     try {
       await bleForget();
       setBle(null);
-      setBleConn(false);
       showToast(t('ဖြုတ်ပြီးပါပြီ'));
     } catch (e) { showToast(e.message); }
     setBleBusy(false);
@@ -175,7 +174,7 @@ export default function SettingsPrinter({ data, reload, showToast, go }) {
           </>}
         >
           {editing === 'conn' && (
-            <ConnectionPane draft={draft} set={set} t={t} ble={ble} bleConn={bleConn} bleBusy={bleBusy} onPair={pairBle} onForget={forgetBle} />
+            <ConnectionPane draft={draft} set={set} t={t} ble={ble} bleConn={bleConn} bleState={bleState} bleBusy={bleBusy} onPair={pairBle} onForget={forgetBle} />
           )}
           {(editing === 'paper' || editing === 'tpl' || editing === 'type') && (
             <ChoicesPane kind={editing} draft={draft} set={set} t={t} />
