@@ -10,10 +10,11 @@ import {
    text stack — exactly what the printer cannot do. Returns a Uint8Array ready to write. */
 
 const STACK = '"Noto Sans Myanmar","Padauk","Pyidaungsu","Myanmar Text",sans-serif';
-const SCALE = { xs: 0.74, sm: 0.88, md: 1.0, lg: 1.26, xl: 1.55 };
+const SCALE = { xs: 0.78, sm: 0.9, md: 1.0, lg: 1.24, xl: 1.48 };
 const FONT_MULT = { small: 0.88, normal: 1.0, large: 1.16 };
-const GAP_MULT = { tight: 1.5, normal: 1.7, relaxed: 2.0 };
+const GAP_MULT = { tight: 1.38, normal: 1.5, relaxed: 1.75 };
 const INK_CUTOFF = { light: 115, normal: 150, dark: 190 };
+let fontReady = false;
 
 function wrap(ctx, text, maxW) {
   const s = text === null || text === undefined ? '' : String(text);
@@ -52,10 +53,12 @@ async function loadLogo(src) {
 }
 
 async function ensureMyanmarFont(base) {
+  if (fontReady) return;
   try {
     if (typeof document !== 'undefined' && document.fonts) {
       await Promise.all([400, 700, 800].map((w) => document.fonts.load(`${w} ${base}px "Noto Sans Myanmar"`)));
       await document.fonts.ready;
+      fontReady = true;
     }
   } catch { /* font load API unavailable — system Myanmar fallback still shapes */ }
 }
@@ -123,7 +126,8 @@ export async function renderReceiptRaster({ order, settings, t, kind = 'receipt'
   const opts = readReceiptOptions(effectiveSettings);
   const model = kind === 'kitchen' ? buildKitchenModel({ ticket, t }) : buildReceiptModel({ order, settings, t });
   const W = paperDotWidth(model.paper || effectiveSettings.receipt_printer_width);
-  const base = Math.max(16, Math.round(W * 0.055 * (FONT_MULT[opts.fontKey] || 1)));
+  // Real 203-DPI thermal fonts are ~24 dots tall on 80mm (~20 dots on 58mm).
+  const base = Math.max(18, Math.round(W * 0.045 * (FONT_MULT[opts.fontKey] || 1)));
   const gapFactor = GAP_MULT[opts.gapKey] || GAP_MULT.normal;
   const cutoff = INK_CUTOFF[opts.darknessKey] || INK_CUTOFF.normal;
   const margin = Math.round(W * 0.02);

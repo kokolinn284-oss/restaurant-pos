@@ -372,12 +372,12 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     setReceipt(o);
     setPayOpen(false);
     setCartOpen(false);
-    await reload();
     const change = Number(result.change) || 0;
     showToast(`${t('ငွေရှင်းပြီးပါပြီ')} · ${money(result.total)}${change > 0 ? ` · ${t('ပြန်အမ်းငွေ')} ${money(change)}` : ''}`);
-    if (String(settings.receipt_auto_print) === 'true' && (settings.printer_mode || 'browser') !== 'browser') {
-      await sendDirect(o.id, o);
-    }
+    // Start direct/auto-print immediately without blocking on the full bootstrap reload().
+    const autoPrint = String(settings.receipt_auto_print) === 'true' && (settings.printer_mode || 'browser') !== 'browser';
+    if (autoPrint) sendDirect(o.id, o);
+    await reload();
   };
 
   const offlinePaid = (info) => {

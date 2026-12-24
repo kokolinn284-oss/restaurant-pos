@@ -43,12 +43,16 @@ const CONNECT_DELAYS = [0, 500, 1500, 3000];
    makes Chrome fragment and burst them into one un-paced HCI batch, which overruns
    a small printer UART buffer and drops the link mid-receipt. */
 const ATT_PAYLOAD = 20;
+const ADAPTIVE_MAX_CHUNK = 120; // ~6x fewer GATT writes on modern BLE printers (MTU >= 123); shrinks back to 20 on error
 const PACE_MIN_MS = 0;
 const PACE_INITIAL_BACKOFF_MS = 4;
 const PACE_MAX_MS = 60;
 const PACE_STEP_MS = 4;
 const FAST_STREAK = 24;   // writes landing this cleanly in a row → try speeding up again
 const MAX_CHUNK_FAILS = 8;
+
+const isLengthError = (e) =>
+  e?.name === 'InvalidAttributeLengthError' || /length|mtu|too long|exceed/i.test(String(e?.message || ''));
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -295,19 +299,21 @@ export async function bleReconnect() {
 /* writeWithoutResponse gets no ATT reply, so nothing reports a full printer buffer —
    Chrome rejects the pending write instead. Treat that as "too fast": slow the pace
    down, resend the same packet, then creep back up while writes keep landing. */
-export async function writeAll(char, bytes) {
+export async function writeAll(char, bytes, opt = {}) {
   if (!char) throw new Error('Bluetooth ပရင့်တာ မချိတ်ရသေးပါ — Settings မှ ပြန်ချိတ်ပါ');
   const noResp = !!char.properties.writeWithoutResponse && typeof char.writeValueWithoutResponse === 'function';
   const withResp = !!char.properties.write && typeof char.writeValue === 'function';
   if (!noResp && !withResp) throw new Error('ပရင့်တာက စာသား လက်ခံနိုင်ခြင်း မရှိပါ');
 
+  const adaptive = !!opt.adaptiveChunk;
+  let chunkSize = adaptive ? Math.max(ATT_PAYLOAD, Math.min(ADAPTIVE_MAX_CHUNK, opt.maxChunk || ADAPTIVE_MAX_CHUNK)) : ATT_PAYLOAD;
   let pace = PACE_MIN_MS;
   let landed = 0;
   let fails = 0;
   let off = 0;
 
   while (off < bytes.length) {
-    const chunk = bytes.subarray(off, Math.min(off + ATT_PAYLOAD, bytes.length));
+    const chunk = bytes.subarray(off, Math.min(off + chunkSize, bytes.length));
     try {
       if (noResp) await char.writeValueWithoutResponse(chunk);
       else await char.writeValue(chunk);
@@ -318,8 +324,17 @@ export async function writeAll(char, bytes) {
         landed = 0;
       }
     } catch (e) {
+      // If the printer/MTU rejects a larger packet, step the chunk size down cleanly without losing bytes.
+      if (chunkSize > ATT_PAYLOAD && isLengthError(e)) {
+        chunkSize = Math.max(ATT_PAYLOAD, Math.floor(chunkSize / 2));
+        landed = 0;
+        continue;
+      }
       if (++fails > MAX_CHUNK_FAILS) {
         throw new Error(`ပရင့်တာက ဒေတာ လက်ခံရပ်နားသွားပါသည် — ${e?.message || e?.name || ''}`.trim());
+      }
+      if (chunkSize > ATT_PAYLOAD) {
+        chunkSize = Math.max(ATT_PAYLOAD, Math.floor(chunkSize / 2));
       }
       pace = Math.min(PACE_MAX_MS, pace === 0 ? PACE_INITIAL_BACKOFF_MS : pace * 2 + PACE_STEP_MS);
       landed = 0;
@@ -346,7 +361,7 @@ export async function printReceiptViaBluetooth(order, settings, t, kind = 'recei
     if (pairPromise) await pairPromise;
     else await ensureConnected();
     const bytes = await renderReceiptRaster({ order, settings, t, kind, ticket, skipBlankRows: true });
-    await writeAll(ch, bytes);
+    await writeAll(ch, bytes, { adaptiveChunk: true });
   });
 }
 

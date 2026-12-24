@@ -207,5 +207,28 @@ function makeChar({ rejectOn = new Set() } = {}) {
   check('re-seeded: the paced writer delivers the whole payload', paced === 'completed' && model.delivered === payload.length, `${model.delivered}/${payload.length} — ${paced}`);
 }
 
+/* 9) adaptive chunking: uses larger packets on modern BLE printers, shrinks cleanly to 20 bytes on MTU error */
+{
+  const payload = bytes(600);
+  const fastChar = makeChar();
+  await writeAll(fastChar, payload, { adaptiveChunk: true });
+  check('adaptive mode sends 600 bytes in 5 writes (120B each)', fastChar.sent.length === 5 && eq(concat(fastChar.sent), payload), `writes=${fastChar.sent.length}`);
+
+  const sent = [];
+  const mtu23Char = {
+    properties: { writeWithoutResponse: true, write: false },
+    writeValueWithoutResponse: async (v) => {
+      if (v.length > 20) {
+        const e = new Error('GATT attribute length exceeds MTU');
+        e.name = 'InvalidAttributeLengthError';
+        throw e;
+      }
+      sent.push(v.slice());
+    },
+  };
+  await writeAll(mtu23Char, payload, { adaptiveChunk: true });
+  check('adaptive mode shrinks cleanly to <=20B on MTU error without losing bytes', eq(concat(sent), payload) && sent.every((c) => c.length <= 20), `writes=${sent.length}`);
+}
+
 console.log(`\n=== BLE link: ${fail}/${pass + fail} failing ===`);
 process.exit(fail ? 1 : 0);

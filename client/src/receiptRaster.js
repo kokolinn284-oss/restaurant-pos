@@ -151,7 +151,7 @@ export function bitmapToEscpos(bitmap, W, H, opt = {}) {
     pushRasterRun(0, H);
   } else {
     let y = 0;
-    const MIN_BLANK_RUN = 8; // only replace meaningful white gaps so output stays crisp
+    const MIN_BLANK_RUN = 4; // collapse white gaps >= 4 dots into ESC J dot-feeds for faster BLE prints
     while (y < H) {
       if (isBlankRow(y)) {
         let blankEnd = y + 1;
