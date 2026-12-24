@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { readReceiptOptions } from './receipt.js';
 import {
   buildReceiptModel, buildKitchenModel, thresholdToBitmap, bitmapToEscpos, paperDotWidth,
 } from './receiptRaster.js';
@@ -10,6 +11,9 @@ import {
 
 const STACK = '"Noto Sans Myanmar","Padauk","Pyidaungsu","Myanmar Text",sans-serif';
 const SCALE = { xs: 0.74, sm: 0.88, md: 1.0, lg: 1.26, xl: 1.55 };
+const FONT_MULT = { small: 0.88, normal: 1.0, large: 1.16 };
+const GAP_MULT = { tight: 1.5, normal: 1.7, relaxed: 2.0 };
+const INK_CUTOFF = { light: 115, normal: 150, dark: 190 };
 
 function wrap(ctx, text, maxW) {
   const s = text === null || text === undefined ? '' : String(text);
@@ -38,7 +42,13 @@ function wrap(ctx, text, maxW) {
 
 async function loadLogo(src) {
   if (!src) return null;
-  return new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+  return new Promise((res) => {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => res(im);
+    im.onerror = () => res(null);
+    im.src = src;
+  });
 }
 
 async function ensureMyanmarFont(base) {
@@ -50,25 +60,9 @@ async function ensureMyanmarFont(base) {
   } catch { /* font load API unavailable — system Myanmar fallback still shapes */ }
 }
 
-export async function renderReceiptRaster({ order, settings, t, kind = 'receipt', ticket }) {
-  const model = kind === 'kitchen' ? buildKitchenModel({ ticket, t }) : buildReceiptModel({ order, settings, t });
-  const W = paperDotWidth(model.paper || settings?.receipt_printer_width);
-  const base = Math.round(W * 0.055);
-  const margin = Math.round(W * 0.02);
-  const maxW = W - margin * 2;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = 3800;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, 3800);
-  await ensureMyanmarFont(base);
-
-  const needLogo = model.blocks.some((b) => b.b === 'logo');
-  const logo = needLogo ? await loadLogo(settings?.logo_url) : null;
-
+function drawModel(ctx, model, { W, base, margin, maxW, logo, gapFactor }) {
   ctx.fillStyle = '#000';
-  let y = Math.round(base * 0.6);
+  let y = Math.round(base * 0.4);
   for (const blk of model.blocks) {
     if (blk.b === 'logo') {
       if (logo && logo.width && logo.height) {
@@ -84,13 +78,13 @@ export async function renderReceiptRaster({ order, settings, t, kind = 'receipt'
       const yy = y + Math.round(base * 0.22);
       ctx.beginPath(); ctx.moveTo(margin, yy); ctx.lineTo(W - margin, yy); ctx.stroke();
       ctx.setLineDash([]);
-      y += Math.round(base * 0.7);
+      y += Math.round(base * 0.65);
       continue;
     }
     if (blk.b === 'gap') { y += blk.h || base; continue; }
 
     const size = Math.max(12, Math.round(base * (SCALE[blk.size] || 1)));
-    const lh = Math.round(size * 1.85);
+    const lh = Math.round(size * gapFactor);
     ctx.font = `${blk.weight || 400} ${size}px ${STACK}`;
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#000';
@@ -121,11 +115,59 @@ export async function renderReceiptRaster({ order, settings, t, kind = 'receipt'
       if (!lines.length && right) y += lh;
     }
   }
+  return y;
+}
 
-  const H = Math.min(3800, Math.max(base * 2, y + Math.round(base * 0.4)));
-  const img = ctx.getImageData(0, 0, W, H);
-  const bm = thresholdToBitmap(img.data, W, H);
-  return bitmapToEscpos(bm, W, H, { bytesPerRow: Math.ceil(W / 8), rowsPerBlock: 240, feedLines: model.feed || 3 });
+export async function renderReceiptRaster({ order, settings, t, kind = 'receipt', ticket, skipBlankRows = false }) {
+  const effectiveSettings = kind === 'kitchen' ? (ticket?.settings || settings || {}) : (settings || {});
+  const opts = readReceiptOptions(effectiveSettings);
+  const model = kind === 'kitchen' ? buildKitchenModel({ ticket, t }) : buildReceiptModel({ order, settings, t });
+  const W = paperDotWidth(model.paper || effectiveSettings.receipt_printer_width);
+  const base = Math.max(16, Math.round(W * 0.055 * (FONT_MULT[opts.fontKey] || 1)));
+  const gapFactor = GAP_MULT[opts.gapKey] || GAP_MULT.normal;
+  const cutoff = INK_CUTOFF[opts.darknessKey] || INK_CUTOFF.normal;
+  const margin = Math.round(W * 0.02);
+  const maxW = W - margin * 2;
+
+  await ensureMyanmarFont(base);
+
+  const needLogo = model.blocks.some((b) => b.b === 'logo');
+  let logo = needLogo ? await loadLogo(effectiveSettings.logo_url) : null;
+
+  // Estimate height from block count so short receipts allocate less memory on low-RAM Android
+  // devices, and grow automatically if a long bill needs more room (never silently clipped).
+  const estHeight = Math.max(800, Math.min(8000, Math.ceil(model.blocks.length * base * gapFactor * 2 + (logo ? W * 0.6 : 0) + base * 4)));
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = estHeight;
+  let ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, estHeight);
+
+  let y = drawModel(ctx, model, { W, base, margin, maxW, logo, gapFactor });
+  if (y + base > canvas.height) {
+    canvas.height = Math.min(12000, y + base * 2);
+    ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, canvas.height);
+    y = drawModel(ctx, model, { W, base, margin, maxW, logo, gapFactor });
+  }
+
+  const H = Math.min(canvas.height, Math.max(base * 2, y + Math.round(base * 0.3)));
+  let img;
+  try {
+    img = ctx.getImageData(0, 0, W, H);
+  } catch {
+    // A cross-origin logo without CORS headers taints the canvas; retry without the logo.
+    if (!logo) throw new Error('Raster ပုံ ဖန်တီး၍ မရပါ');
+    logo = null;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, canvas.height);
+    y = drawModel(ctx, model, { W, base, margin, maxW, logo: null, gapFactor });
+    const safeH = Math.min(canvas.height, Math.max(base * 2, y + Math.round(base * 0.3)));
+    img = ctx.getImageData(0, 0, W, safeH);
+    const bm = thresholdToBitmap(img.data, W, safeH, cutoff);
+    return bitmapToEscpos(bm, W, safeH, { bytesPerRow: Math.ceil(W / 8), rowsPerBlock: 240, feedLines: model.feed || 3, skipBlankRows });
+  }
+  const bm = thresholdToBitmap(img.data, W, H, cutoff);
+  return bitmapToEscpos(bm, W, H, { bytesPerRow: Math.ceil(W / 8), rowsPerBlock: 240, feedLines: model.feed || 3, skipBlankRows });
 }
 
 const toBase64 = (u8) => {
@@ -138,6 +180,6 @@ const toBase64 = (u8) => {
    shaping either, so it only relays these bytes to port 9100. `url`/`body` stay at the
    call site because receipt, kitchen ticket and the studio sample use different routes. */
 export async function printReceiptViaNetwork({ url, body = {}, order, settings, t, kind = 'receipt', ticket }) {
-  const bytes = await renderReceiptRaster({ order, settings, t, kind, ticket });
+  const bytes = await renderReceiptRaster({ order, settings, t, kind, ticket, skipBlankRows: true });
   return api(url, { method: 'POST', body: JSON.stringify({ ...body, raster: toBase64(bytes) }) });
 }

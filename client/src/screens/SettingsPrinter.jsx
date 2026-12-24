@@ -25,14 +25,18 @@ export default function SettingsPrinter({ data, reload, showToast, go }) {
   const [bleBusy, setBleBusy] = useState(false);
   const mode = draft.printer_mode || 'browser';
 
-  /* live connection badge while the Bluetooth block is on screen — ble.js emits on
+  /* live connection badge whenever Bluetooth mode is selected — ble.js emits on
      every connect/disconnect/retry transition, so the badge needs no polling */
   useEffect(() => {
-    if (editing !== 'conn' || mode !== 'bluetooth') return undefined;
-    const sync = () => { setBleConn(bleConnected()); setBleState(bleStatus()); };
+    if (mode !== 'bluetooth') return undefined;
+    const sync = () => {
+      setBleConn(bleConnected());
+      setBleState(bleStatus());
+      setBle(savedBle());
+    };
     sync();
     return onBleChange(sync);
-  }, [editing, mode]);
+  }, [mode]);
 
   const set = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
 
@@ -89,6 +93,7 @@ export default function SettingsPrinter({ data, reload, showToast, go }) {
     try {
       if (mode === 'bluetooth') {
         await printReceiptViaBluetooth(sample, draft, t);
+        setBle(savedBle());
       } else if (mode === 'network') {
         await printReceiptViaNetwork({ url: '/print/test', body: { options: changed }, order: sample, settings: draft, t });
       } else {

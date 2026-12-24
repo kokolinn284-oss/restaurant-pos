@@ -228,17 +228,26 @@ export function runPrinter(text, raster) {
       ? 'Get-Content -LiteralPath $env:POS_PRINT_FILE -Encoding UTF8 | Out-Printer -Name $env:POS_PRINTER_NAME'
       : 'Get-Content -LiteralPath $env:POS_PRINT_FILE -Encoding UTF8 | Out-Printer';
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const done = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { fs.unlinkSync(file); } catch {}
+        err ? reject(err) : resolve();
+      };
       const p = spawn('powershell.exe', ['-NoProfile', '-Command', cmd], {
         windowsHide: true,
         env: { ...process.env, POS_PRINT_FILE: file, POS_PRINTER_NAME: name }
       });
+      const timer = setTimeout(() => {
+        try { p.kill(); } catch {}
+        done(new Error('Windows ပရင့်တာ timeout ဖြစ်သွားပါသည်'));
+      }, 15000);
       let err = '';
       p.stderr.on('data', d => { err += d.toString(); });
-      p.on('error', reject);
-      p.on('close', code => {
-        try { fs.unlinkSync(file); } catch {}
-        code === 0 ? resolve() : reject(new Error(err || `Print failed (${code})`));
-      });
+      p.on('error', e => done(e));
+      p.on('close', code => done(code === 0 ? null : new Error(err || `Print failed (${code})`)));
     });
   }
   return Promise.reject(new Error('Printer mode ကို Settings မှာ ရွေးပါ'));

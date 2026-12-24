@@ -376,7 +376,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     const change = Number(result.change) || 0;
     showToast(`${t('ငွေရှင်းပြီးပါပြီ')} · ${money(result.total)}${change > 0 ? ` · ${t('ပြန်အမ်းငွေ')} ${money(change)}` : ''}`);
     if (String(settings.receipt_auto_print) === 'true' && (settings.printer_mode || 'browser') !== 'browser') {
-      await sendDirect(o.id);
+      await sendDirect(o.id, o);
     }
   };
 
@@ -394,18 +394,24 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     setPayOpen(false);
     setCartOpen(false);
     showToast(`${t('အော့ဖ်လိုင်း ငွေရှင်းပြီး')} · ${money(o.total)}${o.change_amount > 0 ? ` · ${t('ပြန်အမ်းငွေ')} ${money(o.change_amount)}` : ''}`);
+    if (String(settings.receipt_auto_print) === 'true' && (settings.printer_mode || 'browser') === 'bluetooth') {
+      sendDirect(o.id, o);
+    }
     reload?.();
     syncNow?.(true);
   };
 
-  const sendDirect = async (id) => {
+  const sendDirect = async (id, targetOrder = receipt) => {
     if (!id) return;
-    if (isLocal || !online) return showToast(t('အော့ဖ်လိုင်းမှာ တိုက်ရိုက် ပရင့် မရပါ — ဘရောက်ဇာ ပရင့် သုံးပါ'));
+    const mode = settings.printer_mode || 'browser';
+    // Bluetooth printing runs directly in the browser and does not require the server.
+    if (mode !== 'bluetooth' && (isLocal || !online)) {
+      return showToast(t('အော့ဖ်လိုင်းမှာ တိုက်ရိုက် ပရင့် မရပါ — ဘရောက်ဇာ ပရင့် သုံးပါ'));
+    }
     try {
-      const mode = settings.printer_mode || 'browser';
       const url = `/print/receipt/${id}`;
-      if (mode === 'bluetooth') await printReceiptViaBluetooth(receipt, settings, t);
-      else if (mode === 'network') await printReceiptViaNetwork({ url, order: receipt, settings, t });
+      if (mode === 'bluetooth') await printReceiptViaBluetooth(targetOrder, settings, t);
+      else if (mode === 'network') await printReceiptViaNetwork({ url, order: targetOrder, settings, t });
       else await api(url, { method: 'POST' });
       showToast(t('ပရင့် ပို့ပြီးပါပြီ'));
     } catch (e) {
@@ -413,7 +419,7 @@ export default function Order({ orderId, data, reload, showToast, onBack, openOr
     }
   };
 
-  const printDirect = () => sendDirect(receipt?.id);
+  const printDirect = () => sendDirect(receipt?.id, receipt);
 
   const closeReceipt = () => {
     setReceipt(null);

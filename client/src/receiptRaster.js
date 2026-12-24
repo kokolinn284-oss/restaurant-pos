@@ -109,29 +109,84 @@ export function thresholdToBitmap(rgba, W, H, cutoff = 150) {
 
 /* 1-bit bitmap → ESC/POS stream: ESC @, one or more GS v 0 raster blocks
    (split by rowsPerBlock so firmware with small raster buffers keeps up), then
-   feed lines + GS V 0 full cut. bits are packed MSB-first within each byte. */
+   feed lines + GS V 0 full cut. bits are packed MSB-first within each byte.
+   When opt.skipBlankRows is true, consecutive all-white rows are collapsed into
+   ESC J n (dot feed) commands, cutting BLE packet volume dramatically. */
 export function bitmapToEscpos(bitmap, W, H, opt = {}) {
   const bpr = opt.bytesPerRow ?? Math.ceil(W / 8);
   const rpb = opt.rowsPerBlock ?? 240;
   const feedLines = opt.feedLines ?? 3;
+  const skipBlankRows = !!opt.skipBlankRows;
   const parts = [new Uint8Array([0x1b, 0x40])];
-  for (let r0 = 0; r0 < H; r0 += rpb) {
-    const rh = Math.min(rpb, H - r0);
-    parts.push(new Uint8Array([0x1d, 0x76, 0x30, 0x00, bpr & 0xff, (bpr >> 8) & 0xff, rh & 0xff, (rh >> 8) & 0xff]));
-    const data = new Uint8Array(bpr * rh);
-    for (let ry = 0; ry < rh; ry += 1) {
-      const sy = r0 + ry;
-      for (let bx = 0; bx < bpr; bx += 1) {
-        let byte = 0;
-        for (let b = 0; b < 8; b += 1) {
-          const x = bx * 8 + b;
-          if (x < W && bitmap[sy * W + x]) byte |= (0x80 >> b);
-        }
-        data[ry * bpr + bx] = byte;
-      }
+
+  const isBlankRow = (sy) => {
+    const start = sy * W;
+    for (let x = 0; x < W; x += 1) {
+      if (bitmap[start + x]) return false;
     }
-    parts.push(data);
+    return true;
+  };
+
+  const pushRasterRun = (rStart, rEnd) => {
+    for (let r0 = rStart; r0 < rEnd; r0 += rpb) {
+      const rh = Math.min(rpb, rEnd - r0);
+      parts.push(new Uint8Array([0x1d, 0x76, 0x30, 0x00, bpr & 0xff, (bpr >> 8) & 0xff, rh & 0xff, (rh >> 8) & 0xff]));
+      const data = new Uint8Array(bpr * rh);
+      for (let ry = 0; ry < rh; ry += 1) {
+        const sy = r0 + ry;
+        for (let bx = 0; bx < bpr; bx += 1) {
+          let byte = 0;
+          for (let b = 0; b < 8; b += 1) {
+            const x = bx * 8 + b;
+            if (x < W && bitmap[sy * W + x]) byte |= (0x80 >> b);
+          }
+          data[ry * bpr + bx] = byte;
+        }
+      }
+      parts.push(data);
+    }
+  };
+
+  if (!skipBlankRows) {
+    pushRasterRun(0, H);
+  } else {
+    let y = 0;
+    const MIN_BLANK_RUN = 8; // only replace meaningful white gaps so output stays crisp
+    while (y < H) {
+      if (isBlankRow(y)) {
+        let blankEnd = y + 1;
+        while (blankEnd < H && isBlankRow(blankEnd)) blankEnd += 1;
+        const run = blankEnd - y;
+        if (run >= MIN_BLANK_RUN) {
+          // Avoid emitting trailing blank dot-feeds right before the explicit feedLines tail.
+          if (blankEnd < H) {
+            let left = run;
+            while (left > 0) {
+              const step = Math.min(255, left);
+              parts.push(new Uint8Array([0x1b, 0x4a, step]));
+              left -= step;
+            }
+          }
+          y = blankEnd;
+          continue;
+        }
+      }
+      let inkEnd = y + 1;
+      while (inkEnd < H) {
+        if (isBlankRow(inkEnd)) {
+          let bEnd = inkEnd + 1;
+          while (bEnd < H && isBlankRow(bEnd)) bEnd += 1;
+          if (bEnd - inkEnd >= MIN_BLANK_RUN) break;
+          inkEnd = bEnd;
+        } else {
+          inkEnd += 1;
+        }
+      }
+      pushRasterRun(y, inkEnd);
+      y = inkEnd;
+    }
   }
+
   const tail = [0x0a];
   for (let i = 0; i < feedLines; i += 1) tail.push(0x0a);
   tail.push(0x1d, 0x56, 0x00);

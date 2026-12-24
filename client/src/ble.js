@@ -43,7 +43,8 @@ const CONNECT_DELAYS = [0, 500, 1500, 3000];
    makes Chrome fragment and burst them into one un-paced HCI batch, which overruns
    a small printer UART buffer and drops the link mid-receipt. */
 const ATT_PAYLOAD = 20;
-const PACE_MIN_MS = 2;
+const PACE_MIN_MS = 0;
+const PACE_INITIAL_BACKOFF_MS = 4;
 const PACE_MAX_MS = 60;
 const PACE_STEP_MS = 4;
 const FAST_STREAK = 24;   // writes landing this cleanly in a row → try speeding up again
@@ -51,8 +52,9 @@ const MAX_CHUNK_FAILS = 8;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-let dev = null; // live BluetoothDevice
-let ch = null;  // writable GATT characteristic
+let dev = null;     // live connected BluetoothDevice
+let lastDev = null; // last paired/seen BluetoothDevice (kept across drops so Android reconnect works even when getDevices() returns [])
+let ch = null;      // writable GATT characteristic
 let attachInFlight = null; // shared so two prints cannot call gatt.connect() at once
 let attachTarget = null;   // ... but only for the same device, never across a re-pair
 let queueTail = Promise.resolve(); // prints run one at a time; interleaved rasters garble
@@ -158,14 +160,25 @@ function armWatchdog() {
   emit();
 }
 
+async function findSavedDevice(saved) {
+  if (!saved) return null;
+  if (lastDev && lastDev.id === saved.id) return lastDev;
+  try {
+    const devices = navigator?.bluetooth?.getDevices ? await navigator.bluetooth.getDevices() : [];
+    const found = devices.find(d => d.id === saved.id) || null;
+    if (found) lastDev = found;
+    return found;
+  } catch {
+    return null;
+  }
+}
+
 async function reconnectAttempt() {
   wdTimer = null;
   wdAttempt += 1;
   emit();
   try {
-    const saved = savedBle();
-    const devices = navigator?.bluetooth?.getDevices ? await navigator.bluetooth.getDevices() : [];
-    const device = saved && devices.find(d => d.id === saved.id);
+    const device = await findSavedDevice(savedBle());
     if (device) await connectLocked(device);
   } catch { /* printer still unreachable — back off and try again */ }
   if (bleConnected()) stopWatchdog();
@@ -201,6 +214,7 @@ async function attach(device) {
     throw new Error(`Bluetooth ပရင့်တာနှင့် ကိုက်ညီသော ESC/POS service မတွေ့ပါ${diag}`);
   }
   dev = device;
+  lastDev = device;
   ch = writable;
   stopWatchdog();
   emit();
@@ -243,9 +257,12 @@ export async function bleForget() {
     if (saved && typeof navigator !== 'undefined' && navigator?.bluetooth?.getDevices) {
       const found = (await navigator.bluetooth.getDevices()).find(d => d.id === saved.id);
       if (found?.forget) await found.forget();
+    } else if (lastDev?.forget) {
+      await lastDev.forget();
     }
   } catch { /* forget() unavailable — removing the saved record is enough */ }
   dev = null;
+  lastDev = null;
   ch = null;
   try { localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
   emit();
@@ -257,11 +274,7 @@ async function ensureConnected() {
   if (!bleSupported()) throw new Error('ဒီဘရောက်ဇာတွင် Bluetooth မရှိပါ — Chrome/Edge ဖြင့်ဖွင့်ပါ');
   const saved = savedBle();
   if (!saved) throw new Error('Bluetooth ပရင့်တာ မချိတ်ရသေးပါ — Settings မှ ချိတ်ဆက်ပါ');
-  let device = null;
-  try {
-    const devices = await navigator.bluetooth.getDevices();
-    device = devices.find(d => d.id === saved.id) || null;
-  } catch { /* getDevices unavailable */ }
+  const device = await findSavedDevice(saved);
   if (!device) throw new Error('Bluetooth ပရင့်တာ ပြန်တွေ့မရပါ — Settings မှ ပြန်ချိတ်ပါ');
   try {
     await connectLocked(device);
@@ -271,6 +284,12 @@ async function ensureConnected() {
     // Classic-BT-only unit) rather than hiding it behind a generic hint.
     throw new Error(`Bluetooth ပရင့်တာ ချိတ်ဆက်၍ မရပါ — ${e?.message || e?.name || 'unknown error'}`);
   }
+}
+
+/** Manual one-tap reconnect using the saved device (no chooser if still known). */
+export async function bleReconnect() {
+  if (bleConnected()) return dev;
+  return ensureConnected();
 }
 
 /* writeWithoutResponse gets no ATT reply, so nothing reports a full printer buffer —
@@ -302,24 +321,31 @@ export async function writeAll(char, bytes) {
       if (++fails > MAX_CHUNK_FAILS) {
         throw new Error(`ပရင့်တာက ဒေတာ လက်ခံရပ်နားသွားပါသည် — ${e?.message || e?.name || ''}`.trim());
       }
-      pace = Math.min(PACE_MAX_MS, pace * 2 + PACE_STEP_MS);
+      pace = Math.min(PACE_MAX_MS, pace === 0 ? PACE_INITIAL_BACKOFF_MS : pace * 2 + PACE_STEP_MS);
       landed = 0;
       await sleep(pace);
       continue;
     }
-    // with-response writes are already flow-controlled by the ATT reply
-    if (noResp) await sleep(pace);
+    // with-response writes are already flow-controlled by the ATT reply; only sleep
+    // on writeWithoutResponse when back-pressure has actually raised the pace above 0.
+    if (noResp && pace > 0) await sleep(pace);
   }
 }
 
 /** Print a receipt/kitchen ticket as a raster image over Bluetooth, so Burmese and
     column alignment come out exactly as on screen. `order` is the client order object
-    (or pass `ticket` with kind='kitchen'). Pairing happens on this click (user gesture). */
+    (or pass `ticket` with kind='kitchen'). Pairing happens synchronously before entering
+    the async queue so Chrome preserves the user gesture for requestDevice(). */
 export async function printReceiptViaBluetooth(order, settings, t, kind = 'receipt', ticket) {
+  let pairPromise = null;
+  if (!savedBle()) {
+    // Must start requestDevice() immediately inside the click handler's user gesture.
+    pairPromise = blePair();
+  }
   return bleTask(async () => {
-    if (!savedBle()) await blePair();
+    if (pairPromise) await pairPromise;
     else await ensureConnected();
-    const bytes = await renderReceiptRaster({ order, settings, t, kind, ticket });
+    const bytes = await renderReceiptRaster({ order, settings, t, kind, ticket, skipBlankRows: true });
     await writeAll(ch, bytes);
   });
 }

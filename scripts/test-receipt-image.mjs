@@ -146,5 +146,23 @@ check('unknown paper defaults to 384', paperDotWidth('weird') === 384, String(pa
   check('kitchen honors settings paper 80', m.paper === '80', m.paper);
 }
 
+/* ---------- skipBlankRows (ESC J dot-feed optimization) ---------- */
+{
+  const W = 8; const H = 40;
+  const bm = new Uint8Array(W * H);
+  // Rows 0..1 black, rows 2..21 white (20 blank rows -> ESC J 20), rows 22..23 black, rows 24..39 trailing white (skipped)
+  for (let x = 0; x < W; x += 1) {
+    bm[0 * W + x] = 1;
+    bm[1 * W + x] = 1;
+    bm[22 * W + x] = 1;
+    bm[23 * W + x] = 1;
+  }
+  const full = bitmapToEscpos(bm, W, H, { feedLines: 0, skipBlankRows: false });
+  const opt = bitmapToEscpos(bm, W, H, { feedLines: 0, skipBlankRows: true });
+  const hasEscJ20 = opt.some((b, i) => b === 0x1b && opt[i + 1] === 0x4a && opt[i + 2] === 20);
+  check('skipBlankRows emits ESC J 20 for 20-row blank gap', hasEscJ20, hex(opt));
+  check('skipBlankRows produces smaller output than full raster', opt.length < full.length, `${opt.length} < ${full.length}`);
+}
+
 console.log(`\n=== RECEIPT IMAGE: ${fail}/${pass + fail} failing ===`);
 process.exit(fail ? 1 : 0);
